@@ -42,9 +42,11 @@ export function shouldUseFormatCache(
   return graphCacheable && !forceFullRebuild && !isNegativelyCached;
 }
 
+const BIBDATA_RE = /\\bibdata\{\s*[^}\s][^}]*\}/;
+
 export function shouldRunBibtex(input: ShouldRunBibtexInput): ShouldRunBibtexResult {
   const { hasCitations, signature } = extractAuxCitationSignature(input.auxContent);
-  if (!hasCitations) {
+  if (!hasCitations || !BIBDATA_RE.test(input.auxContent)) {
     return { run: false, citationsSig: signature };
   }
 

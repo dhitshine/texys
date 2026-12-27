@@ -42,6 +42,18 @@ describe('pass-planner', () => {
       expect(result).toEqual({ run: false, citationsSig: '' });
     });
 
+    it('skips bibtex8 for manual \\thebibliography when citations exist without \\bibdata', () => {
+      const result = shouldRunBibtex({
+        auxContent: '\\relax\n\\citation{manual1}\n\\bibcite{manual1}{1}\n',
+        hasBbl: false,
+        currentBibHash: '',
+        prevBibHash: null,
+        prevCitationsSig: null,
+      });
+
+      expect(result).toEqual({ run: false, citationsSig: 'c:manual1|d:|s:' });
+    });
+
     it('skips bibtex8 when .bbl exists and both .bib hash and citation signature match', () => {
       const first = shouldRunBibtex({
         auxContent: auxWithCite,

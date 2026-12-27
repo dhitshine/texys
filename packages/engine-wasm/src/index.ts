@@ -32,3 +32,16 @@ export {
   type ShouldRunBibtexResult,
   type ShouldRunXdvipdfmxInput,
 } from './pass-planner.js';
+
+export {
+  WasmCompilerAdapter,
+  type BundleManagerLike,
+  type CtanFetcherLike,
+  type WasmCompilerAdapterOptions,
+  type WorkerLike,
+} from './wasm-adapter.js';
+
+export type {
+  WorkerInboundMessage,
+  WorkerOutboundMessage,
+} from './texys-worker.js';

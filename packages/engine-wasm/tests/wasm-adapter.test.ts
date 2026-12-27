@@ -1,0 +1,1147 @@
+import { describe, expect, it, vi } from 'vitest';
+import { sha256Hex, type CompileResult, type FileDelta } from '@texys/compiler-core';
+import { FormatCacheStore } from '../src/format-cache.js';
+import {
+  TexysWorkerController,
+  type WorkerInboundMessage,
+  type WorkerOutboundMessage,
+} from '../src/texys-worker.js';
+import {
+  WasmCompilerAdapter,
+  type BundleManagerLike,
+  type CtanFetcherLike,
+  type WorkerLike,
+} from '../src/wasm-adapter.js';
+import type { BusyTeXCallResult, BusyTeXModule, EmscriptenFS } from '../src/worker-vfs.js';
+
+// ============ Minimal in-memory Emscripten FS fake ============
+
+interface FakeFsNode {
+  data: Uint8Array;
+}
+
+function createFakeFS() {
+  const files = new Map<string, FakeFsNode>();
+  const dirs = new Set<string>(['/']);
+  let cwd = '/';
+  const chdirCalls: string[] = [];
+
+  const normalize = (raw: string): string => {
+    const abs = raw.startsWith('/') ? raw : `${cwd === '/' ? '' : cwd}/${raw}`;
+    const parts = abs.split('/');
+    const out: string[] = [];
+    for (const part of parts) {
+      if (!part || part === '.') continue;
+      if (part === '..') out.pop();
+      else out.push(part);
+    }
+    return out.length === 0 ? '/' : `/${out.join('/')}`;
+  };
+
+  const ensureDir = (dirPath: string): void => {
+    const norm = normalize(dirPath);
+    if (norm === '/') return;
+    let cur = '';
+    for (const seg of norm.split('/').filter(Boolean)) {
+      cur += `/${seg}`;
+      dirs.add(cur);
+    }
+  };
+
+  const makeErrno = (msg: string): Error & { errno: number } => {
+    const err = new Error(msg) as Error & { errno: number };
+    err.errno = 44; // ENOENT
+    return err;
+  };
+
+  const fs: EmscriptenFS = {
+    filesystems: {
+      MEMFS: {
+        createNode(parent, name, _mode, _rdev) {
+          const node = { contents: new Uint8Array(0), usedBytes: 0 };
+          if (
+            parent.contents &&
+            typeof parent.contents === 'object' &&
+            !(parent.contents instanceof Uint8Array)
+          ) {
+            (parent.contents as Record<string, unknown>)[name] = node;
+          }
+          return node;
+        },
+        stream_ops: {
+          read() {
+            return 0;
+          },
+        },
+      },
+    },
+    mkdir(path: string) {
+      const norm = normalize(path);
+      if (dirs.has(norm)) throw new Error(`EEXIST: ${norm}`);
+      dirs.add(norm);
+    },
+    mkdirTree(path: string) {
+      ensureDir(path);
+    },
+    rmdir(path: string) {
+      const norm = normalize(path);
+      if (!dirs.has(norm)) throw makeErrno(`ENOENT: ${norm}`);
+      dirs.delete(norm);
+    },
+    readdir(path: string) {
+      const norm = normalize(path);
+      if (!dirs.has(norm)) throw makeErrno(`ENOENT: ${norm}`);
+      const prefix = norm === '/' ? '/' : `${norm}/`;
+      const entries = new Set<string>(['.', '..']);
+      for (const d of dirs) {
+        if (d.startsWith(prefix) && d !== norm) {
+          const rest = d.slice(prefix.length);
+          const first = rest.split('/')[0];
+          if (first) entries.add(first);
+        }
+      }
+      for (const f of files.keys()) {
+        if (f.startsWith(prefix)) {
+          const rest = f.slice(prefix.length);
+          const first = rest.split('/')[0];
+          if (first) entries.add(first);
+        }
+      }
+      return [...entries];
+    },
+    stat(path: string) {
+      const norm = normalize(path);
+      if (dirs.has(norm)) return { mode: 0o040755, size: 0 };
+      const file = files.get(norm);
+      if (file) return { mode: 0o100644, size: file.data.byteLength };
+      throw makeErrno(`ENOENT: ${norm}`);
+    },
+    isDir(mode: number) {
+      return (mode & 0o170000) === 0o040000;
+    },
+    unlink(path: string) {
+      const norm = normalize(path);
+      if (!files.delete(norm)) throw makeErrno(`ENOENT: ${norm}`);
+    },
+    readFile: ((path: string, opts?: { encoding?: 'utf8' | 'binary' }) => {
+      const norm = normalize(path);
+      const file = files.get(norm);
+      if (!file) throw makeErrno(`ENOENT: ${norm}`);
+      if (opts?.encoding === 'utf8') {
+        return new TextDecoder().decode(file.data);
+      }
+      return file.data.slice();
+    }) as EmscriptenFS['readFile'],
+    writeFile(path: string, data: string | Uint8Array) {
+      const norm = normalize(path);
+      const slash = norm.lastIndexOf('/');
+      ensureDir(slash > 0 ? norm.slice(0, slash) : '/');
+      const bytes =
+        typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
+      files.set(norm, { data: bytes });
+    },
+    chdir(path: string) {
+      const norm = normalize(path);
+      ensureDir(norm);
+      cwd = norm;
+      chdirCalls.push(norm);
+    },
+    lookupPath(path: string) {
+      const norm = normalize(path);
+      return { node: { contents: {}, usedBytes: 0, path: norm } };
+    },
+    analyzePath(path: string) {
+      const norm = normalize(path);
+      return { exists: files.has(norm) || dirs.has(norm) };
+    },
+  };
+
+  return {
+    fs,
+    files,
+    dirs,
+    getCwd: () => cwd,
+    chdirCalls,
+    hasFile: (path: string) => files.has(normalize(path)),
+    readUtf8: (path: string) => {
+      const f = files.get(normalize(path));
+      return f ? new TextDecoder().decode(f.data) : null;
+    },
+    readBytes: (path: string) => {
+      const f = files.get(normalize(path));
+      return f ? f.data.slice() : null;
+    },
+  };
+}
+
+// ============ Mock Worker + Bundle/CTAN helpers ============
+
+class MockWorker implements WorkerLike {
+  onmessage: ((event: MessageEvent<WorkerOutboundMessage>) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  posted: WorkerInboundMessage[] = [];
+  terminated = false;
+  onPost?: (msg: WorkerInboundMessage, worker: MockWorker) => void;
+
+  postMessage(message: WorkerInboundMessage): void {
+    if (this.terminated) throw new Error('Worker already terminated');
+    this.posted.push(message);
+    this.onPost?.(message, this);
+  }
+
+  emit(message: WorkerOutboundMessage): void {
+    this.onmessage?.({ data: message } as MessageEvent<WorkerOutboundMessage>);
+  }
+
+  terminate(): void {
+    this.terminated = true;
+  }
+}
+
+function createStubBundleManager(): BundleManagerLike {
+  return {
+    fileManifest: {
+      '/texlive/texmf-dist/tex/latex/base/article.cls': { bundle: 'core', start: 0, end: 10 },
+    },
+    packageMap: { article: 'core' },
+    bundleDeps: { engines: { pdflatex: { required: ['core'] }, xelatex: { required: ['core'] } }, bundles: {}, deferred: [] },
+    bundleRegistry: new Set(['core', 'bibtex']),
+    loadManifest: vi.fn(async () => ({})),
+    loadBundleDeps: vi.fn(async () => ({})),
+    checkPackages: vi.fn(() => ({ packages: ['article'], bundles: ['core'] })),
+    prescanForCtanPackages: vi.fn(() => ({ bundledPackages: [], ctanPackages: [], additionalBundles: [] })),
+    loadBundle: vi.fn(async () => new ArrayBuffer(16)),
+    bundleExists: vi.fn((name: string) => name === 'core' || name === 'bibtex'),
+    getStats: vi.fn(() => ({ bytesDownloaded: 1024, cacheHits: 1, bundlesCached: 1 })),
+    clearCache: vi.fn(),
+  };
+}
+
+function createStubCtanFetcher(): CtanFetcherLike {
+  return {
+    resolveFontPackages: vi.fn(async () => ({ packages: [], unresolved: [] })),
+    lookupPackageForFile: vi.fn(async () => null),
+    fetchPackage: vi.fn(async () => null),
+    batchFetchPackages: vi.fn(async () => ({ fetched: [], failed: [], skipped: [] })),
+    getCachedFiles: vi.fn(() => ({})),
+    getStats: vi.fn(() => ({ fetchCount: 0, mountedFiles: 0 })),
+    clearMountedFiles: vi.fn(),
+  };
+}
+
+// ============ WasmCompilerAdapter tests ============
+
+describe('WasmCompilerAdapter', () => {
+  it('syncs only changed, added, and removed files without resending unchanged binary buffers', async () => {
+    const workers: MockWorker[] = [];
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000001',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') queueMicrotask(() => w.emit({ type: 'ready' }));
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await adapter.init();
+    expect(adapter.getRuntimeKey()).toBe('tl2026-test0000000001');
+
+    const imgBytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
+    const initialDelta: FileDelta = {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h-main-1' },
+        'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
+        'old.tex': { content: 'legacy', hash: 'h-old-1' },
+      },
+      remove: [],
+    };
+    await adapter.syncProjectFiles('proj-1', initialDelta);
+
+    const secondDelta: FileDelta = {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Updated\\end{document}', hash: 'h-main-2' },
+        'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
+      },
+      remove: ['old.tex', 'never-synced.tex'],
+    };
+    await adapter.syncProjectFiles('proj-1', secondDelta);
+
+    const syncMessages = workers[0].posted.filter(
+      (m): m is Extract<WorkerInboundMessage, { type: 'sync-files' }> => m.type === 'sync-files',
+    );
+    expect(syncMessages).toHaveLength(2);
+    expect(Object.keys(syncMessages[0].delta.upsert).sort()).toEqual(['figures/plot.png', 'main.tex', 'old.tex']);
+    expect(Object.keys(syncMessages[1].delta.upsert)).toEqual(['main.tex']);
+    expect(syncMessages[1].delta.upsert['figures/plot.png']).toBeUndefined();
+    expect(syncMessages[1].delta.remove).toEqual(['old.tex']);
+
+    // Resending the exact same state emits no message at all.
+    await adapter.syncProjectFiles('proj-1', {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Updated\\end{document}', hash: 'h-main-2' },
+        'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
+      },
+      remove: [],
+    });
+    const syncMessagesAfterNoop = workers[0].posted.filter((m) => m.type === 'sync-files');
+    expect(syncMessagesAfterNoop).toHaveLength(2);
+
+    adapter.dispose();
+  });
+
+  it('forwards progress, log, and intermediate PDF callbacks and resolves CompileResult', async () => {
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000002',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => w.emit({ type: 'ready' }));
+          } else if (msg.type === 'compile') {
+            queueMicrotask(() => {
+              w.emit({ type: 'compile-progress', requestId: msg.requestId, stage: 'compile', detail: 'Pass 1/3' });
+              w.emit({ type: 'compile-log', requestId: msg.requestId, chunk: 'Output written on main.pdf' });
+              w.emit({
+                type: 'compile-intermediate-pdf',
+                requestId: msg.requestId,
+                pdf: new Uint8Array([37, 80, 68, 70, 49]),
+                pass: 1,
+              });
+              const result: CompileResult = {
+                success: true,
+                pdf: new Uint8Array([37, 80, 68, 70, 50]),
+                syncTexRaw: 'SyncTeX Version:1\n',
+                log: 'Output written on main.pdf',
+                diagnostics: [],
+                stats: {
+                  totalMs: 120,
+                  texMs: 100,
+                  bibtexMs: 0,
+                  passes: 2,
+                  formatCache: 'hit-ram',
+                  pdfCacheHit: false,
+                  fetchedPackages: [],
+                },
+              };
+              w.emit({ type: 'compile-result', requestId: msg.requestId, result });
+            });
+          } else if (msg.type === 'cache-stats') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'cache-stats-result',
+                requestId: msg.requestId,
+                formatBytes: 4096,
+                formatCount: 2,
+                bundleBytes: 2048,
+              }),
+            );
+          } else if (msg.type === 'clear-cache') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'clear-cache-result',
+                requestId: msg.requestId,
+                success: true,
+              }),
+            );
+          }
+        };
+        return w;
+      },
+    });
+
+    await adapter.init();
+    await adapter.syncProjectFiles('proj-1', {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h1' },
+      },
+      remove: [],
+    });
+
+    const onProgress = vi.fn();
+    const onLog = vi.fn();
+    const onIntermediatePdf = vi.fn();
+
+    const result = await adapter.compile(
+      {
+        projectId: 'proj-1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'merkle-1',
+      },
+      { onProgress, onLog, onIntermediatePdf },
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.stats.formatCache).toBe('hit-ram');
+    expect(result.stats.passes).toBe(2);
+    expect(result.pdf).toEqual(new Uint8Array([37, 80, 68, 70, 50]));
+    expect(onProgress).toHaveBeenCalledWith('compile', 'Pass 1/3');
+    expect(onLog).toHaveBeenCalledWith('Output written on main.pdf');
+    expect(onIntermediatePdf).toHaveBeenCalledWith(new Uint8Array([37, 80, 68, 70, 49]), 1);
+
+    const cacheStats = await adapter.getCacheStats();
+    expect(cacheStats.formatBytes).toBe(4096);
+    expect(cacheStats.formatCount).toBe(2);
+    expect(cacheStats.bundleBytes).toBe(2048);
+
+    await adapter.clearCache('formats');
+    adapter.dispose();
+  });
+
+  it('cancels by terminating the worker, rejects with AbortError, respawns cleanly, and re-syncs full project files', async () => {
+    const workers: MockWorker[] = [];
+    let compileAttempt = 0;
+
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000003',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => w.emit({ type: 'ready' }));
+          } else if (msg.type === 'compile') {
+            compileAttempt += 1;
+            if (compileAttempt === 2) {
+              queueMicrotask(() => {
+                w.emit({
+                  type: 'compile-result',
+                  requestId: msg.requestId,
+                  result: {
+                    success: true,
+                    pdf: new Uint8Array([37, 80, 68, 70]),
+                    log: 'ok',
+                    diagnostics: [],
+                    stats: {
+                      totalMs: 10,
+                      texMs: 8,
+                      bibtexMs: 0,
+                      passes: 1,
+                      formatCache: 'miss-warming',
+                      pdfCacheHit: false,
+                      fetchedPackages: [],
+                    },
+                  },
+                });
+              });
+            }
+          }
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await adapter.init();
+    const imgBytes = new Uint8Array([9, 8, 7, 6]);
+    await adapter.syncProjectFiles('proj-1', {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Slow\\end{document}', hash: 'h1' },
+        'chapters/intro.tex': { content: 'Intro', hash: 'h2' },
+        'logo.png': { content: imgBytes, hash: 'h3' },
+      },
+      remove: [],
+    });
+
+    const firstCompile = adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'merkle-cancel',
+    });
+
+    // Wait for compile message to reach worker #1.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(workers[0].posted.some((m) => m.type === 'compile')).toBe(true);
+
+    await adapter.cancel();
+    expect(workers[0].terminated).toBe(true);
+    await expect(firstCompile).rejects.toMatchObject({ name: 'AbortError' });
+
+    const secondResult = await adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'merkle-cancel-2',
+    });
+
+    expect(secondResult.success).toBe(true);
+    expect(workers).toHaveLength(2);
+    const respawnSyncs = workers[1].posted.filter(
+      (m): m is Extract<WorkerInboundMessage, { type: 'sync-files' }> => m.type === 'sync-files',
+    );
+    expect(respawnSyncs).toHaveLength(1);
+    expect(Object.keys(respawnSyncs[0].delta.upsert).sort()).toEqual([
+      'chapters/intro.tex',
+      'logo.png',
+      'main.tex',
+    ]);
+    expect(respawnSyncs[0].delta.upsert['logo.png'].content).toEqual(imgBytes);
+
+    adapter.dispose();
+  });
+
+  it('coalesces nearby file-range requests within 10ms and 64KB gap into one Range fetch', async () => {
+    const fetchMock = vi.fn(async () => {
+      const data = new Uint8Array(100_000);
+      for (let i = 0; i < data.length; i += 1) data[i] = i % 251;
+      return {
+        status: 206,
+        ok: true,
+        arrayBuffer: async () => data.buffer,
+      } as unknown as Response;
+    });
+
+    let activeWorker: MockWorker | null = null;
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000004',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      fetchImpl: fetchMock,
+      rangeDebounceMs: 10,
+      rangeCoalesceGapBytes: 64 * 1024,
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') queueMicrotask(() => w.emit({ type: 'ready' }));
+        };
+        activeWorker = w;
+        return w;
+      },
+    });
+
+    await adapter.init();
+    activeWorker!.emit({ type: 'range-fetch-request', requestId: 'r1', bundleName: 'cm-super', start: 0, end: 100 });
+    activeWorker!.emit({ type: 'range-fetch-request', requestId: 'r2', bundleName: 'cm-super', start: 10_000, end: 10_050 });
+
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const rangeResponses = activeWorker!.posted.filter(
+      (m): m is Extract<WorkerInboundMessage, { type: 'range-fetch-response' }> => m.type === 'range-fetch-response',
+    );
+    expect(rangeResponses).toHaveLength(2);
+    expect(rangeResponses.find((r) => r.requestId === 'r1')?.data?.byteLength).toBe(100);
+    expect(rangeResponses.find((r) => r.requestId === 'r2')?.data?.byteLength).toBe(50);
+
+    adapter.dispose();
+  });
+});
+
+// ============ TexysWorkerController tests (Review Focus #2 & #3) ============
+
+describe('TexysWorkerController', () => {
+  const createControllerHarness = (
+    handler: (
+      args: string[],
+      fs: ReturnType<typeof createFakeFS>,
+      callIndex: number,
+    ) => BusyTeXCallResult,
+    formatCache = new FormatCacheStore(),
+  ) => {
+    const emitted: WorkerOutboundMessage[] = [];
+    const calls: Array<{ args: string[]; cwd: string; source?: string; chdirCalls: string[] }> = [];
+    const idleTasks: Array<() => void> = [];
+    let currentFs = createFakeFS();
+    let callIndex = 0;
+
+    const controller = new TexysWorkerController({
+      createModule: async (): Promise<BusyTeXModule> => {
+        currentFs = createFakeFS();
+        const mod: BusyTeXModule = {
+          FS: currentFs.fs,
+          callMain: () => 0,
+          _flush_streams: () => {},
+          setPrefix: () => {},
+          callMainWithRedirects: (args: string[]) => {
+            const srcArg = args[args.length - 1];
+            const capturedSource =
+              typeof srcArg === 'string' && srcArg.endsWith('.tex')
+                ? (currentFs.readUtf8(srcArg) ?? undefined)
+                : undefined;
+            calls.push({
+              args: [...args],
+              cwd: currentFs.getCwd(),
+              source: capturedSource,
+              chdirCalls: [...currentFs.chdirCalls],
+            });
+            const idx = callIndex;
+            callIndex += 1;
+            return handler(args, currentFs, idx);
+          },
+        };
+        return mod;
+      },
+      destroyModule: () => {},
+      formatCache,
+      loadBundle: async () => new ArrayBuffer(0),
+      requestBundleFetch: async (bundleName) => ({
+        success: true,
+        bundleName,
+        bundleData: new ArrayBuffer(0),
+      }),
+      requestRangeFetch: async () => ({ success: false, error: 'unused' }),
+      requestCtanFetch: async () => ({ success: false, error: 'unused' }),
+      emit: (msg) => {
+        emitted.push(msg);
+      },
+      scheduleIdle: (fn) => {
+        idleTasks.push(fn);
+        return () => {
+          const i = idleTasks.indexOf(fn);
+          if (i >= 0) idleTasks.splice(i, 1);
+        };
+      },
+    });
+
+    controller.handleInit({
+      type: 'init',
+      wasmModule: {} as WebAssembly.Module,
+      busytexJsUrl: 'https://example.test/busytex.js',
+      bundlesUrl: 'https://example.test/bundles',
+      runtimeKey: 'tl2026-worker-test',
+      manifest: {},
+      packageMapData: {},
+      bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
+      bundleRegistryData: ['core', 'bibtex'],
+    });
+
+    return {
+      controller,
+      emitted,
+      calls,
+      formatCache,
+      flushIdle: async () => {
+        while (idleTasks.length > 0) {
+          const task = idleTasks.shift()!;
+          task();
+          await controller.waitForIdleTasks();
+        }
+      },
+    };
+  };
+
+  it('warms multi-file pdflatex .fmt in idle background, hits L1 RAM with exact %-padded lines, and skips bibtex8 when unchanged', async () => {
+    const mainV1 = [
+      '\\documentclass{thesis}',
+      '\\input{preamble.tex}',
+      '\\begin{document}',
+      'Hello \\cite{knuth1984}.',
+      '\\bibliography{refs}',
+      '\\bibliographystyle{plain}',
+      '\\end{document}',
+    ].join('\n');
+    const mainV2 = mainV1.replace('Hello', 'Updated');
+    const preambleTex = '\\usepackage{amsmath}\n';
+    const thesisCls = '\\LoadClass{article}\n';
+    const bibContent = '@book{knuth1984, title={The TeXbook}}\n';
+
+    const iniMountedFiles: string[] = [];
+    const customFmtRestoredSideEffects: string[] = [];
+    let iniCalls = 0;
+
+    const harness = createControllerHarness((args, fakeFs) => {
+      const cmd = args[0];
+      const isIni = args.includes('-ini');
+
+      if (isIni) {
+        iniCalls += 1;
+        for (const key of fakeFs.files.keys()) {
+          if (!key.startsWith('/texlive/')) iniMountedFiles.push(key);
+        }
+        fakeFs.fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3, 4, 5]));
+        fakeFs.fs.writeFile('/paper/generated.djs', new Uint8Array([9, 9, 9]));
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+
+      if (cmd === 'bibtex8') {
+        fakeFs.fs.writeFile('/paper/main.bbl', '\\begin{thebibliography}{1}\\bibitem{knuth1984}Knuth\\end{thebibliography}\n');
+        fakeFs.fs.writeFile('/paper/main.blg', 'BibTeX completed.');
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+
+      // pdflatex
+      const usedCustomFmt = args.some((a) => a === '--fmt=/custom.fmt');
+      if (usedCustomFmt && fakeFs.hasFile('/paper/generated.djs')) {
+        customFmtRestoredSideEffects.push('/paper/generated.djs');
+      }
+      fakeFs.fs.writeFile('/paper/main.pdf', new Uint8Array([37, 80, 68, 70]));
+      fakeFs.fs.writeFile('/paper/main.synctex', 'SyncTeX Version:1\n');
+      fakeFs.fs.writeFile(
+        '/paper/main.aux',
+        '\\citation{knuth1984}\n\\bibdata{refs}\n\\bibstyle{plain}\n',
+      );
+      fakeFs.fs.writeFile('/paper/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    const hashes = {
+      mainV1: await sha256Hex(mainV1),
+      mainV2: await sha256Hex(mainV2),
+      preamble: await sha256Hex(preambleTex),
+      cls: await sha256Hex(thesisCls),
+      bib: await sha256Hex(bibContent),
+    };
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: {
+          'paper/main.tex': { content: mainV1, hash: hashes.mainV1 },
+          'paper/preamble.tex': { content: preambleTex, hash: hashes.preamble },
+          'paper/thesis.cls': { content: thesisCls, hash: hashes.cls },
+          'paper/refs.bib': { content: bibContent, hash: hashes.bib },
+        },
+        remove: [],
+      },
+    });
+
+    // Compile 1: runs directly (NO blocking -ini), runs bibtex8, returns PDF.
+    const res1 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c1',
+      request: {
+        projectId: 'p1',
+        mainFile: 'paper/main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'merkle-v1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(res1.success).toBe(true);
+    expect(res1.stats.formatCache).toBe('miss-warming');
+    expect(iniCalls).toBe(0);
+    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(true);
+
+    // Flush idle background -ini format warming.
+    await harness.flushIdle();
+    expect(iniCalls).toBe(1);
+    const iniCall = harness.calls.find((c) => c.args.includes('-ini'));
+    expect(iniCall?.cwd).toBe('/paper');
+    expect(iniMountedFiles).toContain('/paper/thesis.cls');
+    expect(iniMountedFiles).toContain('/paper/preamble.tex');
+
+    // Clear call history before compile 2 (body edit only).
+    harness.calls.length = 0;
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: {
+          'paper/main.tex': { content: mainV2, hash: hashes.mainV2 },
+        },
+        remove: [],
+      },
+    });
+
+    const res2 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c2',
+      request: {
+        projectId: 'p1',
+        mainFile: 'paper/main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'merkle-v2',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(res2.success).toBe(true);
+    expect(res2.stats.formatCache).toBe('hit-ram');
+    expect(customFmtRestoredSideEffects).toEqual(['/paper/generated.djs']);
+    // bibtex8 MUST be skipped because .bbl exists and .bib + citations are unchanged.
+    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(false);
+
+    // Review Focus #2: exact %\n padding preserves line numbers 1-to-1!
+    const passCall = harness.calls.find((c) => c.args[0] === 'pdflatex');
+    expect(passCall?.args).toContain('--fmt=/custom.fmt');
+    expect(passCall?.source).toBe(`%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`);
+    expect(passCall?.source?.split('\n').length).toBe(mainV2.split('\n').length);
+
+    // Editing an included preamble file MUST invalidate the preamble cache key.
+    const preambleV2 = '\\usepackage{amsmath}\n\\usepackage{amssymb}\n';
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: {
+          'paper/preamble.tex': { content: preambleV2, hash: await sha256Hex(preambleV2) },
+        },
+        remove: [],
+      },
+    });
+
+    const res3 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c3',
+      request: {
+        projectId: 'p1',
+        mainFile: 'paper/main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'merkle-v3',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(res3.success).toBe(true);
+    expect(res3.stats.formatCache).toBe('miss-warming');
+  });
+
+  it('self-heals when -ini fails by negatively caching the key and keeping compile green', async () => {
+    const mainTex = '\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}';
+    let iniCalls = 0;
+
+    const harness = createControllerHarness((args, fakeFs) => {
+      if (args.includes('-ini')) {
+        iniCalls += 1;
+        return { exit_code: 1, stdout: '', stderr: 'Fatal -ini error' };
+      }
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+      fakeFs.fs.writeFile('/main.aux', '\\relax\n');
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const res1 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm1' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(res1.success).toBe(true);
+    await harness.flushIdle();
+    expect(iniCalls).toBe(1);
+    expect((await harness.formatCache.getStats()).negativeKeys).toBe(1);
+
+    const res2 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c2',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm2' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(res2.success).toBe(true);
+    expect(res2.stats.formatCache).toBe('bypassed');
+    await harness.flushIdle();
+    expect(iniCalls).toBe(1);
+  });
+
+  it('self-heals when a cached .fmt fails in BusyTeX by purging it, marking negative, and retrying with base pdflatex.fmt', async () => {
+    const mainTex = '\\documentclass{article}\n\\begin{document}\nBody\n\\end{document}';
+    const mainV2 = '\\documentclass{article}\n\\begin{document}\nBody 2\n\\end{document}';
+    let customFmtAttempts = 0;
+
+    const harness = createControllerHarness((args, fakeFs) => {
+      if (args.includes('-ini')) {
+        fakeFs.fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3, 4]));
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+      if (args.some((a) => a === '--fmt=/custom.fmt')) {
+        customFmtAttempts += 1;
+        fakeFs.fs.writeFile('/main.log', '! Fatal format file error; I\'m stymied\n');
+        return { exit_code: 1, stdout: '', stderr: 'Fatal format file error' };
+      }
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+      fakeFs.fs.writeFile('/main.aux', '\\relax\n');
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const res1 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm1' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(res1.success).toBe(true);
+    await harness.flushIdle();
+    expect((await harness.formatCache.getStats()).ramEntries).toBe(1);
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainV2, hash: await sha256Hex(mainV2) } },
+        remove: [],
+      },
+    });
+
+    const res2 = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'c2',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm2' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(customFmtAttempts).toBe(1);
+    expect(res2.success).toBe(true);
+    expect(res2.stats.formatCache).toBe('bypassed');
+    const stats = await harness.formatCache.getStats();
+    expect(stats.ramEntries).toBe(0);
+    expect(stats.negativeKeys).toBe(1);
+  });
+
+  it('skips xdvipdfmx on non-final XeLaTeX passes and invokes it only on the final converged pass', async () => {
+    const mainTex = '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\n\\ref{sec:a}\n\\section{A}\\label{sec:a}\n\\end{document}';
+    let xetexPass = 0;
+
+    const harness = createControllerHarness((args, fakeFs) => {
+      if (args[0] === 'xelatex') {
+        xetexPass += 1;
+        fakeFs.fs.writeFile('/main.xdv', new Uint8Array([1, 2, 3]));
+        if (xetexPass === 1) {
+          fakeFs.fs.writeFile('/main.aux', '\\relax\n\\newlabel{sec:a}{{1}{1}}\n');
+          fakeFs.fs.writeFile('/main.log', 'LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.\n');
+        } else {
+          fakeFs.fs.writeFile('/main.aux', '\\relax\n\\newlabel{sec:a}{{1}{1}}\n');
+          fakeFs.fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+        }
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+      if (args[0] === 'xdvipdfmx') {
+        fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+      return { exit_code: 1, stdout: '', stderr: 'unexpected command' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const result = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'x1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'xelatex', projectMerkleHash: 'xm1' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.stats.formatCache).toBe('not-applicable');
+    expect(result.stats.passes).toBe(2);
+    expect(harness.calls.filter((c) => c.args[0] === 'xelatex')).toHaveLength(2);
+    expect(harness.calls.filter((c) => c.args[0] === 'xdvipdfmx')).toHaveLength(1);
+    expect(harness.calls[harness.calls.length - 1].args[0]).toBe('xdvipdfmx');
+  });
+
+  it('serves Merkle PDF cache hit without invoking BusyTeX unless forceFullRebuild is set', async () => {
+    const mainTex = '\\documentclass{article}\n\\begin{document}\nCached\n\\end{document}';
+    const harness = createControllerHarness((_args, fakeFs) => {
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70, 99]));
+      fakeFs.fs.writeFile('/main.aux', '\\relax\n');
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const req = {
+      type: 'compile' as const,
+      requestId: 'm1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex' as const, projectMerkleHash: 'same-merkle' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    };
+
+    const res1 = await harness.controller.handleCompile(req);
+    expect(res1.success).toBe(true);
+    expect(res1.stats.pdfCacheHit).toBe(false);
+    expect(harness.calls).toHaveLength(1);
+
+    const res2 = await harness.controller.handleCompile({ ...req, requestId: 'm2' });
+    expect(res2.success).toBe(true);
+    expect(res2.stats.pdfCacheHit).toBe(true);
+    expect(res2.stats.passes).toBe(0);
+    expect(res2.pdf).toEqual(new Uint8Array([37, 80, 68, 70, 99]));
+    expect(harness.calls).toHaveLength(1);
+
+    const res3 = await harness.controller.handleCompile({
+      ...req,
+      requestId: 'm3',
+      request: { ...req.request, forceFullRebuild: true },
+    });
+    expect(res3.success).toBe(true);
+    expect(res3.stats.pdfCacheHit).toBe(false);
+    expect(harness.calls).toHaveLength(2);
+  });
+
+  it('skips bibtex8 for manual \\thebibliography documents without \\bibdata', async () => {
+    const mainTex = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      'See \\cite{manual1}.',
+      '\\begin{thebibliography}{1}',
+      '\\bibitem{manual1} Manual entry.',
+      '\\end{thebibliography}',
+      '\\end{document}',
+    ].join('\n');
+
+    const harness = createControllerHarness((_args, fakeFs) => {
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+      fakeFs.fs.writeFile('/main.aux', '\\relax\n\\citation{manual1}\n\\bibcite{manual1}{1}\n');
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const result = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'b1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'bib-manual' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(false);
+  });
+
+  it('mirrors project custom fonts inside fonts/ directory into texmf fontconfig tree and emits intermediate PDF even when bibtex8 runs', async () => {
+    const mainTex = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\cite{k1}',
+      '\\bibliography{refs}',
+      '\\bibliographystyle{plain}',
+      '\\end{document}',
+    ].join('\n');
+    let mirroredFontPresent = false;
+    let pdflatexPass = 0;
+
+    const harness = createControllerHarness((args, fakeFs) => {
+      if (args[0] === 'bibtex8') {
+        fakeFs.fs.writeFile('/main.bbl', '\\begin{thebibliography}{1}\\bibitem{k1}K\\end{thebibliography}\n');
+        fakeFs.fs.writeFile('/main.blg', 'ok');
+        return { exit_code: 0, stdout: '', stderr: '' };
+      }
+      pdflatexPass += 1;
+      if (fakeFs.hasFile('/texlive/texmf-dist/fonts/truetype/custom/Custom.ttf')) {
+        mirroredFontPresent = true;
+      }
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70, pdflatexPass]));
+      fakeFs.fs.writeFile('/main.aux', '\\citation{k1}\n\\bibdata{refs}\n\\bibstyle{plain}\n');
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p1',
+      delta: {
+        upsert: {
+          'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) },
+          'fonts/Custom.ttf': { content: new Uint8Array([0, 1, 0, 0]), hash: 'font-h1' },
+          'refs.bib': { content: '@book{k1,title={K}}', hash: 'bib-h1' },
+        },
+        remove: [],
+      },
+    });
+
+    const result = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'font-bib-1',
+      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'fb1' },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(mirroredFontPresent).toBe(true);
+    const intermediate = harness.emitted.find((m) => m.type === 'compile-intermediate-pdf');
+    expect(intermediate).toBeDefined();
+    if (intermediate && intermediate.type === 'compile-intermediate-pdf') {
+      expect(intermediate.pdf).toEqual(new Uint8Array([37, 80, 68, 70, 1]));
+    }
+  });
+});
