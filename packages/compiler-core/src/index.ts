@@ -29,3 +29,20 @@ export {
   padStrippedPreambleLines,
   type PreambleGraphResult,
 } from './preamble-graph.js';
+
+export {
+  detectBiberRequired,
+  detectMissingFont,
+  detectRerunNeeded,
+  extractAuxCitationSignature,
+  parseTexLog,
+} from './log-parser.js';
+
+export {
+  parseSyncTex,
+  syncTexForward,
+  syncTexInverse,
+  type SyncTexBox,
+  type SyncTexDocument,
+  type SyncTexSourceLoc,
+} from './synctex.js';

@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { parseSyncTex, syncTexForward, syncTexInverse } from '../src/index.js';
+
+const SAMPLE_SYNCTEX = [
+  'SyncTeX Version:1',
+  'Input:1:./main.tex',
+  'Input:2:./chapters/ch1.tex',
+  'Output:pdf',
+  'Magnification:1000',
+  'Unit:1',
+  'X Offset:0',
+  'Y Offset:0',
+  'Content:',
+  '{1',
+  '[1,1:0,50000000:40000000,50000000,0',
+  'h2,14:4736286,9472573:20000000,786432,0',
+  'h2,20:4736286,11000000:18000000,786432,131072',
+  ']',
+  '}1',
+  '{2',
+  'h1,45:4736286,9472573:15000000,786432,0',
+  '}2',
+  'Postamble:',
+].join('\n');
+
+describe('parseSyncTex / syncTexForward / syncTexInverse', () => {
+  it('maps source file and line forward to PDF box coordinates in PDF points', () => {
+    const doc = parseSyncTex(SAMPLE_SYNCTEX);
+    const box = syncTexForward(doc, 'chapters/ch1.tex', 14);
+
+    expect(box).not.toBeNull();
+    expect(box?.page).toBe(1);
+    expect(box?.x).toBeCloseTo(4736286 / 65536, 5);
+    expect(box?.y).toBeCloseTo((9472573 - 786432) / 65536, 5);
+    expect(box?.width).toBeCloseTo(20000000 / 65536, 5);
+    expect(box?.height).toBeCloseTo(786432 / 65536, 5);
+  });
+
+  it('normalizes leading ./, /, and backslashes on forward queries', () => {
+    const doc = parseSyncTex(SAMPLE_SYNCTEX);
+
+    const a = syncTexForward(doc, './chapters/ch1.tex', 14);
+    const b = syncTexForward(doc, '/chapters/ch1.tex', 14);
+    const c = syncTexForward(doc, 'chapters\\ch1.tex', 14);
+
+    expect(a).toEqual(b);
+    expect(b).toEqual(c);
+  });
+
+  it('maps PDF coordinates back to normalized source file and line via syncTexInverse', () => {
+    const doc = parseSyncTex(SAMPLE_SYNCTEX);
+    const box = syncTexForward(doc, 'chapters/ch1.tex', 14);
+    expect(box).not.toBeNull();
+    if (!box) return;
+
+    const loc = syncTexInverse(doc, 1, box.x + box.width / 2, box.y + box.height / 2);
+
+    expect(loc).toEqual({
+      file: 'chapters/ch1.tex',
+      line: 14,
+      column: 0,
+    });
+  });
+
+  it('prefers the smaller leaf box over an enclosing container vbox on inverse lookup', () => {
+    const doc = parseSyncTex(SAMPLE_SYNCTEX);
+    const xPt = 4736286 / 65536 + 10;
+    const yPt = 11000000 / 65536; // on the baseline of line 20 (inside both [1,1] and h2,20)
+
+    expect(syncTexInverse(doc, 1, xPt, yPt)).toEqual({
+      file: 'chapters/ch1.tex',
+      line: 20,
+      column: 0,
+    });
+  });
+
+  it('applies Unit, Magnification, X Offset, and Y Offset when converting scaled points', () => {
+    const raw = [
+      'SyncTeX Version:1',
+      'Input:1:/main.tex',
+      'Magnification:2000',
+      'Unit:2',
+      'X Offset:65536',
+      'Y Offset:131072',
+      '{1',
+      'h1,5:65536,262144:131072,65536,0',
+      '}1',
+    ].join('\n');
+
+    // scale = (2 * 2000) / (65536 * 1000) = 4 / 65536
+    const doc = parseSyncTex(raw);
+    const box = syncTexForward(doc, 'main.tex', 5);
+
+    expect(box).toEqual({
+      page: 1,
+      x: 8, // (65536 + 65536) * 4 / 65536
+      y: 20, // (262144 - 65536 + 131072) * 4 / 65536
+      width: 8, // 131072 * 4 / 65536
+      height: 4, // 65536 * 4 / 65536
+    });
+  });
+
+  it('handles x, k, g, (, and ) records and falls back to nearest line on forward lookup', () => {
+    const raw = [
+      'SyncTeX Version:1',
+      'Input:1:./main.tex',
+      '{1',
+      '(1,10,2:65536,655360:655360,65536,0',
+      'x1,10,3:131072,655360',
+      'k1,10,4:196608,655360:65536',
+      'g1,12:262144,655360',
+      ')',
+      '}1',
+    ].join('\n');
+
+    const doc = parseSyncTex(raw);
+    const exactLine = syncTexForward(doc, 'main.tex', 10);
+    expect(exactLine).not.toBeNull();
+    expect(exactLine?.page).toBe(1);
+
+    const nearest = syncTexForward(doc, 'main.tex', 11);
+    expect(nearest).not.toBeNull();
+    expect(nearest?.page).toBe(1);
+
+    const inv = syncTexInverse(doc, 1, 131072 / 65536, 655360 / 65536);
+    expect(inv).toEqual({
+      file: 'main.tex',
+      line: 10,
+      column: 3,
+    });
+  });
+
+  it('returns null for unknown file, unknown page, or empty SyncTeX content', () => {
+    const doc = parseSyncTex(SAMPLE_SYNCTEX);
+    expect(syncTexForward(doc, 'nonexistent.tex', 1)).toBeNull();
+    expect(syncTexInverse(doc, 99, 100, 100)).toBeNull();
+
+    const empty = parseSyncTex('');
+    expect(syncTexForward(empty, 'main.tex', 1)).toBeNull();
+    expect(syncTexInverse(empty, 1, 10, 10)).toBeNull();
+  });
+});
