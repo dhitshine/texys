@@ -212,6 +212,7 @@ function createEditorTheme(mode: ThemeMode) {
         backgroundImage: 'none',
       },
       '.cm-lint-marker-error': {
+        content: 'none',
         backgroundColor: 'var(--color-destructive-foreground)',
         borderRadius: '9999px',
         width: '7px',
@@ -219,6 +220,7 @@ function createEditorTheme(mode: ThemeMode) {
         margin: 'auto',
       },
       '.cm-lint-marker-warning': {
+        content: 'none',
         backgroundColor: 'var(--color-warning-foreground)',
         borderRadius: '2px',
         width: '7px',
@@ -226,6 +228,7 @@ function createEditorTheme(mode: ThemeMode) {
         margin: 'auto',
       },
       '.cm-lint-marker-info': {
+        content: 'none',
         backgroundColor: 'var(--color-ring)',
         borderRadius: '9999px',
         width: '6px',
@@ -559,6 +562,15 @@ export function EditorPane({
         selection: { anchor: clampedSelection },
         annotations: [externalSyncAnnotation.of(true), Transaction.addToHistory.of(false)],
       });
+      const cmDiagnostics = toCodeMirrorDiagnostics(
+        view.state,
+        activePath,
+        diagnosticsRef.current,
+      );
+      view.dispatch({
+        ...setDiagnostics(view.state, cmDiagnostics),
+        annotations: externalSyncAnnotation.of(true),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePath, content]);
@@ -572,7 +584,7 @@ export function EditorPane({
       ...setDiagnostics(view.state, cmDiagnostics),
       annotations: externalSyncAnnotation.of(true),
     });
-  }, [activePath, content, diagnostics]);
+  }, [activePath, diagnostics]);
 
   // Reconfigure CodeMirror polarity when dark/light theme toggles
   useEffect(() => {

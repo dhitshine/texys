@@ -20,6 +20,7 @@ import type { CacheStats, Diagnostic, DiagnosticSeverity } from '@texys/compiler
 export interface DiagnosticsDrawerProps {
   diagnostics: Diagnostic[];
   rawLogs: string[];
+  logSessionId?: number | string;
   cacheStats: CacheStats | null;
   isOpen: boolean;
   onToggle: () => void;
@@ -97,6 +98,7 @@ function renderSeverityMeta(severity: DiagnosticSeverity) {
 export function DiagnosticsDrawer({
   diagnostics,
   rawLogs,
+  logSessionId,
   cacheStats,
   isOpen,
   onToggle,
@@ -118,6 +120,7 @@ export function DiagnosticsDrawer({
   const pendingLinesRef = useRef<string[]>([]);
   const processedCountRef = useRef(0);
   const firstEntryRef = useRef<string | undefined>(undefined);
+  const lastSessionIdRef = useRef<number | string | undefined>(logSessionId);
   const truncatedCountRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,6 +139,9 @@ export function DiagnosticsDrawer({
 
   // Batch incoming raw log appends via requestAnimationFrame with a 5,000-line ring buffer cap
   useEffect(() => {
+    const sessionChanged = logSessionId !== lastSessionIdRef.current;
+    lastSessionIdRef.current = logSessionId;
+
     if (rawLogs.length === 0) {
       if (rafIdRef.current !== null) {
         window.cancelAnimationFrame(rafIdRef.current);
@@ -152,10 +158,15 @@ export function DiagnosticsDrawer({
     }
 
     const wasReplaced =
+      sessionChanged ||
       rawLogs.length < processedCountRef.current ||
       (processedCountRef.current > 0 && rawLogs[0] !== firstEntryRef.current);
 
     if (wasReplaced) {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
       logBufferRef.current = [];
       pendingLinesRef.current = [];
       processedCountRef.current = 0;
@@ -173,6 +184,12 @@ export function DiagnosticsDrawer({
         for (const line of lines) {
           pendingLinesRef.current.push(line);
         }
+      }
+
+      if (wasReplaced && pendingLinesRef.current.length === 0) {
+        setVisibleLogs([]);
+        setTruncatedCount(0);
+        return;
       }
 
       if (rafIdRef.current === null && pendingLinesRef.current.length > 0) {
@@ -195,8 +212,11 @@ export function DiagnosticsDrawer({
           setTruncatedCount(truncatedCountRef.current);
         });
       }
+    } else if (wasReplaced) {
+      setVisibleLogs([]);
+      setTruncatedCount(0);
     }
-  }, [rawLogs]);
+  }, [rawLogs, logSessionId]);
 
   useEffect(() => {
     return () => {

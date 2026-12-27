@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
+import { forEachDiagnostic } from '@codemirror/lint';
 import type { Diagnostic } from '@texys/compiler-core';
 import { EditorPane } from '../src/components/EditorPane';
 
@@ -257,5 +258,88 @@ describe('EditorPane', () => {
     rerender(<EditorPane {...props} openTabs={[]} activePath={null} content="" />);
     expect(screen.getByText(/select or open a file/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /jump to pdf/i })).toBeDisabled();
+  });
+
+  it('preserves mapped diagnostic positions across user edits that echo back through content prop', () => {
+    const diagnostics: Diagnostic[] = [
+      {
+        severity: 'error',
+        file: 'main.tex',
+        line: 2,
+        message: 'Undefined control sequence',
+      },
+    ];
+    const initialContent = 'Line 1\n\\badcmd\nLine 3\n';
+    const { container, props, rerender } = renderEditor({
+      activePath: 'main.tex',
+      content: initialContent,
+      diagnostics,
+    });
+    const view = getEditorView(container);
+
+    // User inserts a newline at top of file, shifting line 2 down to line 3
+    view.dispatch({
+      changes: { from: 0, to: 0, insert: '\n' },
+    });
+    const editedContent = `\n${initialContent}`;
+
+    // Parent echoes the user's edited content back while diagnostics reference is unchanged
+    rerender(
+      <EditorPane
+        {...props}
+        activePath="main.tex"
+        content={editedContent}
+        diagnostics={diagnostics}
+      />,
+    );
+
+    const mappedLines: number[] = [];
+    forEachDiagnostic(view.state, (_diag, from) => {
+      mappedLines.push(view.state.doc.lineAt(from).number);
+    });
+    expect(mappedLines).toEqual([3]);
+
+    // An external replacement (not matching currentDoc) still re-applies diagnostics
+    const externallyReplaced = 'First\n\\otherbad\nThird\n';
+    rerender(
+      <EditorPane
+        {...props}
+        activePath="main.tex"
+        content={externallyReplaced}
+        diagnostics={diagnostics}
+      />,
+    );
+
+    const reappliedLines: number[] = [];
+    forEachDiagnostic(view.state, (_diag, from) => {
+      reappliedLines.push(view.state.doc.lineAt(from).number);
+    });
+    expect(reappliedLines).toEqual([2]);
+  });
+
+  it('overrides @codemirror/lint hardcoded SVG marker content with content: none', () => {
+    renderEditor({
+      activePath: 'main.tex',
+      content: 'Line 1\n\\badcmd\n',
+      diagnostics: [
+        { severity: 'error', file: 'main.tex', line: 1, message: 'err' },
+        { severity: 'warning', file: 'main.tex', line: 2, message: 'warn' },
+      ],
+    });
+
+    const styleRules: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from(sheet.cssRules)) {
+          styleRules.push(rule.cssText);
+        }
+      } catch {
+        // Ignore inaccessible stylesheets
+      }
+    }
+    const combined = styleRules.join('\n');
+    expect(combined).toMatch(/\.cm-lint-marker-error[^}]*content:\s*none/i);
+    expect(combined).toMatch(/\.cm-lint-marker-warning[^}]*content:\s*none/i);
+    expect(combined).toMatch(/\.cm-lint-marker-info[^}]*content:\s*none/i);
   });
 });

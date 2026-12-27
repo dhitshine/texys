@@ -264,4 +264,66 @@ describe('DiagnosticsDrawer', () => {
     await user.click(screen.getByRole('tab', { name: /engine cache/i }));
     expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
   });
+
+  it('clears stale logs immediately when replaced with an empty-string chunk', async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    const user = userEvent.setup();
+    const { props, rerender } = renderDrawer({ rawLogs: ['first compile line 1', 'line 2'] });
+
+    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    act(() => {
+      rafQueue.shift()?.(16);
+    });
+    expect(screen.getByTestId('raw-log-output')).toHaveTextContent('first compile line 1');
+
+    // Replace with a single empty-string chunk (shorter length, produces 0 lines)
+    rerender(<DiagnosticsDrawer {...props} rawLogs={['']} />);
+
+    expect(cancelSpy).toBeDefined();
+    expect(screen.queryByTestId('raw-log-output')).not.toBeInTheDocument();
+    expect(screen.getByText(/no compiler log output yet/i)).toBeInTheDocument();
+  });
+
+  it('resets and replaces logs when logSessionId changes even if the TeX banner line is identical', async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+
+    const banner = 'This is pdfTeX, Version 3.141592653';
+    const user = userEvent.setup();
+    const { props, rerender } = renderDrawer({
+      logSessionId: 1,
+      rawLogs: [banner, 'old compile output'],
+    });
+
+    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    act(() => {
+      rafQueue.shift()?.(16);
+    });
+    expect(screen.getByTestId('raw-log-output')).toHaveTextContent('old compile output');
+
+    rerender(
+      <DiagnosticsDrawer
+        {...props}
+        logSessionId={2}
+        rawLogs={[banner, 'new compile output']}
+      />,
+    );
+    act(() => {
+      rafQueue.shift()?.(32);
+    });
+
+    const output = screen.getByTestId('raw-log-output');
+    expect(output).toHaveTextContent(banner);
+    expect(output).toHaveTextContent('new compile output');
+    expect(output).not.toHaveTextContent('old compile output');
+  });
 });
