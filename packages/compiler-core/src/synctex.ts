@@ -37,7 +37,8 @@ export interface SyncTexDocument {
 const INPUT_RE = /^Input:(\d+):(.+)$/;
 const PAGE_OPEN_RE = /^\{(\d+)$/;
 const PAGE_CLOSE_RE = /^\}(\d+)$/;
-const NODE_RE = /^([hv[(xkg$])(\d+),(\d+)(?:,(\d+))?:(-?\d+),(-?\d+)(?::(-?\d+)(?:,(-?\d+),(-?\d+))?)?$/;
+const NODE_RE =
+  /^([hv[(xkg$])(\d+|=),(\d+|=)(?:,(\d+|=))?:(-?\d+|=),(-?\d+|=)(?::(-?\d+|=)(?:,(-?\d+|=),(-?\d+|=))?)?$/;
 
 function normalizeSyncTexPath(rawPath: string): string {
   const slashes = rawPath.trim().replace(/\\/g, '/');
@@ -91,6 +92,17 @@ export function parseSyncTex(rawSyncTex: string): SyncTexDocument {
   let currentPage: number | null = null;
   let inContent = false;
   let scale = (unit * magnification) / (65536 * 1000);
+  let prevTag = 0;
+  let prevLine = 0;
+  let prevColumn = 0;
+  let prevH = 0;
+  let prevV = 0;
+  let prevW = 0;
+  let prevHeight = 0;
+  let prevDepth = 0;
+
+  const resolveField = (token: string, prev: number): number =>
+    token === '=' ? prev : Number(token);
 
   for (const line of lines) {
     if (!line) continue;
@@ -136,6 +148,14 @@ export function parseSyncTex(rawSyncTex: string): SyncTexDocument {
       inContent = true;
       scale = (unit * magnification) / (65536 * 1000);
       currentPage = Number(pageOpen[1]);
+      prevTag = 0;
+      prevLine = 0;
+      prevColumn = 0;
+      prevH = 0;
+      prevV = 0;
+      prevW = 0;
+      prevHeight = 0;
+      prevDepth = 0;
       continue;
     }
 
@@ -149,18 +169,27 @@ export function parseSyncTex(rawSyncTex: string): SyncTexDocument {
     const nodeMatch = NODE_RE.exec(line);
     if (!nodeMatch) continue;
 
-    const tag = Number(nodeMatch[2]);
+    const kind = nodeMatch[1];
+    const tag = resolveField(nodeMatch[2], prevTag);
+    const sourceLine = resolveField(nodeMatch[3], prevLine);
+    const column = nodeMatch[4] !== undefined ? resolveField(nodeMatch[4], prevColumn) : 0;
+    const rawH = resolveField(nodeMatch[5], prevH);
+    const rawV = resolveField(nodeMatch[6], prevV);
+    const rawW = nodeMatch[7] !== undefined ? resolveField(nodeMatch[7], prevW) : 0;
+    const rawHeight = nodeMatch[8] !== undefined ? resolveField(nodeMatch[8], prevHeight) : 0;
+    const rawDepth = nodeMatch[9] !== undefined ? resolveField(nodeMatch[9], prevDepth) : 0;
+
+    prevTag = tag;
+    prevLine = sourceLine;
+    if (nodeMatch[4] !== undefined) prevColumn = column;
+    prevH = rawH;
+    prevV = rawV;
+    if (nodeMatch[7] !== undefined) prevW = rawW;
+    if (nodeMatch[8] !== undefined) prevHeight = rawHeight;
+    if (nodeMatch[9] !== undefined) prevDepth = rawDepth;
+
     const file = inputs.get(tag);
     if (!file) continue;
-
-    const kind = nodeMatch[1];
-    const sourceLine = Number(nodeMatch[3]);
-    const column = nodeMatch[4] ? Number(nodeMatch[4]) : 0;
-    const rawH = Number(nodeMatch[5]);
-    const rawV = Number(nodeMatch[6]);
-    const rawW = nodeMatch[7] ? Number(nodeMatch[7]) : 0;
-    const rawHeight = nodeMatch[8] ? Number(nodeMatch[8]) : 0;
-    const rawDepth = nodeMatch[9] ? Number(nodeMatch[9]) : 0;
 
     const node: SyncTexNode = {
       page: currentPage,
