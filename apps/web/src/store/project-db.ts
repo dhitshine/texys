@@ -321,8 +321,11 @@ export function createProjectStore(dbName: string = DEFAULT_DB_NAME): ProjectSto
       }
     }
 
-    for (const { oldRecord, targetPath } of toRename) {
+    for (const { oldRecord } of toRename) {
       await filesStore.delete([projectId, oldRecord.path]);
+    }
+
+    for (const { oldRecord, targetPath } of toRename) {
       await filesStore.put({
         ...oldRecord,
         path: targetPath,

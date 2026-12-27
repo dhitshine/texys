@@ -140,6 +140,41 @@ describe('project-db', () => {
     expect(loaded?.meta.mainFile).toBe('paper.tex');
   });
 
+  it('preserves overlapping nested paths when renaming a folder into its ancestor', async () => {
+    const store = createProjectStore(nextDbName());
+    await store.saveProject({
+      meta: {
+        id: 'p-overlap',
+        name: 'Overlap Rename',
+        engine: 'pdflatex',
+        mainFile: 'a/b/c.tex',
+        autoCompile: true,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      files: {
+        'a/b/b/c.tex': {
+          content: 'inner',
+          hash: await sha256Hex('inner'),
+          isBinary: false,
+        },
+        'a/b/c.tex': {
+          content: 'outer',
+          hash: await sha256Hex('outer'),
+          isBinary: false,
+        },
+      },
+    });
+
+    await store.renamePath('p-overlap', 'a/b', 'a');
+
+    const loaded = await store.getProject('p-overlap');
+    expect(Object.keys(loaded?.files ?? {}).sort()).toEqual(['a/b/c.tex', 'a/c.tex']);
+    expect(loaded?.files['a/b/c.tex']?.content).toBe('inner');
+    expect(loaded?.files['a/c.tex']?.content).toBe('outer');
+    expect(loaded?.meta.mainFile).toBe('a/c.tex');
+  });
+
   it('rejects invalid rename targets (collision or descendant directory)', async () => {
     const store = createProjectStore(nextDbName());
     await store.saveProject(await makeProject('p-err', 'Err'));
