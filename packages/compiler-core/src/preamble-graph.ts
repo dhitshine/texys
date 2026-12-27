@@ -26,8 +26,30 @@ function isEscaped(source: string, index: number): boolean {
   return backslashes % 2 === 1;
 }
 
+const NON_FI_IF_COMMANDS = new Set([
+  'iff',
+  'ifthenelse',
+  'ifdef',
+  'ifundef',
+  'ifcsdef',
+  'ifcsundef',
+  'ifblank',
+  'ifnotblank',
+  'ifstrempty',
+  'ifstrequal',
+  'ifbool',
+  'ifboolexpr',
+  'ifnumequal',
+  'ifnumcomp',
+  'ifdimequal',
+  'ifdimcomp',
+  'ifpackageloaded',
+  'ifclassloaded',
+  'iffileexists',
+]);
+
 function isConditionalCommand(cmd: string): boolean {
-  return cmd.startsWith('if') && cmd !== 'iff' && cmd !== 'ifthenelse';
+  return cmd.startsWith('if') && !NON_FI_IF_COMMANDS.has(cmd);
 }
 
 function maskCommentsAndIffalse(source: string): string {
@@ -205,7 +227,7 @@ function resolveProjectFile(
 
   const baseDirs = trimmed.startsWith('/')
     ? ['']
-    : Array.from(new Set([currentDir, mainFileDir, '']));
+    : Array.from(new Set([mainFileDir, currentDir, '']));
 
   const candidates = new Set<string>([trimmed]);
   for (const ext of extensions) {

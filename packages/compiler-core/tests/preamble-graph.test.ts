@@ -112,6 +112,64 @@ describe('extractPreambleDependencyGraph', () => {
     expect(result.dependencies).toEqual(['defs.tex', 'paper/paper.cls']);
   });
 
+  it('prefers mainFileDir over the including file directory when resolving bare \\input paths', () => {
+    const main = [
+      '\\documentclass{article}',
+      '\\input{sections/setup}',
+      '\\begin{document}',
+      'Hi',
+      '\\end{document}',
+    ].join('\n');
+
+    const result = extractPreambleDependencyGraph('paper/main.tex', {
+      'paper/main.tex': main,
+      'paper/sections/setup.tex': '\\input{macros}\n',
+      'paper/macros.tex': '\\newcommand{\\fromMain}{1}\n',
+      'paper/sections/macros.tex': '\\newcommand{\\fromSibling}{2}\n',
+    });
+
+    expect(result.cacheable).toBe(true);
+    if (!result.cacheable) return;
+    expect(result.dependencies).toEqual(['paper/macros.tex', 'paper/sections/setup.tex']);
+  });
+
+  it('does not misbalance \\iffalse blocks containing non-\\fi \\if* macros', () => {
+    const main = [
+      '\\documentclass{article}',
+      '\\iffalse',
+      '\\ifdef{\\foo}{yes}{no}',
+      '\\ifundef{\\foo}{yes}{no}',
+      '\\ifcsdef{foo}{yes}{no}',
+      '\\ifblank{x}{yes}{no}',
+      '\\ifstrempty{x}{yes}{no}',
+      '\\ifstrequal{a}{b}{yes}{no}',
+      '\\ifbool{flag}{yes}{no}',
+      '\\ifboolexpr{test}{yes}{no}',
+      '\\ifnumequal{1}{1}{yes}{no}',
+      '\\ifnumcomp{1}{<}{2}{yes}{no}',
+      '\\ifdimequal{1pt}{1pt}{yes}{no}',
+      '\\ifdimcomp{1pt}{<}{2pt}{yes}{no}',
+      '\\ifpackageloaded{amsmath}{yes}{no}',
+      '\\ifclassloaded{article}{yes}{no}',
+      '\\iffileexists{foo.tex}{yes}{no}',
+      '\\fi',
+      '\\usepackage{after}',
+      '\\begin{document}',
+      'Body',
+      '\\end{document}',
+    ].join('\n');
+
+    const result = extractPreambleDependencyGraph('main.tex', {
+      'main.tex': main,
+      'after.sty': '\\ProvidesPackage{after}\n',
+    });
+
+    expect(result.cacheable).toBe(true);
+    if (!result.cacheable) return;
+    expect(result.splitLine).toBe(20);
+    expect(result.dependencies).toEqual(['after.sty']);
+  });
+
   it('continues scanning main preamble after recursing into a dependency longer than main.tex', () => {
     const main = [
       '\\documentclass{bigclass}',
