@@ -21,6 +21,8 @@
   --color-warning-foreground: var(--color-warning-foreground);
   --color-ring: var(--color-ring);
   --color-pdf-page: var(--color-pdf-page);
+  --color-pdf-ink: var(--color-pdf-ink);
+  --color-pdf-muted: var(--color-pdf-muted);
   --color-pdf-backdrop: var(--color-pdf-backdrop);
   --color-synctex-highlight: var(--color-synctex-highlight);
   --color-synctex-highlight-border: var(--color-synctex-highlight-border);

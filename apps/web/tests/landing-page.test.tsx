@@ -1,0 +1,391 @@
+import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import '@testing-library/jest-dom/vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { strToU8, zipSync } from 'fflate';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('pdfjs-dist', () => ({
+  GlobalWorkerOptions: { workerSrc: '' },
+  RenderingCancelledException: class RenderingCancelledException extends Error {},
+  getDocument: vi.fn(),
+}));
+
+vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({
+  default: '',
+}));
+
+vi.mock('@texys/engine-wasm', () => ({
+  WasmCompilerAdapter: class MockWasmCompilerAdapter {
+    init() {
+      return Promise.resolve();
+    }
+    getRuntimeKey() {
+      return 'mock-runtime';
+    }
+    syncProjectFiles() {
+      return Promise.resolve();
+    }
+    compile() {
+      return Promise.resolve({
+        success: true,
+        log: '',
+        diagnostics: [],
+        stats: {
+          totalMs: 120,
+          texMs: 100,
+          bibtexMs: 0,
+          passes: 1,
+          formatCache: 'hit-ram',
+          pdfCacheHit: false,
+          fetchedPackages: [],
+        },
+      });
+    }
+    cancel() {
+      return Promise.resolve();
+    }
+    clearCache() {
+      return Promise.resolve();
+    }
+    getCacheStats() {
+      return Promise.resolve({
+        bundleBytes: 0,
+        packageBytes: 0,
+        formatBytes: 0,
+        formatCount: 0,
+        totalBytes: 0,
+        offlineReady: false,
+      });
+    }
+    dispose() {}
+  },
+}));
+
+import { App } from '../src/App';
+import { EditorPage } from '../src/pages/EditorPage';
+import { LandingPage } from '../src/pages/LandingPage';
+import { Link, navigate, useRoute } from '../src/router';
+import { createProjectStore } from '../src/store/project-db';
+
+const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
+
+function installMemoryLocalStorage(): void {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+  Object.defineProperty(window, 'localStorage', {
+    value: mockStorage,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function createValidOverleafZip(): File {
+  const bytes = zipSync({
+    'my-thesis/main.tex': strToU8(
+      '\\documentclass{article}\n\\begin{document}\nHello texys!\n\\end{document}\n',
+    ),
+    'my-thesis/chapters/intro.tex': strToU8('\\section{Intro}\nContent.\n'),
+  });
+  return new File([new Uint8Array(bytes)], 'my-thesis.zip', { type: 'application/zip' });
+}
+
+function RouterHarness() {
+  const route = useRoute();
+  return (
+    <div>
+      <span data-testid="route-path">{route.path}</span>
+      <span data-testid="route-project-id">{route.state.projectId ?? ''}</span>
+      <Link to="/editor" state={{ projectId: 'proj-42' }}>
+        Go Editor
+      </Link>
+      <Link to="/">Go Home</Link>
+    </div>
+  );
+}
+
+beforeEach(() => {
+  installMemoryLocalStorage();
+  window.localStorage.clear();
+  document.documentElement.removeAttribute('data-theme');
+  window.history.replaceState(null, '', '/');
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('router', () => {
+  it('handles navigate(), Link clicks, popstate, and falls back unknown paths to /', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, '', '/unknown/nested/route');
+
+    render(<RouterHarness />);
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/');
+
+    await user.click(screen.getByRole('link', { name: 'Go Editor' }));
+    expect(window.location.pathname).toBe('/editor');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/editor');
+    expect(screen.getByTestId('route-project-id')).toHaveTextContent('proj-42');
+
+    window.history.replaceState({ projectId: 'from-history' }, '', '/editor');
+    fireEvent(window, new PopStateEvent('popstate', { state: { projectId: 'from-history' } }));
+    expect(screen.getByTestId('route-project-id')).toHaveTextContent('from-history');
+
+    await act(async () => {
+      navigate('/');
+    });
+    expect(window.location.pathname).toBe('/');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/');
+    expect(screen.getByTestId('route-project-id')).toBeEmptyDOMElement();
+  });
+});
+
+describe('LandingPage', () => {
+  it('renders hero, comparison matrix, how-its-fast cards, features, and self-host footer with zero emojis and strict heading hierarchy', () => {
+    const { container } = render(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
+
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1).toHaveTextContent(
+      'Write LaTeX anywhere. Compile in milliseconds. Never hit a timeout paywall.',
+    );
+
+    expect(
+      screen.getByText(/Open Source\s*·\s*MIT\s*·\s*TeX Live 2026 in WebAssembly/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/180 ms\s*·\s*\.fmt/)).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: /Start Writing/i })).toHaveAttribute('href', '/editor');
+    expect(screen.getByRole('button', { name: /Import Overleaf \.zip/i })).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent?.trim() ?? '');
+    expect(headers.some((h) => /texys/i.test(h))).toBe(true);
+    expect(headers.some((h) => /Overleaf Free/i.test(h))).toBe(true);
+    expect(headers.some((h) => /Local TeX Live/i.test(h))).toBe(true);
+
+    expect(screen.getByRole('heading', { level: 3, name: /Multi-File \.fmt Caching/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /Warm VFS & Smart Passes/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: /Lazy TeX Live 2026 Offline Cache/i }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText(/SiglumProject\/siglum/)).toBeInTheDocument();
+    expect(screen.getByText(/busytex\/busytex/)).toBeInTheDocument();
+    expect(screen.getByText(/OAuth cloud sync/i)).toBeInTheDocument();
+    expect(screen.getByText(/native Turbo daemon/i)).toBeInTheDocument();
+
+    // Sequential heading hierarchy: single h1, no skipped levels (h1 -> h2 -> h3).
+    const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    expect(headings.filter((el) => el.tagName === 'H1')).toHaveLength(1);
+    let previousLevel = 0;
+    for (const heading of headings) {
+      const level = Number.parseInt(heading.tagName.slice(1), 10);
+      expect(level).toBeLessThanOrEqual(previousLevel + 1);
+      previousLevel = level;
+    }
+
+    // Zero emojis in rendered DOM.
+    expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
+
+    // Every icon-only button and link has an explicit aria-label.
+    for (const control of container.querySelectorAll('button, a')) {
+      const text = (control.textContent ?? '').trim();
+      if (!text) {
+        const label = control.getAttribute('aria-label')?.trim() ?? '';
+        expect(label.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('prefetches EditorPage on hover and focus of primary CTAs', async () => {
+    const onPrefetchEditor = vi.fn();
+    render(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={onPrefetchEditor} />,
+    );
+
+    const navCta = screen.getByRole('link', { name: 'Open Editor' });
+    const heroCta = screen.getByRole('link', { name: /Start Writing/i });
+    const footerCta = screen.getByRole('link', { name: 'Launch Editor' });
+
+    fireEvent.pointerEnter(navCta);
+    fireEvent.focus(heroCta);
+    fireEvent.pointerEnter(footerCta);
+
+    expect(onPrefetchEditor).toHaveBeenCalledTimes(3);
+  });
+
+  it('toggles dark/light theme via App, updates documentElement data-theme, and persists to localStorage', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem('texys-theme')).toBe('light');
+
+    await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+  });
+
+  it('imports a valid Overleaf .zip from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+
+    const fileInput = screen.getByLabelText('Import Overleaf ZIP archive');
+    const zipFile = createValidOverleafZip();
+    await user.upload(fileInput, zipFile);
+
+    await waitFor(
+      () => {
+        const alert = screen.queryByRole('alert');
+        if (alert) {
+          throw new Error(`Unexpected import error: ${alert.textContent}`);
+        }
+        expect(window.location.pathname).toBe('/editor');
+      },
+      { timeout: 3000 },
+    );
+
+    const state = window.history.state as { projectId?: string } | null;
+    expect(state?.projectId).toBeTruthy();
+
+    const store = createProjectStore();
+    const saved = await store.getProject(state!.projectId!);
+    expect(saved).not.toBeNull();
+    expect(saved!.meta.name).toBe('my-thesis');
+    expect(saved!.meta.mainFile).toBe('main.tex');
+    expect(Object.keys(saved!.files)).toEqual(
+      expect.arrayContaining(['main.tex', 'chapters/intro.tex']),
+    );
+  });
+
+  it('shows an accessible alert when importing an invalid .zip without navigating away', async () => {
+    const user = userEvent.setup();
+    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+
+    const fileInput = screen.getByLabelText('Import Overleaf ZIP archive');
+    const badZip = new File([new Uint8Array([1, 2, 3, 4])], 'corrupt.zip', {
+      type: 'application/zip',
+    });
+    await user.upload(fileInput, badZip);
+
+    await waitFor(() => {
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(/Failed to import ZIP:/);
+      expect(alert).not.toHaveTextContent(/arrayBuffer/);
+    });
+    expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('Bundle isolation static guards', () => {
+  it('keeps App.tsx and LandingPage.tsx free of static IDE/editor/WASM imports and lazy-loads EditorPage', () => {
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const landingSource = readFileSync(resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+
+    const forbiddenStaticImports = [
+      /from\s+['"][^'"]*EditorPage/,
+      /from\s+['"][^'"]*EditorPane/,
+      /from\s+['"][^'"]*PdfPreviewPane/,
+      /from\s+['"]@codemirror\//,
+      /from\s+['"]pdfjs-dist/,
+      /from\s+['"]@texys\/engine-wasm/,
+      /from\s+['"][^'"]*starters/,
+      /from\s+['"][^'"]*zip-io/,
+      /from\s+['"][^'"]*project-db/,
+    ];
+
+    for (const pattern of forbiddenStaticImports) {
+      expect(appSource, `App.tsx matched forbidden static import ${pattern}`).not.toMatch(pattern);
+      expect(landingSource, `LandingPage.tsx matched forbidden static import ${pattern}`).not.toMatch(
+        pattern,
+      );
+    }
+
+    expect(appSource).toMatch(/lazy\s*\(\s*/);
+    expect(appSource).toMatch(/Suspense/);
+  });
+
+  it('uses semantic tokens only (no raw hex color literals) in LandingPage.tsx and App.tsx', () => {
+    const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const landingSource = readFileSync(resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+    const rawHexRegex = /#[0-9a-fA-F]{3,8}\b/;
+
+    expect(appSource).not.toMatch(rawHexRegex);
+    expect(landingSource).not.toMatch(rawHexRegex);
+  });
+});
+
+describe('EditorPage responsive viewport guard', () => {
+  it('shows a narrow-viewport notice below 1024px with Back to Home and Continue anyway actions', async () => {
+    const user = userEvent.setup();
+    const onNavigateHome = vi.fn();
+    const listeners = new Set<() => void>();
+
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 1023px'),
+      media: query,
+      onchange: null,
+      addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onNavigateHome={onNavigateHome}
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: /Desktop viewport recommended/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to Home' }));
+    expect(onNavigateHome).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('heading', { level: 1, name: /Desktop viewport recommended/i }),
+      ).not.toBeInTheDocument();
+    });
+
+    vi.unstubAllGlobals();
+  });
+});

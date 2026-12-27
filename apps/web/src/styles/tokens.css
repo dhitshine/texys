@@ -20,6 +20,8 @@
   --color-warning-foreground: #FCD34D;
   --color-ring: #38BDF8;
   --color-pdf-page: #FFFFFF;
+  --color-pdf-ink: #0F172A;
+  --color-pdf-muted: #475569;
   --color-pdf-backdrop: #0B1220;
   --color-synctex-highlight: rgba(56, 189, 248, 0.28);
   --color-synctex-highlight-border: #38BDF8;
@@ -70,6 +72,8 @@
   --color-warning-foreground: #B45309;
   --color-ring: #0369A1;
   --color-pdf-page: #FFFFFF;
+  --color-pdf-ink: #0F172A;
+  --color-pdf-muted: #475569;
   --color-pdf-backdrop: #E2E8F0;
   --color-synctex-highlight: rgba(3, 105, 161, 0.22);
   --color-synctex-highlight-border: #0369A1;

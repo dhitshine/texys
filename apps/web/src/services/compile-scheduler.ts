@@ -19,6 +19,8 @@ export interface CompileSchedulerSnapshot {
 export interface CompileSchedulerOptions {
   debounceMs?: number;
   timeoutMs?: number;
+  onCompileStart?: () => void;
+  onLog?: (chunk: string) => void;
 }
 
 interface QueuedCompileRequest {
@@ -45,6 +47,8 @@ export class CompileScheduler {
   private readonly adapter: CompilerAdapter;
   private readonly debounceMs: number;
   private readonly timeoutMs: number;
+  private readonly onCompileStart?: () => void;
+  private readonly onLog?: (chunk: string) => void;
 
   private readonly listeners = new Set<() => void>();
   private snapshot: CompileSchedulerSnapshot = {
@@ -67,6 +71,8 @@ export class CompileScheduler {
     this.adapter = adapter;
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.onCompileStart = options.onCompileStart;
+    this.onLog = options.onLog;
   }
 
   public subscribe = (listener: () => void): (() => void) => {
@@ -245,6 +251,8 @@ export class CompileScheduler {
         void this.abortActive('Compilation timed out');
       }, this.timeoutMs);
 
+      this.onCompileStart?.();
+
       const result = await this.adapter.compile(
         {
           projectId,
@@ -266,6 +274,12 @@ export class CompileScheduler {
               intermediatePdf: this.snapshot.intermediatePdf,
             });
           },
+          onLog: this.onLog
+            ? (chunk) => {
+                if (generation !== this.activeGeneration) return;
+                this.onLog?.(chunk);
+              }
+            : undefined,
           onIntermediatePdf: (pdf, pass) => {
             if (generation !== this.activeGeneration || version !== this.latestScheduledVersion) {
               return;
