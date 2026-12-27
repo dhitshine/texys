@@ -36,6 +36,26 @@ const DEFAULT_RANGE_DEBOUNCE_MS = 10;
 const DEFAULT_RANGE_COALESCE_GAP_BYTES = 64 * 1024;
 const DEFAULT_INIT_TIMEOUT_MS = 30_000;
 const WASM_CACHE_NAME = 'texys-wasm-tl2026-v1';
+const LOCAL_FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb']);
+
+function normalizeFontToken(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function collectLocalFontTokens(additionalFiles: Record<string, ProjectFileValue>): Set<string> {
+  const tokens = new Set<string>();
+  for (const rawPath of Object.keys(additionalFiles)) {
+    const normalized = normalizeProjectPath(rawPath);
+    const base = normalized.slice(normalized.lastIndexOf('/') + 1);
+    const dotIdx = base.lastIndexOf('.');
+    if (dotIdx <= 0) continue;
+    const ext = base.slice(dotIdx).toLowerCase();
+    if (!LOCAL_FONT_EXTENSIONS.has(ext)) continue;
+    const stemToken = normalizeFontToken(base.slice(0, dotIdx));
+    if (stemToken) tokens.add(stemToken);
+  }
+  return tokens;
+}
 
 export interface WorkerLike {
   onmessage: ((event: MessageEvent<WorkerOutboundMessage>) => void) | null;
@@ -814,7 +834,11 @@ export class WasmCompilerAdapter implements CompilerAdapter {
           if (this.enableCtan) {
             const pendingCtan = [...ctanPackages];
             if (request.engine === 'xelatex') {
-              const fontNames = extractFontNames(mainSource, additionalFiles);
+              const localFontTokens = collectLocalFontTokens(additionalFiles);
+              const fontNames = extractFontNames(mainSource, additionalFiles).filter((name) => {
+                const token = normalizeFontToken(name);
+                return token.length === 0 || !localFontTokens.has(token);
+              });
               if (fontNames.length > 0) {
                 const { packages } = await this.ctanFetcher!.resolveFontPackages(fontNames);
                 assertActive();
@@ -824,6 +848,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
               }
             }
             if (pendingCtan.length > 0) {
+              callbacks?.onProgress?.('ctan', `Fetching packages (${pendingCtan.join(', ')})...`);
               await this.ctanFetcher!.batchFetchPackages(pendingCtan, { concurrency: 1 }).catch(
                 () => undefined,
               );

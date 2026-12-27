@@ -747,6 +747,114 @@ describe('WasmCompilerAdapter', () => {
 
     adapter.dispose();
   });
+
+  it('skips CTAN font package resolution for local project font files and emits ctan progress before prefetch', async () => {
+    const callOrder: string[] = [];
+    const resolveFontPackages = vi.fn(async (names: string[]) => {
+      callOrder.push(`resolve:${names.join(',')}`);
+      return { packages: ['extfont'], unresolved: [] };
+    });
+    const batchFetchPackages = vi.fn(async (packages: string[]) => {
+      callOrder.push(`fetch:${packages.join(',')}`);
+      return { fetched: packages, failed: [], skipped: [] };
+    });
+    const ctanFetcher: CtanFetcherLike = {
+      ...createStubCtanFetcher(),
+      resolveFontPackages,
+      batchFetchPackages,
+    };
+
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000007',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: 'https://example.test/ctan',
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => ctanFetcher,
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => w.emit({ type: 'ready' }));
+          } else if (msg.type === 'compile') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'compile-result',
+                requestId: msg.requestId,
+                result: {
+                  success: true,
+                  pdf: new Uint8Array([37, 80, 68, 70]),
+                  log: 'ok',
+                  diagnostics: [],
+                  stats: {
+                    totalMs: 50,
+                    texMs: 40,
+                    bibtexMs: 0,
+                    passes: 1,
+                    formatCache: 'not-applicable',
+                    pdfCacheHit: false,
+                    fetchedPackages: [],
+                  },
+                },
+              }),
+            );
+          }
+        };
+        return w;
+      },
+    });
+
+    await adapter.init();
+    const mainSource = [
+      '\\documentclass{article}',
+      '\\usepackage{fontspec}',
+      '\\setmainfont{DejaVu Sans}',
+      '\\setsansfont{DejaVuSans}[Path=fonts/, Extension=.ttf]',
+      '\\newfontfamily\\myotf{LocalDisplay}',
+      '\\setmonofont{ExternalMissingFont}',
+      '\\begin{document}Hi\\end{document}',
+    ].join('\n');
+
+    await adapter.syncProjectFiles('proj-font', {
+      upsert: {
+        'main.tex': { content: mainSource, hash: 'h-main' },
+        'fonts/DejaVuSans.ttf': { content: new Uint8Array([0, 1, 0, 0]), hash: 'h-dejavu' },
+        'fonts/LocalDisplay.otf': { content: new Uint8Array([0, 1, 0, 1]), hash: 'h-local' },
+      },
+      remove: [],
+    });
+
+    const onProgress = vi.fn((stage: string, detail?: string) => {
+      callOrder.push(`progress:${stage}:${detail ?? ''}`);
+    });
+
+    const result = await adapter.compile(
+      {
+        projectId: 'proj-font',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'merkle-font',
+      },
+      { onProgress },
+    );
+
+    expect(result.success).toBe(true);
+    expect(resolveFontPackages).toHaveBeenCalledTimes(1);
+    expect(resolveFontPackages).toHaveBeenCalledWith(['ExternalMissingFont']);
+    expect(onProgress).toHaveBeenCalledWith('ctan', 'Fetching packages (extfont)...');
+    expect(batchFetchPackages).toHaveBeenCalledWith(['extfont'], { concurrency: 1 });
+    expect(callOrder.indexOf('progress:ctan:Fetching packages (extfont)...')).toBeLessThan(
+      callOrder.indexOf('fetch:extfont'),
+    );
+
+    adapter.dispose();
+  });
 });
 
 // ============ Module-worker busytex.js loader tests ============

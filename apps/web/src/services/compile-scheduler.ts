@@ -149,6 +149,15 @@ export class CompileScheduler {
     }
   }
 
+  private armTimeout(generation: number): void {
+    this.clearTimeoutTimer();
+    this.timeoutTimer = setTimeout(() => {
+      if (generation !== this.activeGeneration) return;
+      this.timeoutTimer = null;
+      void this.abortActive('Compilation timed out');
+    }, this.timeoutMs);
+  }
+
   private enqueueOrRun(request: QueuedCompileRequest): void {
     if (this.inFlight) {
       this.pendingRequest = {
@@ -244,12 +253,7 @@ export class CompileScheduler {
         intermediatePdf: null,
       });
 
-      this.clearTimeoutTimer();
-      this.timeoutTimer = setTimeout(() => {
-        if (generation !== this.activeGeneration) return;
-        this.timeoutTimer = null;
-        void this.abortActive('Compilation timed out');
-      }, this.timeoutMs);
+      this.armTimeout(generation);
 
       this.onCompileStart?.();
 
@@ -264,6 +268,7 @@ export class CompileScheduler {
         {
           onProgress: (stage, detail) => {
             if (generation !== this.activeGeneration) return;
+            this.armTimeout(generation);
             const nextStatus: CompileSchedulerStatus = stage.toLowerCase().includes('warm')
               ? 'warming'
               : 'compiling';
@@ -284,6 +289,7 @@ export class CompileScheduler {
             if (generation !== this.activeGeneration || version !== this.latestScheduledVersion) {
               return;
             }
+            this.armTimeout(generation);
             this.setSnapshot({
               status: 'compiling',
               stage: `Pass ${pass} preview ready`,

@@ -264,6 +264,40 @@ describe('CompileScheduler (Review Focus #4)', () => {
     expect(scheduler.getSnapshot().result).toBeNull();
   });
 
+  it('re-arms the 20 s inactivity watchdog on onProgress and onIntermediatePdf, then times out after 20 s of silence', async () => {
+    const never = createDeferred<CompileResult>();
+    let capturedCallbacks: CompileCallbacks | undefined;
+    const { adapter } = createMockAdapter(async (_req, callbacks) => {
+      capturedCallbacks = callbacks;
+      return never.promise;
+    });
+
+    const scheduler = new CompileScheduler(adapter);
+    scheduler.compileNow(makeProject(1));
+    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+    expect(capturedCallbacks).toBeDefined();
+
+    // Advance 15 s, then emit progress — watchdog must re-arm for another 20 s.
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(adapter.cancel).not.toHaveBeenCalled();
+    capturedCallbacks?.onProgress?.('loading', 'Downloading TeX Live bundles...');
+
+    // Advance 15 s more (30 s total elapsed, only 15 s since progress).
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(adapter.cancel).not.toHaveBeenCalled();
+    capturedCallbacks?.onIntermediatePdf?.(new Uint8Array([37, 80, 68, 70]), 1);
+
+    // Advance 19.999 s after intermediate PDF (49.999 s total) — still active.
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(adapter.cancel).not.toHaveBeenCalled();
+
+    // 1 ms later: full 20 s of silence elapsed — must abort cleanly.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(adapter.cancel).toHaveBeenCalledTimes(1);
+    expect(scheduler.getSnapshot().status).toBe('idle');
+    expect(scheduler.getSnapshot().stage).toBe('Compilation timed out');
+  });
+
   it('provides stable snapshot references for useSyncExternalStore and tracks incremental file deltas', async () => {
     const { adapter, syncedDeltas } = createMockAdapter(async () => makeResult(1));
     const scheduler = new CompileScheduler(adapter);
