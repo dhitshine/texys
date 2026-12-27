@@ -400,13 +400,8 @@ export function PdfPreviewPane({
       return () => window.removeEventListener('resize', updateWidth);
     }
 
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) {
-        setContainerWidth(entry.contentRect.width);
-      } else {
-        updateWidth();
-      }
+    const observer = new ResizeObserver(() => {
+      updateWidth();
     });
     observer.observe(container);
     return () => observer.disconnect();

@@ -715,4 +715,81 @@ describe('PdfPreviewPane', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load updated pdf/i);
     expect(document.querySelectorAll('canvas')).toHaveLength(1);
   });
+
+  it('uses clientWidth consistently inside ResizeObserver so Fit Width does not double-subtract px-4 padding', async () => {
+    let roCallback: ResizeObserverCallback | null = null;
+
+    class MockResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        roCallback = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-testid') === 'pdf-scroll-container' ? 632 : 0;
+      },
+    });
+
+    try {
+      const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+      const task = queueLoadingTask();
+
+      render(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        task.deferred.resolve(doc);
+      });
+
+      const zoomReadout = await screen.findByTestId('pdf-zoom-percent');
+      await waitFor(() => {
+        expect(doc.renderCalls).toHaveLength(1);
+      });
+
+      // clientWidth (632) - px-4 horizontal padding (32) = 600 => 100% Fit Width
+      expect(zoomReadout).toHaveTextContent('100%');
+      expect(doc.renderCalls[0]!.scale).toBe(1);
+
+      const scrollContainer = screen.getByTestId('pdf-scroll-container');
+      await act(async () => {
+        roCallback!(
+          [
+            {
+              target: scrollContainer,
+              contentRect: { width: 600, height: 800 } as DOMRectReadOnly,
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+      });
+
+      // Must NOT subtract 32px a second time from contentRect.width (600)
+      expect(zoomReadout).toHaveTextContent('100%');
+      expect(doc.renderCalls).toHaveLength(1);
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
+  });
 });
