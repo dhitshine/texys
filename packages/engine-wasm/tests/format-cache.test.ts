@@ -481,4 +481,110 @@ describe('FormatCacheStore', () => {
     expect(await backend.read('idb-key')).toBeNull();
     expect(await backend.listMeta()).toEqual([]);
   });
+
+  it('never inverts LRU timestamps when get(a) and put(c) occur in the same millisecond', async () => {
+    const fixedNow = 1_700_000_000_000;
+    const disk = createMemoryDiskBackend();
+    const cache = new FormatCacheStore({ disk, maxDiskBytes: 250, now: () => fixedNow });
+
+    await cache.put(makeEntry('a', { fmtBytes: 100, lastUsedAt: fixedNow }));
+    await cache.put(makeEntry('b', { fmtBytes: 100, lastUsedAt: fixedNow }));
+
+    // Touch 'b' then 'a' in the same ms (advances internal timestamps ahead of fixedNow)
+    expect((await cache.get('b', 'rt-1'))?.status).toBe('hit-ram');
+    expect((await cache.get('a', 'rt-1'))?.status).toBe('hit-ram');
+
+    // Write 'c' in the same ms with raw Date.now()/fixedNow timestamp
+    await cache.put(makeEntry('c', { fmtBytes: 100, lastUsedAt: fixedNow }));
+
+    expect(disk.store.has('b')).toBe(false);
+    expect(disk.store.has('a')).toBe(true);
+    expect(disk.store.has('c')).toBe(true);
+    expect((await cache.getStats()).diskBytes).toBe(200);
+  });
+
+  it('serializes OPFS listMeta() behind in-flight write() so it never sees a torn index.json', async () => {
+    const files = new Map<string, Uint8Array>();
+    let releaseIndexWrite!: () => void;
+    const indexWriteGate = new Promise<void>((resolve) => {
+      releaseIndexWrite = resolve;
+    });
+    let indexWriteStarted!: () => void;
+    const indexWriteStartedPromise = new Promise<void>((resolve) => {
+      indexWriteStarted = resolve;
+    });
+
+    const dirHandle = {
+      async getFileHandle(name: string, options?: { create?: boolean }) {
+        if (!files.has(name) && !options?.create) {
+          throw new DOMException('Not found', 'NotFoundError');
+        }
+        if (!files.has(name)) {
+          files.set(name, new Uint8Array(0));
+        }
+        return {
+          async getFile() {
+            const data = files.get(name)!;
+            return {
+              async arrayBuffer() {
+                return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+              },
+            };
+          },
+          async createWritable() {
+            let written = new Uint8Array(0);
+            return {
+              async write(chunk: Uint8Array | string) {
+                if (name === 'index.json') {
+                  // Simulate truncate(0) before committing the new JSON bytes
+                  files.set(name, new Uint8Array(0));
+                  indexWriteStarted();
+                  await indexWriteGate;
+                }
+                written =
+                  typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
+              },
+              async close() {
+                files.set(name, written);
+              },
+            };
+          },
+        };
+      },
+      async removeEntry(name: string) {
+        files.delete(name);
+      },
+    };
+
+    vi.stubGlobal('navigator', {
+      storage: {
+        getDirectory: async () => ({
+          async getDirectoryHandle() {
+            return dirHandle;
+          },
+        }),
+      },
+    });
+
+    const backend = await createOpfsOrIdbDiskBackend();
+    const entry = makeEntry('concurrent-key', { fmtBytes: 16, lastUsedAt: 555 });
+
+    const writePromise = backend.write(entry);
+    await indexWriteStartedPromise;
+
+    // Issue listMeta() while index.json is truncated mid-write
+    const metaPromise = backend.listMeta();
+    await Promise.resolve();
+    releaseIndexWrite();
+
+    const [, metas] = await Promise.all([writePromise, metaPromise]);
+    expect(metas).toEqual([
+      {
+        key: 'concurrent-key',
+        runtimeKey: 'rt-1',
+        byteSize: 16,
+        lastUsedAt: 555,
+      },
+    ]);
+  });
 });

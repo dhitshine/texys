@@ -126,7 +126,7 @@ export class FormatCacheStore {
     }
   }
 
-  private async evictDiskIfNeeded(): Promise<void> {
+  private async evictDiskIfNeeded(protectedKey?: string): Promise<void> {
     if (!this.disk) return;
     const metas = await this.disk.listMeta();
     let totalBytes = 0;
@@ -145,6 +145,7 @@ export class FormatCacheStore {
 
     for (const item of ordered) {
       if (totalBytes <= this.maxDiskBytes) break;
+      if (protectedKey !== undefined && item.meta.key === protectedKey) continue;
       await this.disk.delete(item.meta.key);
       this.accessTimes.delete(item.meta.key);
       totalBytes -= item.meta.byteSize;
@@ -197,11 +198,10 @@ export class FormatCacheStore {
     }
 
     const byteSize = computeEntryByteSize(entry.fmtData, entry.sideEffectFiles);
+    const nextTs = this.nextTimestamp();
     const hasExplicitTimestamp = Number.isFinite(entry.lastUsedAt) && entry.lastUsedAt > 0;
-    const lastUsedAt = hasExplicitTimestamp ? entry.lastUsedAt : this.nextTimestamp();
-    if (hasExplicitTimestamp) {
-      this.lastTimestamp = Math.max(this.lastTimestamp, entry.lastUsedAt);
-    }
+    const lastUsedAt = hasExplicitTimestamp ? Math.max(entry.lastUsedAt, nextTs) : nextTs;
+    this.lastTimestamp = Math.max(this.lastTimestamp, lastUsedAt);
 
     const normalized: CachedFormatEntry = {
       ...entry,
@@ -215,7 +215,7 @@ export class FormatCacheStore {
     if (!this.disk) return;
     if (normalized.byteSize <= this.maxDiskBytes) {
       await this.disk.write(normalized);
-      await this.evictDiskIfNeeded();
+      await this.evictDiskIfNeeded(normalized.key);
     } else {
       await this.disk.delete(normalized.key);
     }
@@ -540,14 +540,16 @@ function createOpfsDiskBackend(dir: OpfsDirectoryHandleLike): FormatDiskBackend 
       });
     },
 
-    async listMeta(): Promise<FormatDiskMeta[]> {
-      const index = await readIndex();
-      return Object.values(index).map(({ key, runtimeKey, byteSize, lastUsedAt }) => ({
-        key,
-        runtimeKey,
-        byteSize,
-        lastUsedAt,
-      }));
+    listMeta(): Promise<FormatDiskMeta[]> {
+      return serialize(async () => {
+        const index = await readIndex();
+        return Object.values(index).map(({ key, runtimeKey, byteSize, lastUsedAt }) => ({
+          key,
+          runtimeKey,
+          byteSize,
+          lastUsedAt,
+        }));
+      });
     },
 
     clear(): Promise<void> {
