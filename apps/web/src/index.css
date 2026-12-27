@@ -21,6 +21,15 @@
   --color-warning-foreground: var(--color-warning-foreground);
   --color-ring: var(--color-ring);
 
+  --color-syntax-keyword: var(--color-syntax-keyword);
+  --color-syntax-command: var(--color-syntax-command);
+  --color-syntax-comment: var(--color-syntax-comment);
+  --color-syntax-math: var(--color-syntax-math);
+  --color-syntax-brace: var(--color-syntax-brace);
+  --color-syntax-string: var(--color-syntax-string);
+  --color-syntax-type: var(--color-syntax-type);
+  --color-syntax-invalid: var(--color-syntax-invalid);
+
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }

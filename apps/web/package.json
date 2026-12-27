@@ -14,9 +14,11 @@
   "dependencies": {
     "@codemirror/commands": "^6.8.0",
     "@codemirror/language": "^6.10.0",
+    "@codemirror/lint": "6.9.8",
     "@codemirror/search": "^6.5.0",
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.36.0",
+    "@lezer/highlight": "1.2.5",
     "@phosphor-icons/react": "^2.1.7",
     "@tailwindcss/vite": "^4.0.0",
     "@texys/compiler-core": "workspace:*",

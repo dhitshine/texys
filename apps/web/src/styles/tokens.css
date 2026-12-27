@@ -20,6 +20,15 @@
   --color-warning-foreground: #FCD34D;
   --color-ring: #38BDF8;
 
+  --color-syntax-keyword: #C084FC;
+  --color-syntax-command: #7DD3FC;
+  --color-syntax-comment: #94A3B8;
+  --color-syntax-math: #4ADE80;
+  --color-syntax-brace: #FCD34D;
+  --color-syntax-string: #FDBA74;
+  --color-syntax-type: #67E8F9;
+  --color-syntax-invalid: #FCA5A5;
+
   --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -56,6 +65,15 @@
   --color-warning: #D97706;
   --color-warning-foreground: #B45309;
   --color-ring: #0369A1;
+
+  --color-syntax-keyword: #7E22CE;
+  --color-syntax-command: #0369A1;
+  --color-syntax-comment: #475569;
+  --color-syntax-math: #15803D;
+  --color-syntax-brace: #B45309;
+  --color-syntax-string: #C2410C;
+  --color-syntax-type: #0E7490;
+  --color-syntax-invalid: #B91C1C;
 
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
