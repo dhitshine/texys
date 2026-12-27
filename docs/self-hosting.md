@@ -1,0 +1,134 @@
+# Self-Hosting texys
+
+**texys** builds into a purely static SPA (`apps/web/dist`) with zero server-side compilation compute and no `SharedArrayBuffer` / COOP / COEP header requirements.
+
+## Environment Variables (`VITE_TEXYS_*`)
+
+All runtime, bundle, WASM, and CTAN proxy URLs are configured in `packages/engine-wasm/src/runtime-config.ts` and embedded by Vite at build time:
+
+| Variable | Type | Default | Description |
+| --- | --- | --- | --- |
+| `VITE_TEXYS_RUNTIME_URL` | URL string | Siglum public service (`https://packages.siglum.org`) | Base URL passed to `@siglum/engine`'s `resolveRuntime({ baseUrl })` for discovering TeX Live 2026 runtime metadata. |
+| `VITE_TEXYS_BUNDLES_URL` | URL string | From runtime discovery | Overrides the lazy TeX Live bundle base URL. |
+| `VITE_TEXYS_WASM_URL` | URL string | From runtime discovery | Overrides the BusyTeX `.wasm` binary URL. |
+| `VITE_TEXYS_JS_URL` | URL string | From runtime discovery | Overrides the BusyTeX JS loader URL. |
+| `VITE_TEXYS_CTAN_PROXY_URL` | URL string | From runtime discovery | Overrides the on-demand CTAN package proxy endpoint. |
+| `VITE_TEXYS_XZWASM_URL` | URL string | From runtime discovery | Overrides the `xz` WASM decompressor URL used for CTAN package extraction. |
+| `VITE_TEXYS_DISABLE_CTAN` | Boolean (`true`/`1` or `false`/`0`) | `false` | Explicitly disables CTAN proxy lookups by setting `ctanProxyUrl` to `null`. |
+
+### Runtime Resolution Rules
+
+`resolveTexysRuntime()` evaluates those variables in two modes:
+
+1. **Direct static override (no discovery request):** If `VITE_TEXYS_RUNTIME_URL` is **unset** and all four of `VITE_TEXYS_BUNDLES_URL`, `VITE_TEXYS_WASM_URL`, `VITE_TEXYS_JS_URL`, and `VITE_TEXYS_XZWASM_URL` are provided, **texys** skips runtime discovery completely and derives a deterministic `releaseId` (`custom-<12-char-sha256>`) from those four URLs. Changing any asset URL automatically invalidates cached `.fmt` entries because every cache key includes `runtimeKey`.
+2. **Discovery + selective overrides:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches metadata from `VITE_TEXYS_RUNTIME_URL` (or the default public endpoint when unset), and any provided individual `VITE_TEXYS_*` URL overrides the discovered field.
+
+In both modes, setting `VITE_TEXYS_DISABLE_CTAN=true` (or `1`) forces `ctanProxyUrl: null`.
+
+### Example `.env.production`
+
+```dotenv
+VITE_TEXYS_RUNTIME_URL=https://tex-runtime.example.com
+VITE_TEXYS_BUNDLES_URL=https://tex-runtime.example.com/bundles
+VITE_TEXYS_WASM_URL=https://tex-runtime.example.com/busytex.wasm
+VITE_TEXYS_JS_URL=https://tex-runtime.example.com/busytex.js
+VITE_TEXYS_CTAN_PROXY_URL=https://ctan-proxy.example.com
+VITE_TEXYS_XZWASM_URL=https://tex-runtime.example.com/xz.wasm
+VITE_TEXYS_DISABLE_CTAN=false
+```
+
+## Static-Only / Air-Gapped Mode
+
+To run without any outbound CTAN proxy requests (for internal networks or strictly bundled deployments):
+
+```dotenv
+VITE_TEXYS_BUNDLES_URL=https://assets.internal.example/texlive/bundles
+VITE_TEXYS_WASM_URL=https://assets.internal.example/texlive/busytex.wasm
+VITE_TEXYS_JS_URL=https://assets.internal.example/texlive/busytex.js
+VITE_TEXYS_XZWASM_URL=https://assets.internal.example/texlive/xz.wasm
+VITE_TEXYS_DISABLE_CTAN=true
+```
+
+Then build the app:
+
+```bash
+pnpm install
+pnpm build
+```
+
+All packages available in your self-hosted TeX Live 2026 bundles will load lazily on demand; missing CTAN packages will not trigger external requests. Once fetched in a browser session, bundles and compiled `.fmt` snapshots are cached locally inside the worker (OPFS with IndexedDB fallback, 250 MB LRU cap for `.fmt` storage).
+
+## Hosting the Runtime Archive & CTAN Proxy
+
+**texys** does not duplicate a CTAN proxy server inside this repository. To self-host the TeX Live 2026 WASM binary, lazy bundles, and standalone Bun CTAN proxy, follow Siglum's MIT-licensed self-hosting stack:
+
+- **Repository:** <https://github.com/SiglumProject/siglum>
+- **Self-hosting docs:** `docs/self-hosting.md` and `docs/ctan-proxy.md` in the `SiglumProject/siglum` repository
+
+Key hosting requirements for your runtime origin:
+
+- Serve `.wasm` files with `Content-Type: application/wasm`.
+- Support HTTP byte-range requests (`Accept-Ranges: bytes`) for lazy bundle reads and range-request coalescing.
+- Enable CORS headers (`Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges`) if the runtime origin differs from the app origin.
+- Use immutable cache headers for versioned release paths so browsers and CDNs cache bundles aggressively.
+
+## Deploying `apps/web/dist` (SPA Fallback)
+
+**texys** serves two client-side routes: `/` (landing page) and `/editor` (IDE). Configure your static host to fall back to `/index.html` with HTTP `200` for unknown paths. No COOP/COEP headers are required.
+
+### Cloudflare Pages
+
+Add `apps/web/public/_redirects` before building (or upload `_redirects` inside `dist/`):
+
+```text
+/* /index.html 200
+```
+
+- **Build command:** `pnpm build`
+- **Build output directory:** `apps/web/dist`
+
+### Vercel
+
+Add `vercel.json` at the repository root:
+
+```json
+{
+  "buildCommand": "pnpm build",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+  ]
+}
+```
+
+### GitHub Pages
+
+For custom-domain or user/org root sites (`https://texys.example.com` or `https://<user>.github.io/`), copy `index.html` to `404.html` so direct visits to `/editor` serve the SPA shell:
+
+```bash
+pnpm build
+cp apps/web/dist/index.html apps/web/dist/404.html
+```
+
+*Note: Client-side routing in `apps/web/src/router.tsx` matches root-relative `/` and `/editor` paths directly. Deploying under a subpath (`/<repo>/`) requires adding base-path stripping/prefixing in `apps/web/src/router.tsx` alongside Vite's `--base=/<repo>/` flag.*
+
+### Nginx
+
+```nginx
+server {
+  listen 80;
+  server_name texys.example.com;
+  root /var/www/texys/dist;
+  index index.html;
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}
+```
+
+## Runtime Security & Resource Limits
+
+- All TeX executions run inside an isolated Web Worker using Emscripten MEMFS with `--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, and `--synctex=-1`.
+- Worker `.fmt` cache limits: max **2** hot `.fmt` entries in L1 RAM (LRU) and **250 MB** (LRU) in worker-side OPFS L2 storage (IndexedDB fallback).
+- Compiler scheduling limits: **350 ms** auto-compile debounce, single coalesced `pendingRequest` slot, max **3** TeX passes per compile, and **20 s** stuck-compile cancellation safeguard.

@@ -1,0 +1,367 @@
+import { Buffer } from 'node:buffer';
+import process from 'node:process';
+import { expect, test, type Page } from '@playwright/test';
+import { strToU8, zipSync } from 'fflate';
+
+const DOC_END_SHORTCUT = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
+
+function parseCompileMs(telemetryText: string): number {
+  const match =
+    /Compiled in (\d+) ms/.exec(telemetryText) ?? /Up to date \((\d+) ms\)/.exec(telemetryText);
+  if (!match) {
+    throw new Error(`Could not parse compile duration from telemetry: "${telemetryText}"`);
+  }
+  return Number.parseInt(match[1], 10);
+}
+
+async function assertNoHorizontalOverflow(page: Page, label: string): Promise<void> {
+  const metrics = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(
+    metrics.scrollWidth,
+    `Horizontal overflow on ${label}: scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth}`,
+  ).toBeLessThanOrEqual(metrics.innerWidth);
+}
+
+async function waitForCompileSuccess(page: Page, timeout = 90_000): Promise<{
+  text: string;
+  title: string;
+  ms: number;
+}> {
+  const telemetry = page.locator('header [role="status"]');
+  await expect(telemetry).toHaveText(/^(?:Compiled in \d+ ms|Up to date \(\d+ ms\))/, {
+    timeout,
+  });
+  await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const text = (await telemetry.textContent())?.trim() ?? '';
+  const title = (await telemetry.getAttribute('title')) ?? '';
+  return { text, title, ms: parseCompileMs(text) };
+}
+
+async function waitForFormatCacheWarm(page: Page, timeout = 60_000): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          // FormatCacheStore populates L1 RAM synchronously before persisting to L2 OPFS or IDB.
+          try {
+            const root = await navigator.storage.getDirectory();
+            const dir = await root.getDirectoryHandle('texys-fmt-cache-v1');
+            const handle = await dir.getFileHandle('index.json');
+            const file = await handle.getFile();
+            const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+            const count = Object.keys(parsed).length;
+            if (count > 0) return count;
+          } catch {
+            // Fall through to IndexedDB L2 fallback.
+          }
+
+          if (typeof indexedDB !== 'undefined' && typeof indexedDB.databases === 'function') {
+            try {
+              const dbs = await indexedDB.databases();
+              if (!dbs.some((db) => db.name === 'texys-fmt-cache-v1')) {
+                return 0;
+              }
+              return await new Promise<number>((resolve) => {
+                const req = indexedDB.open('texys-fmt-cache-v1');
+                req.onerror = () => resolve(0);
+                req.onsuccess = () => {
+                  const db = req.result;
+                  if (!db.objectStoreNames.contains('meta')) {
+                    db.close();
+                    resolve(0);
+                    return;
+                  }
+                  const tx = db.transaction('meta', 'readonly');
+                  const countReq = tx.objectStore('meta').count();
+                  countReq.onerror = () => {
+                    db.close();
+                    resolve(0);
+                  };
+                  countReq.onsuccess = () => {
+                    const count = countReq.result;
+                    db.close();
+                    resolve(count);
+                  };
+                };
+              });
+            } catch {
+              return 0;
+            }
+          }
+
+          return 0;
+        }),
+      {
+        timeout,
+        intervals: [250, 500, 1000],
+        message: 'Timed out waiting for background pdflatex .fmt cache warming to persist.',
+      },
+    )
+    .toBeGreaterThan(0);
+}
+
+async function readEditorText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const lines = document.querySelectorAll('[data-testid="codemirror-host"] .cm-line');
+    return Array.from(lines, (line) => line.textContent ?? '').join('\n');
+  });
+}
+
+async function replaceEditorText(page: Page, nextText: string): Promise<void> {
+  const editor = page.locator('[data-testid="codemirror-host"] .cm-content');
+  await expect(editor).toBeVisible();
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.insertText(nextText);
+}
+
+test.describe('texys E2E & WASM compile benchmarks', () => {
+  test('landing page stays responsive, isolates heavy bundles, toggles theme, and navigates to /editor', async ({
+    page,
+  }) => {
+    const requestedUrls: string[] = [];
+    page.on('request', (req) => {
+      requestedUrls.push(req.url());
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Write LaTeX anywhere.');
+    await assertNoHorizontalOverflow(page, '/ @ 1440x900');
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await assertNoHorizontalOverflow(page, '/ @ 375x812');
+
+    const heavyRequests = requestedUrls.filter((url) => /busytex\.wasm|pdf\.worker/i.test(url));
+    expect(heavyRequests, `Unexpected heavy bundles loaded on /: ${heavyRequests.join(', ')}`).toEqual(
+      [],
+    );
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await expect(page).toHaveURL(/\/editor$/);
+    await expect(page.getByLabel('Active project')).toBeVisible();
+  });
+
+  test('pdfLaTeX multi-file .fmt cache accelerates body edits without white-flashing the PDF canvas', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/editor');
+
+    const projectSelect = page.getByLabel('Active project');
+    await expect(projectSelect).toBeVisible();
+    if ((await projectSelect.inputValue()) !== 'starter-academic-paper') {
+      await projectSelect.selectOption('starter-academic-paper');
+    }
+    await expect(page.getByLabel('TeX engine')).toHaveValue('pdflatex');
+
+    const cold = await waitForCompileSuccess(page);
+    await waitForFormatCacheWarm(page);
+
+    // Track whether the rendered PDF canvas element is ever detached during warm recompilation.
+    await page.evaluate(() => {
+      const scrollContainer = document.querySelector('[data-testid="pdf-scroll-container"]');
+      const initialCanvas = document.querySelector('[data-testid="pdf-page-1"] canvas');
+      const win = window as unknown as {
+        __texysInitialCanvas: Element | null;
+        __texysCanvasDetached: boolean;
+      };
+      win.__texysInitialCanvas = initialCanvas;
+      win.__texysCanvasDetached = false;
+
+      if (scrollContainer && initialCanvas) {
+        const observer = new MutationObserver(() => {
+          if (!initialCanvas.isConnected) {
+            win.__texysCanvasDetached = true;
+          }
+        });
+        observer.observe(scrollContainer, { childList: true, subtree: true });
+      }
+    });
+
+    await page.getByRole('treeitem', { name: 'methodology.tex' }).click();
+    await expect(page.getByRole('tab', { name: 'methodology.tex' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    const editor = page.locator('[data-testid="codemirror-host"] .cm-content');
+    await editor.click();
+    await page.keyboard.press(DOC_END_SHORTCUT);
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('\nBenchmark verification edit for cached format reuse.\n');
+
+    const telemetry = page.locator('header [role="status"]');
+    await expect(telemetry).toContainText(/using cached format/i, { timeout: 60_000 });
+    await expect(telemetry).toHaveAttribute('title', /L1 RAM format cache/i);
+    await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible();
+
+    const warmText = (await telemetry.textContent())?.trim() ?? '';
+    const warmMs = parseCompileMs(warmText);
+    const speedup = warmMs > 0 ? (cold.ms / warmMs).toFixed(2) : 'inf';
+    console.log(`[benchmark] cold=${cold.ms}ms warm=${warmMs}ms speedup=${speedup}x`);
+
+    const canvasPersistence = await page.evaluate(() => {
+      const currentCanvas = document.querySelector('[data-testid="pdf-page-1"] canvas');
+      const win = window as unknown as {
+        __texysInitialCanvas: Element | null;
+        __texysCanvasDetached: boolean;
+      };
+      return {
+        hadInitialCanvas: Boolean(win.__texysInitialCanvas),
+        sameCanvasNode: currentCanvas === win.__texysInitialCanvas,
+        stillConnected: Boolean(win.__texysInitialCanvas?.isConnected),
+        detachedDuringCompile: win.__texysCanvasDetached,
+      };
+    });
+
+    expect(canvasPersistence).toEqual({
+      hadInitialCanvas: true,
+      sameCanvasNode: true,
+      stillConnected: true,
+      detachedDuringCompile: false,
+    });
+  });
+
+  test('XeLaTeX compiles custom project fonts and emits an actionable diagnostic for missing OS fonts', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/editor');
+
+    const projectSelect = page.getByLabel('Active project');
+    await expect(projectSelect).toBeVisible();
+    await projectSelect.selectOption('starter-xelatex-font');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+
+    await waitForCompileSuccess(page);
+
+    const mainTab = page.getByRole('tab', { name: 'main.tex' });
+    if ((await mainTab.count()) === 0) {
+      await page.getByRole('treeitem', { name: 'main.tex' }).click();
+    }
+    await expect(page.getByRole('tab', { name: 'main.tex' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    const originalSource = await readEditorText(page);
+    expect(originalSource).toContain('\\setmainfont{DejaVuSans}[Path=fonts/, Extension=.ttf]');
+
+    const updatedSource = originalSource.replace(
+      '\\setmainfont{DejaVuSans}[Path=fonts/, Extension=.ttf]',
+      '\\setmainfont{NonExistentOSFont}',
+    );
+    await replaceEditorText(page, updatedSource);
+    await expect(page.locator('[data-testid="codemirror-host"] .cm-content')).toContainText(
+      '\\setmainfont{NonExistentOSFont}',
+    );
+
+    const telemetry = page.locator('header [role="status"]');
+    await expect(telemetry).toContainText(/error|failed/i, { timeout: 90_000 });
+
+    const diagnosticsToggle = page.getByRole('button', { name: /Diagnostics/i });
+    if ((await diagnosticsToggle.getAttribute('aria-expanded')) !== 'true') {
+      await diagnosticsToggle.click();
+    }
+
+    const panel = page.getByRole('tabpanel');
+    await expect(panel).toContainText('NonExistentOSFont');
+    await expect(panel).toContainText(/\.ttf|\.otf/i);
+  });
+
+  test('Overleaf .zip import unwraps root, filters junk, auto-detects XeLaTeX, compiles, supports SyncTeX, and stays clean on desktop viewports', async ({
+    page,
+  }) => {
+    const pageErrors: Error[] = [];
+    const consoleErrors: string[] = [];
+
+    page.on('pageerror', (error) => {
+      pageErrors.push(error);
+    });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        const text = msg.text();
+        if (!/favicon\.ico/i.test(text)) {
+          consoleErrors.push(text);
+        }
+      }
+    });
+
+    const zipBytes = zipSync({
+      'overleaf-sample/main.tex': strToU8(
+        [
+          '\\documentclass[11pt]{article}',
+          '\\usepackage{fontspec}',
+          '\\begin{document}',
+          '\\input{chapters/intro}',
+          '',
+          'SyncTeX target paragraph for verification.',
+          '\\end{document}',
+          '',
+        ].join('\n'),
+      ),
+      'overleaf-sample/chapters/intro.tex': strToU8(
+        '\\section{Introduction}\nHello from an imported Overleaf archive.\n',
+      ),
+      '__MACOSX/._main.tex': strToU8('junk'),
+      'overleaf-sample/.DS_Store': strToU8('junk'),
+      '../traversal.tex': strToU8('unsafe'),
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/editor');
+    await expect(page.getByLabel('Active project')).toBeVisible();
+
+    await page.getByLabel('Import project ZIP file').setInputFiles({
+      name: 'overleaf-sample.zip',
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipBytes),
+    });
+
+    await expect(
+      page.locator('select[aria-label="Active project"] option:checked'),
+    ).toHaveText('overleaf-sample');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await expect(page.getByLabel('Main TeX file')).toHaveValue('main.tex');
+
+    await expect(page.getByRole('treeitem', { name: 'main.tex' })).toBeVisible();
+    await expect(page.getByRole('treeitem', { name: 'intro.tex' })).toBeVisible();
+    await expect(page.getByRole('treeitem', { name: /__MACOSX|\._main|\.DS_Store|traversal/i })).toHaveCount(
+      0,
+    );
+
+    await waitForCompileSuccess(page);
+
+    const targetLine = page
+      .locator('[data-testid="codemirror-host"] .cm-line')
+      .filter({ hasText: 'SyncTeX target paragraph' });
+    await targetLine.click();
+    await page.getByRole('button', { name: 'Jump to PDF' }).click();
+    await expect(page.getByTestId('synctex-highlight')).toBeVisible();
+
+    await assertNoHorizontalOverflow(page, '/editor @ 1440x900');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await assertNoHorizontalOverflow(page, '/editor @ 1280x800');
+
+    expect(pageErrors, `Uncaught pageerrors: ${pageErrors.map((e) => e.message).join('; ')}`).toEqual(
+      [],
+    );
+    expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+  });
+});
