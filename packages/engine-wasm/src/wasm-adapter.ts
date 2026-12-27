@@ -863,7 +863,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
 
           const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
           const deferredBundleNames = (this.bundleManager!.bundleDeps?.deferred ?? []).filter(
-            (b) => !eagerBundles.includes(b),
+            (b) => !eagerBundles.includes(b) && !(request.engine === 'xelatex' && b === 'cm-super'),
           );
           const ctanFiles = this.ctanFetcher!.getCachedFiles();
           const requestId = String(++this.nextRequestId);

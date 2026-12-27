@@ -855,6 +855,95 @@ describe('WasmCompilerAdapter', () => {
 
     adapter.dispose();
   });
+
+  it('excludes cm-super from deferredBundleNames for xelatex while keeping it for pdflatex', async () => {
+    const workers: MockWorker[] = [];
+    const bundleManager: BundleManagerLike = {
+      ...createStubBundleManager(),
+      bundleDeps: {
+        engines: { pdflatex: { required: ['core'] }, xelatex: { required: ['core'] } },
+        bundles: {},
+        deferred: ['cm-super', 'extra-fonts'],
+      },
+    };
+
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000008',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => bundleManager,
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => w.emit({ type: 'ready' }));
+          } else if (msg.type === 'compile') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'compile-result',
+                requestId: msg.requestId,
+                result: {
+                  success: true,
+                  pdf: new Uint8Array([37, 80, 68, 70]),
+                  log: 'ok',
+                  diagnostics: [],
+                  stats: {
+                    totalMs: 25,
+                    texMs: 20,
+                    bibtexMs: 0,
+                    passes: 1,
+                    formatCache: msg.request.engine === 'pdflatex' ? 'hit-ram' : 'not-applicable',
+                    pdfCacheHit: false,
+                    fetchedPackages: [],
+                  },
+                },
+              }),
+            );
+          }
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await adapter.init();
+    await adapter.syncProjectFiles('proj-deferred', {
+      upsert: {
+        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h1' },
+      },
+      remove: [],
+    });
+
+    await adapter.compile({
+      projectId: 'proj-deferred',
+      mainFile: 'main.tex',
+      engine: 'xelatex',
+      projectMerkleHash: 'm-xe',
+    });
+    await adapter.compile({
+      projectId: 'proj-deferred',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'm-pdf',
+    });
+
+    const compileMsgs = workers[0].posted.filter(
+      (m): m is Extract<WorkerInboundMessage, { type: 'compile' }> => m.type === 'compile',
+    );
+    expect(compileMsgs).toHaveLength(2);
+    expect(compileMsgs[0].deferredBundleNames).toEqual(['extra-fonts']);
+    expect(compileMsgs[1].deferredBundleNames).toEqual(['cm-super', 'extra-fonts']);
+
+    adapter.dispose();
+  });
 });
 
 // ============ Module-worker busytex.js loader tests ============
@@ -1517,5 +1606,79 @@ describe('TexysWorkerController', () => {
     if (intermediate && intermediate.type === 'compile-intermediate-pdf') {
       expect(intermediate.pdf).toEqual(new Uint8Array([37, 80, 68, 70, 1]));
     }
+  });
+
+  it('emits compile-progress events before loading missing bundles and CTAN packages on retry', async () => {
+    const mainTex = '\\documentclass{article}\\begin{document}Retry test\\end{document}\n';
+    let attempt = 0;
+
+    const harness = createControllerHarness((_args, fakeFs) => {
+      attempt += 1;
+      if (attempt === 1) {
+        const errLog = [
+          "! LaTeX Error: File `extra-pkg.sty' not found.",
+          "! LaTeX Error: File `customctan.sty' not found.",
+        ].join('\n');
+        fakeFs.fs.writeFile('/main.log', errLog);
+        return { exit_code: 1, stdout: errLog, stderr: '' };
+      }
+      fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+      fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+      return { exit_code: 0, stdout: '', stderr: '' };
+    });
+
+    harness.controller.handleInit({
+      type: 'init',
+      wasmModule: {} as WebAssembly.Module,
+      busytexJsUrl: 'https://example.test/busytex.js',
+      bundlesUrl: 'https://example.test/bundles',
+      runtimeKey: 'rt-retry-1',
+      manifest: {},
+      packageMapData: { 'extra-pkg': 'extra-bundle' },
+      bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
+      bundleRegistryData: ['extra-bundle'],
+    });
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-retry',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const result = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'retry-1',
+      request: {
+        projectId: 'p-retry',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mr1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+      enableCtan: true,
+    });
+
+    expect(result.success).toBe(true);
+    const progressEvents = harness.emitted.filter(
+      (m): m is Extract<WorkerOutboundMessage, { type: 'compile-progress' }> =>
+        m.type === 'compile-progress',
+    );
+    expect(progressEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          requestId: 'retry-1',
+          stage: 'loading',
+          detail: 'Loading bundle extra-bundle...',
+        }),
+        expect.objectContaining({
+          requestId: 'retry-1',
+          stage: 'ctan',
+          detail: 'Fetching packages (customctan)...',
+        }),
+      ]),
+    );
   });
 });

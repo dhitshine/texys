@@ -968,6 +968,7 @@ export class TexysWorkerController {
 
       if (passResult.exit_code !== 0) {
         const retried = await this.tryFetchMissingResources({
+          requestId,
           vfs,
           logOutput: `${texLog}\n${passResult.stdout}\n${passResult.stderr}`,
           fetchedPackages,
@@ -1135,6 +1136,7 @@ export class TexysWorkerController {
 
         if (passResult.exit_code !== 0) {
           const retried = await this.tryFetchMissingResources({
+            requestId,
             vfs,
             logOutput: `${texLog}\n${passResult.stdout}\n${passResult.stderr}`,
             fetchedPackages,
@@ -1199,6 +1201,7 @@ export class TexysWorkerController {
         if (xdvRes.exit_code !== 0) {
           const xdvOut = [xdvRes.stdout, xdvRes.stderr].filter(Boolean).join('\n');
           const retried = await this.tryFetchMissingResources({
+            requestId,
             vfs,
             logOutput: `${texLog}\n${xdvOut}`,
             fetchedPackages,
@@ -1314,6 +1317,7 @@ export class TexysWorkerController {
   }
 
   private async tryFetchMissingResources(params: {
+    requestId: string;
     vfs: TexysVfs;
     logOutput: string;
     fetchedPackages: Set<string>;
@@ -1337,6 +1341,12 @@ export class TexysWorkerController {
 
       let fetchedAny = false;
       for (const [bundleName, reqs] of grouped) {
+        this.deps.emit({
+          type: 'compile-progress',
+          requestId: params.requestId,
+          stage: 'loading',
+          detail: `Loading bundle ${bundleName}...`,
+        });
         if (params.deferredBundles.has(bundleName) && !params.bundleDataMap.has(bundleName)) {
           const loaded = await this.ensureBundleLoaded(
             bundleName,
@@ -1394,6 +1404,16 @@ export class TexysWorkerController {
 
     if (bundlesToFetch.length === 0 && ctanToFetch.length === 0) return false;
 
+    if (bundlesToFetch.length > 0) {
+      const bundleNames = [...new Set(bundlesToFetch.map((entry) => entry.bundleName))];
+      this.deps.emit({
+        type: 'compile-progress',
+        requestId: params.requestId,
+        stage: 'loading',
+        detail: `Loading bundle ${bundleNames.join(', ')}...`,
+      });
+    }
+
     const bundleResults = await Promise.all(
       bundlesToFetch.map(async ({ pkgName, bundleName }) => {
         const ok = await this.ensureBundleLoaded(
@@ -1404,6 +1424,16 @@ export class TexysWorkerController {
         return ok ? pkgName : null;
       }),
     );
+
+    if (ctanToFetch.length > 0) {
+      const ctanPkgNames = [...new Set(ctanToFetch.map((entry) => entry.pkgName))];
+      this.deps.emit({
+        type: 'compile-progress',
+        requestId: params.requestId,
+        stage: 'ctan',
+        detail: `Fetching packages (${ctanPkgNames.join(', ')})...`,
+      });
+    }
 
     const ctanResults = await Promise.all(
       ctanToFetch.map(async ({ missingFile, pkgName }) => {
