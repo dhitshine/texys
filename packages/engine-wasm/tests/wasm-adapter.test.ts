@@ -15,6 +15,7 @@ import {
   type WorkerLike,
 } from '../src/wasm-adapter.js';
 import {
+  TexysVfs,
   configureTexEnvironment,
   type BusyTeXCallResult,
   type BusyTeXModule,
@@ -1693,5 +1694,111 @@ describe('TexysWorkerController', () => {
     expect(env['TEXINPUTS']).toBe(
       '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
     );
+  });
+
+  it('resolves lazy-mounted .otf markers before delegating MEMFS.stream_ops.mmap and ops_table.file.stream.mmap', () => {
+    const otfBytes = new Uint8Array([0x4f, 0x54, 0x54, 0x4f, 0x00, 0x0b, 0x00, 0x80]);
+    const bundleBuffer = new Uint8Array(16);
+    bundleBuffer.set(otfBytes, 4);
+
+    const observedContents: unknown[] = [];
+    const origMmap = vi.fn(
+      (stream: { node: { contents: unknown } }, _length: number, _position: number, _prot: number, _flags: number) => {
+        observedContents.push(stream.node.contents);
+        return { mapped: stream.node.contents };
+      },
+    );
+
+    const fakeFs = createFakeFS();
+    type NodeLike = ReturnType<EmscriptenFS['lookupPath']>['node'];
+    const nodes = new Map<string, NodeLike>();
+    const getOrCreateNode = (path: string): NodeLike => {
+      let n = nodes.get(path);
+      if (!n) {
+        n = { contents: {}, usedBytes: 0, path };
+        nodes.set(path, n);
+      }
+      return n;
+    };
+    fakeFs.fs.lookupPath = (path: string) => {
+      const parts = path.split('/').filter(Boolean);
+      if (parts.length === 0) return { node: getOrCreateNode('/') };
+      const parentPath = parts.length === 1 ? '/' : `/${parts.slice(0, -1).join('/')}`;
+      const existingParent = nodes.get(parentPath);
+      const name = parts[parts.length - 1];
+      if (
+        existingParent &&
+        existingParent.contents &&
+        !(existingParent.contents instanceof Uint8Array) &&
+        !('__texys_lazy__' in existingParent.contents) &&
+        !('__texys_deferred__' in existingParent.contents)
+      ) {
+        const dir = existingParent.contents as Record<string, NodeLike>;
+        if (dir[name]) return { node: dir[name] };
+      }
+      return { node: getOrCreateNode(path) };
+    };
+
+    const memfs = fakeFs.fs.filesystems.MEMFS as typeof fakeFs.fs.filesystems.MEMFS & {
+      ops_table?: { file?: { stream?: { read: typeof fakeFs.fs.filesystems.MEMFS.stream_ops.read; mmap?: typeof origMmap } } };
+    };
+    memfs.stream_ops.mmap = origMmap;
+    memfs.ops_table = { file: { stream: { read: memfs.stream_ops.read, mmap: origMmap } } };
+
+    const vfs = new TexysVfs(fakeFs.fs, { lazyEnabled: true });
+    vfs.patchForLazyLoading();
+    const fontPath = '/texlive/texmf-dist/fonts/opentype/public/lm/lmroman10-regular.otf';
+    vfs.mountBundle('fonts-lm-otf', bundleBuffer.buffer, {
+      [fontPath]: { bundle: 'fonts-lm-otf', start: 4, end: 12 },
+    });
+
+    const node = fakeFs.fs.lookupPath(fontPath).node;
+    expect(vfs.isLazyMarker(node.contents)).toBe(true);
+
+    memfs.stream_ops.mmap({ node }, otfBytes.length, 0, 1, 1);
+    expect(origMmap).toHaveBeenCalledTimes(1);
+    expect(observedContents[0]).toBeInstanceOf(Uint8Array);
+    expect(observedContents[0]).toEqual(otfBytes);
+    expect(node.contents).toEqual(otfBytes);
+
+    // Confirm ops_table.file.stream.mmap was mirrored as well.
+    expect(memfs.ops_table.file?.stream?.mmap).toBe(memfs.stream_ops.mmap);
+  });
+
+  it('falls back to stderr when .log file exists as empty string', async () => {
+    const mainTex = '\\documentclass{article}\\begin{document}Hi\\end{document}\n';
+    const harness = createControllerHarness((_args, fakeFs) => {
+      fakeFs.fs.writeFile('/main.log', '');
+      return {
+        exit_code: 3,
+        stdout: '',
+        stderr: 'internal error; cannot read font names',
+      };
+    });
+
+    harness.controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-empty-log',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const result = await harness.controller.handleCompile({
+      type: 'compile',
+      requestId: 'empty-log-1',
+      request: {
+        projectId: 'p-empty-log',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mel1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.log).toContain('internal error; cannot read font names');
   });
 });

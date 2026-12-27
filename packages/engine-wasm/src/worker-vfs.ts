@@ -121,12 +121,21 @@ interface MemfsStreamOps {
     length: number,
     position: number,
   ): number;
+  mmap?: (
+    stream: { node: MemfsNode },
+    length: number,
+    position: number,
+    prot: number,
+    flags: number,
+  ) => unknown;
 }
 
 interface MemfsLike {
   createNode(parent: MemfsNode, name: string, mode: number, dev: number): MemfsNode;
   stream_ops: MemfsStreamOps;
-  ops_table?: { file?: { stream?: { read: MemfsStreamOps['read'] } } };
+  ops_table?: {
+    file?: { stream?: { read: MemfsStreamOps['read']; mmap?: MemfsStreamOps['mmap'] } };
+  };
   _lazyVfs?: { vfs: TexysVfs | null };
 }
 
@@ -678,6 +687,25 @@ export class TexysVfs {
       memfs.stream_ops.read = lazyRead;
       if (memfs.ops_table?.file?.stream) {
         memfs.ops_table.file.stream.read = lazyRead;
+      }
+
+      const origMmap = memfs.stream_ops.mmap;
+      if (typeof origMmap === 'function') {
+        const lazyMmap: NonNullable<MemfsStreamOps['mmap']> = function (
+          this: unknown,
+          stream,
+          length,
+          position,
+          prot,
+          flags,
+        ) {
+          resolveNode(stream.node);
+          return origMmap.call(this, stream, length, position, prot, flags);
+        };
+        memfs.stream_ops.mmap = lazyMmap;
+        if (memfs.ops_table?.file?.stream) {
+          memfs.ops_table.file.stream.mmap = lazyMmap;
+        }
       }
     }
 

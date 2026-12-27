@@ -292,6 +292,22 @@ function toRecordFromMap(filesMap: Map<string, FileDeltaEntry>): Record<string, 
   return record;
 }
 
+function readPassLog(
+  fs: BusyTeXModule['FS'],
+  docBase: string,
+  passResult: { exit_code: number; stdout: string; stderr: string },
+): string {
+  const fileLog = readFileUtf8(fs, `${docBase}.log`) ?? '';
+  if (!fileLog.trim()) {
+    return [passResult.stdout, passResult.stderr].filter(Boolean).join('\n');
+  }
+  const stderr = passResult.stderr?.trim();
+  if (passResult.exit_code !== 0 && stderr && !fileLog.includes(stderr)) {
+    return `${fileLog}\n${stderr}`;
+  }
+  return fileLog;
+}
+
 function extractFailureMessage(texLog: string, sourcePath: string, exitCode: number): string {
   const fileLine = /^(.+?):(\d+):\s*(.+)$/m.exec(texLog);
   if (fileLine) return `${fileLine[1]}:${fileLine[2]}: ${fileLine[3]}`;
@@ -944,9 +960,7 @@ export class TexysWorkerController {
       texMs += Math.max(0, this.now() - passStart);
       passesCompleted = 1;
 
-      texLog =
-        readFileUtf8(fs, `${docBase}.log`) ??
-        [passResult.stdout, passResult.stderr].filter(Boolean).join('\n');
+      texLog = readPassLog(fs, docBase, passResult);
       if (texLog) {
         this.deps.emit({ type: 'compile-log', requestId, chunk: texLog });
       }
@@ -1112,9 +1126,7 @@ export class TexysWorkerController {
         );
         texMs += Math.max(0, this.now() - rerunStart);
 
-        texLog =
-          readFileUtf8(mod.FS, `${docBase}.log`) ??
-          [passResult.stdout, passResult.stderr].filter(Boolean).join('\n');
+        texLog = readPassLog(mod.FS, docBase, passResult);
         if (texLog) {
           this.deps.emit({ type: 'compile-log', requestId, chunk: texLog });
         }
