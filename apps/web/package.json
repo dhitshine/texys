@@ -24,7 +24,6 @@
     "@texys/compiler-core": "workspace:*",
     "@texys/engine-wasm": "workspace:*",
     "codemirror": "^6.0.1",
-    "codemirror-lang-latex": "^0.6.2",
     "fflate": "^0.8.2",
     "idb": "^8.0.0",
     "pdfjs-dist": "^5.0.0",

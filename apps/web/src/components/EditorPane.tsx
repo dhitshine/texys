@@ -39,8 +39,8 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
-import { latex } from 'codemirror-lang-latex';
 import type { Diagnostic } from '@texys/compiler-core';
+import { latexLanguage } from './latex-language';
 import type { ThemeMode } from './Toolbar';
 
 export interface EditorJumpTarget {
@@ -72,6 +72,10 @@ const texHighlightStyle = HighlightStyle.define([
   {
     tag: [tags.keyword, tags.definitionKeyword],
     color: 'var(--color-syntax-keyword)',
+  },
+  {
+    tag: [tags.macroName, tags.escape],
+    color: 'var(--color-syntax-command)',
   },
   {
     tag: [tags.heading, tags.labelName, tags.quote],
@@ -444,7 +448,7 @@ export function EditorPane({
         search({ top: true }),
         lintGutter(),
         EditorView.lineWrapping,
-        latex({ enableLinting: false }),
+        latexLanguage,
         syntaxHighlighting(texHighlightStyle),
         themeCompartmentRef.current.of(createEditorTheme(mode)),
         Prec.highest(
