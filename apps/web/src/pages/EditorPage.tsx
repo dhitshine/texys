@@ -259,6 +259,7 @@ function EditorWorkspace({
   const liveLogChunksRef = useRef<string[]>([]);
   const logSessionCounterRef = useRef(1);
   const editSeqRef = useRef<Map<string, number>>(new Map());
+  const pendingWritesRef = useRef<Map<string, Promise<void>>>(new Map());
   const syncTexNonceRef = useRef(0);
   const editorJumpNonceRef = useRef(0);
   const pendingInitialCompileRef = useRef(false);
@@ -283,6 +284,28 @@ function EditorWorkspace({
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
 
   activeProjectRef.current = activeProject;
+
+  const hasPendingWrites = useCallback((projectId: string): boolean => {
+    const prefix = `${projectId}:`;
+    for (const key of pendingWritesRef.current.keys()) {
+      if (key.startsWith(prefix)) return true;
+    }
+    return false;
+  }, []);
+
+  const flushPendingWrites = useCallback(async (projectId: string): Promise<void> => {
+    const prefix = `${projectId}:`;
+    while (true) {
+      const pending: Promise<void>[] = [];
+      for (const [key, promise] of pendingWritesRef.current) {
+        if (key.startsWith(prefix)) {
+          pending.push(promise);
+        }
+      }
+      if (pending.length === 0) return;
+      await Promise.allSettled(pending);
+    }
+  }, []);
 
   const refreshCacheStats = useCallback(async () => {
     const adapter = adapterRef.current;
@@ -428,6 +451,10 @@ function EditorWorkspace({
           await store.saveProject(fallback);
           if (cancelled) return;
           setProjects([fallback.meta]);
+          if (activeProjectRef.current) {
+            await schedulerRef.current?.cancel();
+            if (cancelled) return;
+          }
           applyLoadedProject(fallback, true);
           return;
         }
@@ -437,6 +464,10 @@ function EditorWorkspace({
         if (!loaded) {
           setLoadError('Could not load the selected project from local storage.');
           return;
+        }
+        if (activeProjectRef.current) {
+          await schedulerRef.current?.cancel();
+          if (cancelled) return;
         }
         applyLoadedProject(loaded, true);
       } catch (err) {
@@ -459,10 +490,17 @@ function EditorWorkspace({
       const store = storeRef.current;
       if (!current || !store) return;
 
-      const updatedMeta = { ...updater(current.meta), updatedAt: Date.now() };
+      const projectId = current.meta.id;
+      if (hasPendingWrites(projectId)) {
+        await flushPendingWrites(projectId);
+      }
+      const latest = activeProjectRef.current;
+      if (!latest || latest.meta.id !== projectId) return;
+
+      const updatedMeta = { ...updater(latest.meta), updatedAt: Date.now() };
       const updatedProject: ProjectData = {
         meta: updatedMeta,
-        files: current.files,
+        files: latest.files,
       };
       activeProjectRef.current = updatedProject;
       setActiveProject(updatedProject);
@@ -473,12 +511,18 @@ function EditorWorkspace({
       await store.saveProject(updatedProject);
 
       if (options?.forceCompile) {
-        schedulerRef.current?.compileNow(updatedProject);
-      } else if (options?.compileIfAuto && updatedMeta.autoCompile) {
+        if (hasPendingWrites(projectId)) {
+          await flushPendingWrites(projectId);
+        }
+        const postSave = activeProjectRef.current;
+        if (postSave && postSave.meta.id === projectId) {
+          schedulerRef.current?.compileNow(postSave);
+        }
+      } else if (options?.compileIfAuto && updatedMeta.autoCompile && !hasPendingWrites(projectId)) {
         schedulerRef.current?.scheduleAutoCompile(updatedProject);
       }
     },
-    [],
+    [flushPendingWrites, hasPendingWrites],
   );
 
   const handleSelectProject = useCallback(
@@ -624,59 +668,74 @@ function EditorWorkspace({
     [activePath],
   );
 
-  const handleFileContentChange = useCallback((path: string, text: string) => {
-    const current = activeProjectRef.current;
-    const store = storeRef.current;
-    if (!current || !store) return;
+  const handleFileContentChange = useCallback(
+    (path: string, text: string) => {
+      const current = activeProjectRef.current;
+      const store = storeRef.current;
+      if (!current || !store) return;
 
-    const seqKey = `${current.meta.id}:${path}`;
-    const seq = (editSeqRef.current.get(seqKey) ?? 0) + 1;
-    editSeqRef.current.set(seqKey, seq);
+      const projectId = current.meta.id;
+      const seqKey = `${projectId}:${path}`;
+      const seq = (editSeqRef.current.get(seqKey) ?? 0) + 1;
+      editSeqRef.current.set(seqKey, seq);
 
-    const existing = current.files[path];
-    if (existing) {
-      const optimisticProject: ProjectData = {
-        meta: { ...current.meta, updatedAt: Date.now() },
-        files: {
-          ...current.files,
-          [path]: { ...existing, content: text, isBinary: false },
-        },
-      };
-      activeProjectRef.current = optimisticProject;
-      setActiveProject(optimisticProject);
-    }
-
-    void store
-      .upsertFile(current.meta.id, path, text, false)
-      .then((entry) => {
-        if (editSeqRef.current.get(seqKey) !== seq) return;
-        const latest = activeProjectRef.current;
-        if (!latest || latest.meta.id !== current.meta.id) return;
-
-        const nextMeta = { ...latest.meta, updatedAt: Date.now() };
-        const nextProject: ProjectData = {
-          meta: nextMeta,
+      const existing = current.files[path];
+      if (existing) {
+        const optimisticProject: ProjectData = {
+          meta: { ...current.meta, updatedAt: Date.now() },
           files: {
-            ...latest.files,
-            [path]: entry,
+            ...current.files,
+            [path]: { ...existing, content: text, isBinary: false },
           },
         };
-        activeProjectRef.current = nextProject;
-        setActiveProject(nextProject);
-        setProjects((prev) =>
-          sortProjectsByUpdated(prev.map((p) => (p.id === nextMeta.id ? nextMeta : p))),
-        );
-        if (nextMeta.autoCompile) {
-          schedulerRef.current?.scheduleAutoCompile(nextProject);
-        }
-      })
-      .catch((err) => {
-        showToast({
-          message: `Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`,
-          variant: 'error',
+        activeProjectRef.current = optimisticProject;
+        setActiveProject(optimisticProject);
+      }
+
+      let writePromise!: Promise<void>;
+      writePromise = store
+        .upsertFile(projectId, path, text, false)
+        .then((entry) => {
+          if (pendingWritesRef.current.get(seqKey) === writePromise) {
+            pendingWritesRef.current.delete(seqKey);
+          }
+          if (editSeqRef.current.get(seqKey) !== seq) return;
+          const latest = activeProjectRef.current;
+          if (!latest || latest.meta.id !== projectId || !latest.files[path]) return;
+
+          const nextMeta = { ...latest.meta, updatedAt: Date.now() };
+          const nextProject: ProjectData = {
+            meta: nextMeta,
+            files: {
+              ...latest.files,
+              [path]: entry,
+            },
+          };
+          activeProjectRef.current = nextProject;
+          setActiveProject(nextProject);
+          setProjects((prev) =>
+            sortProjectsByUpdated(prev.map((p) => (p.id === nextMeta.id ? nextMeta : p))),
+          );
+          if (nextMeta.autoCompile && !hasPendingWrites(projectId)) {
+            schedulerRef.current?.scheduleAutoCompile(nextProject);
+          }
+        })
+        .catch((err) => {
+          showToast({
+            message: `Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`,
+            variant: 'error',
+          });
+        })
+        .finally(() => {
+          if (pendingWritesRef.current.get(seqKey) === writePromise) {
+            pendingWritesRef.current.delete(seqKey);
+          }
         });
-      });
-  }, [showToast]);
+
+      pendingWritesRef.current.set(seqKey, writePromise);
+    },
+    [hasPendingWrites, showToast],
+  );
 
   const handleCreateFile = useCallback(
     async (path: string) => {
@@ -747,7 +806,7 @@ function EditorWorkspace({
         setOpenTabs((prev) => prev.map((tab) => remapPath(tab, oldPath, newPath)));
         setActivePath((prev) => (prev ? remapPath(prev, oldPath, newPath) : prev));
 
-        if (nextMeta.autoCompile) {
+        if (nextMeta.autoCompile && !hasPendingWrites(nextMeta.id)) {
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
       } catch (err) {
@@ -757,7 +816,7 @@ function EditorWorkspace({
         });
       }
     },
-    [showToast],
+    [hasPendingWrites, showToast],
   );
 
   const handleDeletePath = useCallback(
@@ -817,7 +876,7 @@ function EditorWorkspace({
           return remainingText ?? Object.keys(nextFiles)[0] ?? null;
         });
 
-        if (nextMeta.autoCompile) {
+        if (nextMeta.autoCompile && !hasPendingWrites(nextMeta.id)) {
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
 
@@ -844,7 +903,7 @@ function EditorWorkspace({
                 await store.saveProject(restoredProject);
                 activeProjectRef.current = restoredProject;
                 setActiveProject(restoredProject);
-                if (restoredProject.meta.autoCompile) {
+                if (restoredProject.meta.autoCompile && !hasPendingWrites(projectId)) {
                   schedulerRef.current?.scheduleAutoCompile(restoredProject);
                 }
               })();
@@ -858,7 +917,7 @@ function EditorWorkspace({
         });
       }
     },
-    [showToast],
+    [hasPendingWrites, showToast],
   );
 
   const handleUploadFiles = useCallback(
@@ -894,7 +953,7 @@ function EditorWorkspace({
         setProjects((prev) =>
           sortProjectsByUpdated(prev.map((p) => (p.id === nextMeta.id ? nextMeta : p))),
         );
-        if (nextMeta.autoCompile) {
+        if (nextMeta.autoCompile && !hasPendingWrites(nextMeta.id)) {
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
         showToast({
@@ -908,14 +967,26 @@ function EditorWorkspace({
         });
       }
     },
-    [showToast],
+    [hasPendingWrites, showToast],
   );
 
-  const handleCompile = useCallback((forceFullRebuild = false) => {
-    const current = activeProjectRef.current;
-    if (!current || !schedulerRef.current) return;
-    schedulerRef.current.compileNow(current, { forceFullRebuild });
-  }, []);
+  const handleCompile = useCallback(
+    (forceFullRebuild = false) => {
+      const current = activeProjectRef.current;
+      if (!current || !schedulerRef.current) return;
+      const projectId = current.meta.id;
+      if (!hasPendingWrites(projectId)) {
+        schedulerRef.current.compileNow(current, { forceFullRebuild });
+        return;
+      }
+      void flushPendingWrites(projectId).then(() => {
+        const latest = activeProjectRef.current;
+        if (!latest || latest.meta.id !== projectId || !schedulerRef.current) return;
+        schedulerRef.current.compileNow(latest, { forceFullRebuild });
+      });
+    },
+    [flushPendingWrites, hasPendingWrites],
+  );
 
   const handleCancelCompile = useCallback(() => {
     void schedulerRef.current?.cancel();
