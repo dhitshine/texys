@@ -181,6 +181,8 @@ export class WasmCompilerAdapter implements CompilerAdapter {
   private workerInitPromise: Promise<void> | null = null;
 
   private nextRequestId = 0;
+  private compileGeneration = 0;
+  private pendingPreCompile: { generation: number; reject: (err: Error) => void } | null = null;
   private activeCompile: PendingCompile | null = null;
   private readonly pendingClearCache = new Map<
     string,
@@ -296,19 +298,37 @@ export class WasmCompilerAdapter implements CompilerAdapter {
       : new URL('busytex.js', new URL(this.runtime.wasmUrl, baseHref).href).href;
 
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanupFailedWorker = () => {
+        if (this.worker === worker) {
+          this.worker = null;
+          this.workerReady = false;
+          this.workerSyncedHashes.clear();
+        }
+        worker.terminate();
+      };
+
       const timeout = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanupFailedWorker();
         reject(new Error('Texys worker initialization timed out'));
       }, DEFAULT_INIT_TIMEOUT_MS);
 
       worker.onmessage = (event: MessageEvent<WorkerOutboundMessage>) => {
         const msg = event.data;
         if (msg.type === 'ready') {
+          if (settled) return;
+          settled = true;
           clearTimeout(timeout);
           this.workerReady = true;
           worker.onmessage = (e) => this.handleWorkerMessage(worker, e);
           resolve();
         } else if (msg.type === 'init-error') {
+          if (settled) return;
+          settled = true;
           clearTimeout(timeout);
+          cleanupFailedWorker();
           reject(new Error(msg.error));
         } else {
           this.handleWorkerMessage(worker, event);
@@ -316,6 +336,8 @@ export class WasmCompilerAdapter implements CompilerAdapter {
       };
 
       worker.onerror = (event: ErrorEvent) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timeout);
         this.handleWorkerError(worker, event);
         reject(new Error(event.message || 'Worker error during initialization'));
@@ -732,84 +754,127 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     }
   }
 
-  async compile(request: CompileRequest, callbacks?: CompileCallbacks): Promise<CompileResult> {
-    if (!this.runtime || !this.bundleManager || !this.ctanFetcher) {
-      await this.init(callbacks?.onProgress);
+  compile(request: CompileRequest, callbacks?: CompileCallbacks): Promise<CompileResult> {
+    const myGen = ++this.compileGeneration;
+
+    if (this.pendingPreCompile) {
+      const prev = this.pendingPreCompile;
+      this.pendingPreCompile = null;
+      prev.reject(createAbortError('Compilation superseded by a newer request'));
     }
-    await this.ensureWorkerReady();
-
-    this.ensureProjectSynced(request.projectId);
-
-    const snapshot = this.projectSnapshots.get(request.projectId);
-    const normalizedMain = normalizeProjectPath(request.mainFile);
-    const mainEntry = snapshot?.get(normalizedMain);
-    const mainSource = typeof mainEntry?.content === 'string' ? mainEntry.content : '';
-
-    const additionalFiles: Record<string, ProjectFileValue> = {};
-    if (snapshot) {
-      for (const [path, entry] of snapshot.entries()) {
-        if (path !== normalizedMain) additionalFiles[path] = entry.content;
-      }
+    if (this.activeCompile) {
+      const prev = this.activeCompile;
+      this.activeCompile = null;
+      prev.reject(createAbortError('Compilation superseded by a newer request'));
     }
 
-    const { bundles } = this.bundleManager!.checkPackages(mainSource, request.engine);
-    const eagerBundles = this.getEagerBundles(request.engine);
-    const { ctanPackages, additionalBundles = [] } = this.bundleManager!.prescanForCtanPackages(
-      mainSource,
-      request.engine,
-      additionalFiles,
-      normalizedMain,
-      bundles,
-    );
-
-    if (this.enableCtan) {
-      const pendingCtan = [...ctanPackages];
-      if (request.engine === 'xelatex') {
-        const fontNames = extractFontNames(mainSource, additionalFiles);
-        if (fontNames.length > 0) {
-          const { packages } = await this.ctanFetcher!.resolveFontPackages(fontNames);
-          for (const pkg of packages) {
-            if (!pendingCtan.includes(pkg)) pendingCtan.push(pkg);
-          }
-        }
+    const assertActive = () => {
+      if (this.compileGeneration !== myGen) {
+        throw createAbortError();
       }
-      if (pendingCtan.length > 0) {
-        await this.ctanFetcher!.batchFetchPackages(pendingCtan, { concurrency: 1 }).catch(
-          () => undefined,
-        );
-      }
-    }
-
-    const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
-    const deferredBundleNames = (this.bundleManager!.bundleDeps?.deferred ?? []).filter(
-      (b) => !eagerBundles.includes(b),
-    );
-    const ctanFiles = this.ctanFetcher!.getCachedFiles();
-    const requestId = String(++this.nextRequestId);
+    };
 
     return new Promise<CompileResult>((resolve, reject) => {
-      this.activeCompile = { requestId, callbacks, resolve, reject };
-      try {
-        this.worker!.postMessage({
-          type: 'compile',
-          requestId,
-          request,
-          bundleNames,
-          deferredBundleNames,
-          ctanFiles,
-          enableCtan: this.enableCtan,
-          enableLazyFS: this.options.enableLazyFS ?? true,
-          maxRetries: this.options.maxRetries,
-          maxPasses: this.options.maxPasses,
-        });
-      } catch (err) {
-        this.activeCompile = null;
-        reject(err as Error);
-      }
+      this.pendingPreCompile = { generation: myGen, reject };
+
+      void (async () => {
+        try {
+          if (!this.runtime || !this.bundleManager || !this.ctanFetcher) {
+            await this.init(callbacks?.onProgress);
+            assertActive();
+          }
+          await this.ensureWorkerReady();
+          assertActive();
+
+          this.ensureProjectSynced(request.projectId);
+
+          const snapshot = this.projectSnapshots.get(request.projectId);
+          const normalizedMain = normalizeProjectPath(request.mainFile);
+          const mainEntry = snapshot?.get(normalizedMain);
+          const mainSource = typeof mainEntry?.content === 'string' ? mainEntry.content : '';
+
+          const additionalFiles: Record<string, ProjectFileValue> = {};
+          if (snapshot) {
+            for (const [path, entry] of snapshot.entries()) {
+              if (path !== normalizedMain) additionalFiles[path] = entry.content;
+            }
+          }
+
+          const { bundles } = this.bundleManager!.checkPackages(mainSource, request.engine);
+          const eagerBundles = this.getEagerBundles(request.engine);
+          const { ctanPackages, additionalBundles = [] } =
+            this.bundleManager!.prescanForCtanPackages(
+              mainSource,
+              request.engine,
+              additionalFiles,
+              normalizedMain,
+              bundles,
+            );
+
+          if (this.enableCtan) {
+            const pendingCtan = [...ctanPackages];
+            if (request.engine === 'xelatex') {
+              const fontNames = extractFontNames(mainSource, additionalFiles);
+              if (fontNames.length > 0) {
+                const { packages } = await this.ctanFetcher!.resolveFontPackages(fontNames);
+                assertActive();
+                for (const pkg of packages) {
+                  if (!pendingCtan.includes(pkg)) pendingCtan.push(pkg);
+                }
+              }
+            }
+            if (pendingCtan.length > 0) {
+              await this.ctanFetcher!.batchFetchPackages(pendingCtan, { concurrency: 1 }).catch(
+                () => undefined,
+              );
+              assertActive();
+            }
+          }
+
+          assertActive();
+          if (!this.worker || !this.workerReady) {
+            throw createAbortError();
+          }
+
+          const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
+          const deferredBundleNames = (this.bundleManager!.bundleDeps?.deferred ?? []).filter(
+            (b) => !eagerBundles.includes(b),
+          );
+          const ctanFiles = this.ctanFetcher!.getCachedFiles();
+          const requestId = String(++this.nextRequestId);
+
+          if (this.pendingPreCompile?.generation === myGen) {
+            this.pendingPreCompile = null;
+          }
+          this.activeCompile = { requestId, callbacks, resolve, reject };
+          this.worker.postMessage({
+            type: 'compile',
+            requestId,
+            request,
+            bundleNames,
+            deferredBundleNames,
+            ctanFiles,
+            enableCtan: this.enableCtan,
+            enableLazyFS: this.options.enableLazyFS ?? true,
+            maxRetries: this.options.maxRetries,
+            maxPasses: this.options.maxPasses,
+          });
+        } catch (err) {
+          if (this.pendingPreCompile?.generation === myGen) {
+            this.pendingPreCompile = null;
+            reject(err as Error);
+          } else if (this.activeCompile?.resolve === resolve) {
+            this.activeCompile = null;
+            reject(err as Error);
+          }
+        }
+      })();
     });
   }
 
   async cancel(): Promise<void> {
+    this.compileGeneration += 1;
+
     if (this.rangeRequestTimer) {
       clearTimeout(this.rangeRequestTimer);
       this.rangeRequestTimer = null;
@@ -823,6 +888,12 @@ export class WasmCompilerAdapter implements CompilerAdapter {
       this.workerReady = false;
       this.workerInitPromise = null;
       this.workerSyncedHashes.clear();
+    }
+
+    if (this.pendingPreCompile) {
+      const pending = this.pendingPreCompile;
+      this.pendingPreCompile = null;
+      pending.reject(abortErr);
     }
 
     if (this.activeCompile) {

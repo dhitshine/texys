@@ -3,6 +3,8 @@ import { sha256Hex, type CompileResult, type FileDelta } from '@texys/compiler-c
 import { FormatCacheStore } from '../src/format-cache.js';
 import {
   TexysWorkerController,
+  createBusyTeXModule,
+  loadBusyTeXFactory,
   type WorkerInboundMessage,
   type WorkerOutboundMessage,
 } from '../src/texys-worker.js';
@@ -570,6 +572,253 @@ describe('WasmCompilerAdapter', () => {
 
     adapter.dispose();
   });
+
+  it('rejects with AbortError without throwing when cancel() runs during pending CTAN prefetch and supersedes concurrent compiles', async () => {
+    const batchResolvers: Array<() => void> = [];
+    const workers: MockWorker[] = [];
+    const ctanFetcher = createStubCtanFetcher();
+    type BatchResult = { fetched: string[]; failed: string[]; skipped: string[] };
+    ctanFetcher.batchFetchPackages = vi.fn(
+      () =>
+        new Promise<BatchResult>((resolve) => {
+          batchResolvers.push(() => resolve({ fetched: ['foo'], failed: [], skipped: [] }));
+        }),
+    );
+
+    const bundleManager = createStubBundleManager();
+    bundleManager.prescanForCtanPackages = vi.fn(() => ({
+      bundledPackages: [],
+      ctanPackages: ['foo'],
+      additionalBundles: [],
+    }));
+
+    const adapter = new WasmCompilerAdapter({
+      enableCtan: true,
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000005',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: 'https://example.test/ctan',
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => bundleManager,
+      ctanFetcherFactory: () => ctanFetcher,
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') queueMicrotask(() => w.emit({ type: 'ready' }));
+          if (msg.type === 'compile') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'compile-result',
+                requestId: msg.requestId,
+                result: {
+                  success: true,
+                  pdf: new Uint8Array([37, 80, 68, 70]),
+                  log: 'ok',
+                  diagnostics: [],
+                  stats: {
+                    totalMs: 5,
+                    texMs: 4,
+                    bibtexMs: 0,
+                    passes: 1,
+                    formatCache: 'miss-warming',
+                    pdfCacheHit: false,
+                    fetchedPackages: [],
+                  },
+                },
+              }),
+            );
+          }
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await adapter.init();
+    await adapter.syncProjectFiles('proj-1', {
+      upsert: { 'main.tex': { content: '\\documentclass{article}\\usepackage{foo}\\begin{document}Hi\\end{document}', hash: 'h1' } },
+      remove: [],
+    });
+
+    const firstCompile = adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'ctan-race-1',
+    });
+
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ctanFetcher.batchFetchPackages).toHaveBeenCalledTimes(1);
+
+    await adapter.cancel();
+    expect(workers[0].terminated).toBe(true);
+    await expect(firstCompile).rejects.toMatchObject({ name: 'AbortError' });
+
+    // Resolving the old prefetch after cancel must not post to a null worker or crash.
+    batchResolvers[0]?.();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(workers[0].posted.some((m) => m.type === 'compile')).toBe(false);
+
+    // A subsequent compile respawns cleanly.
+    const secondCompile = adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'ctan-race-2',
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    batchResolvers[1]?.();
+    const res = await secondCompile;
+    expect(res.success).toBe(true);
+    expect(workers).toHaveLength(2);
+
+    // Concurrent compile() calls supersede the earlier in-flight compile cleanly.
+    const thirdResolvers: Array<() => void> = [];
+    ctanFetcher.batchFetchPackages = vi.fn(
+      () =>
+        new Promise<BatchResult>((resolve) => {
+          thirdResolvers.push(() => resolve({ fetched: [], failed: [], skipped: [] }));
+        }),
+    );
+    const superseded = adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'sup-1',
+    });
+    const winner = adapter.compile({
+      projectId: 'proj-1',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'sup-2',
+    });
+    await expect(superseded).rejects.toMatchObject({ name: 'AbortError' });
+    thirdResolvers.forEach((fn) => fn());
+    expect((await winner).success).toBe(true);
+
+    adapter.dispose();
+  });
+
+  it('terminates and clears the worker when initialization receives init-error', async () => {
+    const workers: MockWorker[] = [];
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'tl2026-test0000000006',
+        texLiveYear: 2026,
+        wasmUrl: 'https://example.test/busytex.wasm',
+        jsUrl: 'https://example.test/busytex.js',
+        bundlesUrl: 'https://example.test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://example.test/xzwasm.js',
+      }),
+      loadWasmModule: async () => ({} as WebAssembly.Module),
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => {
+              if (workers.length === 1) {
+                w.emit({ type: 'init-error', error: 'Boom during worker init' });
+              } else {
+                w.emit({ type: 'ready' });
+              }
+            });
+          }
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await expect(adapter.init()).rejects.toThrow('Boom during worker init');
+    expect(workers[0].terminated).toBe(true);
+
+    // Retry spawns a fresh worker instead of reusing the failed one.
+    await adapter.init();
+    expect(workers).toHaveLength(2);
+    expect(workers[1].terminated).toBe(false);
+
+    adapter.dispose();
+  });
+});
+
+// ============ Module-worker busytex.js loader tests ============
+
+describe('loadBusyTeXFactory', () => {
+  it('loads classic Emscripten busytex.js without calling importScripts when importScripts throws TypeError (module worker)', async () => {
+    const importScriptsMock = vi.fn(() => {
+      throw new TypeError("Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts().");
+    });
+    const fakeGlobal: Record<string, unknown> = {};
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => 'var busytex = function(cfg) { return Promise.resolve({ cfg }); };\n//# sourceMappingURL=busytex.js.map',
+    })) as unknown as typeof fetch;
+
+    const factory = await loadBusyTeXFactory('https://example.test/busytex.js', {
+      fetchImpl: fetchMock,
+      targetGlobal: fakeGlobal,
+      importScriptsImpl: importScriptsMock,
+    });
+
+    expect(importScriptsMock).not.toHaveBeenCalled();
+    expect(typeof factory).toBe('function');
+    expect(await factory({ test: true })).toEqual({ cfg: { test: true } });
+    expect(fakeGlobal.busytex).toBe(factory);
+  });
+
+  it('supports UMD module.exports busytex.js shape in module workers', async () => {
+    const fakeGlobal: Record<string, unknown> = {};
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      text: async () => 'var f = function(cfg) { return Promise.resolve(cfg); }; if (typeof module === "object") module.exports = f;',
+    })) as unknown as typeof fetch;
+
+    const factory = await loadBusyTeXFactory('https://example.test/busytex-umd.js', {
+      fetchImpl: fetchMock,
+      targetGlobal: fakeGlobal,
+    });
+
+    expect(typeof factory).toBe('function');
+    expect(await factory({ ok: 1 })).toEqual({ ok: 1 });
+  });
+
+  it('rejects createBusyTeXModule cleanly and emits init-error when WebAssembly.instantiate fails', async () => {
+    const onInitError = vi.fn();
+    const busytexFactory = vi.fn(async (cfg: Record<string, unknown>) => {
+      const instantiateWasm = cfg.instantiateWasm as (
+        imports: WebAssembly.Imports,
+        cb: (instance: WebAssembly.Instance) => void,
+      ) => Record<string, unknown>;
+      instantiateWasm({}, () => {});
+      // Simulate Emscripten factory awaiting successCallback forever if instantiate fails.
+      return new Promise<BusyTeXModule>(() => {});
+    });
+
+    await expect(
+      createBusyTeXModule({
+        wasmModule: {} as WebAssembly.Module,
+        busytexFactory,
+        instantiateWasmImpl: (async () => {
+          throw new Error('CompileError: invalid wasm magic');
+        }) as unknown as typeof WebAssembly.instantiate,
+        onInitError,
+      }),
+    ).rejects.toThrow('WebAssembly.instantiate failed: CompileError: invalid wasm magic');
+
+    expect(onInitError).toHaveBeenCalledWith(
+      'WebAssembly.instantiate failed: CompileError: invalid wasm magic',
+    );
+  });
 });
 
 // ============ TexysWorkerController tests (Review Focus #2 & #3) ============
@@ -668,6 +917,7 @@ describe('TexysWorkerController', () => {
   it('warms multi-file pdflatex .fmt in idle background, hits L1 RAM with exact %-padded lines, and skips bibtex8 when unchanged', async () => {
     const mainV1 = [
       '\\documentclass{thesis}',
+      '\\usepackage{microtype}',
       '\\input{preamble.tex}',
       '\\begin{document}',
       'Hello \\cite{knuth1984}.',
@@ -681,6 +931,7 @@ describe('TexysWorkerController', () => {
     const bibContent = '@book{knuth1984, title={The TeXbook}}\n';
 
     const iniMountedFiles: string[] = [];
+    let iniSource = '';
     const customFmtRestoredSideEffects: string[] = [];
     let iniCalls = 0;
 
@@ -693,8 +944,13 @@ describe('TexysWorkerController', () => {
         for (const key of fakeFs.files.keys()) {
           if (!key.startsWith('/texlive/')) iniMountedFiles.push(key);
         }
-        fakeFs.fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3, 4, 5]));
-        fakeFs.fs.writeFile('/paper/generated.djs', new Uint8Array([9, 9, 9]));
+        iniSource = fakeFs.readUtf8('/myformat.ini') ?? '';
+        const cwd = fakeFs.getCwd();
+        const cwdPrefix = cwd === '/' ? '' : cwd;
+        // pdfTeX writes -jobname=myformat outputs into cwd (not /).
+        fakeFs.fs.writeFile(`${cwdPrefix}/myformat.fmt`, new Uint8Array([1, 2, 3, 4, 5]));
+        fakeFs.fs.writeFile(`${cwdPrefix}/myformat.log`, 'ini log');
+        fakeFs.fs.writeFile(`${cwdPrefix}/generated.djs`, new Uint8Array([9, 9, 9]));
         return { exit_code: 0, stdout: '', stderr: '' };
       }
 
@@ -765,8 +1021,18 @@ describe('TexysWorkerController', () => {
     expect(iniCalls).toBe(1);
     const iniCall = harness.calls.find((c) => c.args.includes('-ini'));
     expect(iniCall?.cwd).toBe('/paper');
+    expect(iniCall?.args).toContain('--no-shell-escape');
+    expect(iniCall?.args).toContain('--halt-on-error');
+    expect(iniCall?.args).toContain('--file-line-error');
+    expect(iniCall?.args).toContain('--interaction=nonstopmode');
+    expect(iniSource).toContain('\\PassOptionsToPackage{expansion=false}{microtype}\\documentclass{thesis}');
     expect(iniMountedFiles).toContain('/paper/thesis.cls');
     expect(iniMountedFiles).toContain('/paper/preamble.tex');
+
+    // Verify subdirectory myformat.fmt / myformat.log were excluded from sideEffectFiles.
+    const cachedFmt = await harness.formatCache.getStats();
+    expect(cachedFmt.ramEntries).toBe(1);
+    expect(cachedFmt.ramBytes).toBe(5 + 3);
 
     // Clear call history before compile 2 (body edit only).
     harness.calls.length = 0;
@@ -803,7 +1069,7 @@ describe('TexysWorkerController', () => {
     // Review Focus #2: exact %\n padding preserves line numbers 1-to-1!
     const passCall = harness.calls.find((c) => c.args[0] === 'pdflatex');
     expect(passCall?.args).toContain('--fmt=/custom.fmt');
-    expect(passCall?.source).toBe(`%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`);
+    expect(passCall?.source).toBe(`%\n%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`);
     expect(passCall?.source?.split('\n').length).toBe(mainV2.split('\n').length);
 
     // Editing an included preamble file MUST invalidate the preamble cache key.

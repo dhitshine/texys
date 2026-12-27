@@ -615,15 +615,21 @@ export class TexysWorkerController {
           : null;
       this.finalizeVfs(vfs, sig);
 
-      fs.writeFile('/myformat.ini', `${injectKernelCompatShim(params.preambleSource)}\n\\dump\n`);
+      const preparedPreamble = injectKernelCompatShim(
+        injectMicrotypeWorkaround(params.preambleSource),
+      );
+      fs.writeFile('/myformat.ini', `${preparedPreamble}\n\\dump\n`);
       const filesBefore = snapshotWorkTree(fs);
 
       const res = warmMod.callMainWithRedirects([
         'pdflatex',
         '-ini',
+        '--no-shell-escape',
+        '--interaction=nonstopmode',
+        '--file-line-error',
+        '--halt-on-error',
         '-jobname=myformat',
-        '-interaction=nonstopmode',
-        `&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex`,
+        '&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex',
         '/myformat.ini',
       ]);
 
@@ -634,13 +640,15 @@ export class TexysWorkerController {
         return;
       }
 
-      const fmtData = readFileBytes(fs, '/myformat.fmt');
+      const dirPrefix =
+        params.workingDirectory === '/' ? '' : `${params.workingDirectory.slice(1)}/`;
+      const fmtData = readFileBytes(fs, `/${dirPrefix}myformat.fmt`);
       if (!fmtData || fmtData.byteLength === 0) {
         await this.formatCache.markNegative(params.preambleCacheKey);
         return;
       }
 
-      const sideEffectFiles = collectSideEffectFiles(fs, filesBefore, 'myformat.');
+      const sideEffectFiles = collectSideEffectFiles(fs, filesBefore, `${dirPrefix}myformat.`);
       let byteSize = fmtData.byteLength;
       for (const data of Object.values(sideEffectFiles)) {
         byteSize += data.byteLength;
@@ -1424,6 +1432,215 @@ export class TexysWorkerController {
   }
 }
 
+// ============ Module-Safe BusyTeX Loader & Instantiation ============
+
+export type BusyTeXFactory = (config: Record<string, unknown>) => Promise<BusyTeXModule>;
+
+export interface LoadBusyTeXFactoryOptions {
+  fetchImpl?: typeof fetch;
+  targetGlobal?: Record<string, unknown>;
+  importScriptsImpl?: (...urls: string[]) => void;
+  createObjectURLImpl?: (blob: Blob) => string;
+  revokeObjectURLImpl?: (url: string) => void;
+}
+
+function readBusyTeXFromModule(
+  mod: unknown,
+  targetGlobal: Record<string, unknown>,
+): BusyTeXFactory | null {
+  if (mod && typeof mod === 'object') {
+    const rec = mod as Record<string, unknown>;
+    if (typeof rec.default === 'function') return rec.default as BusyTeXFactory;
+    if (typeof rec.busytex === 'function') return rec.busytex as BusyTeXFactory;
+  }
+  if (typeof targetGlobal.busytex === 'function') {
+    return targetGlobal.busytex as BusyTeXFactory;
+  }
+  return null;
+}
+
+/**
+ * Loads Emscripten's busytex.js cleanly in ES module workers (where importScripts()
+ * throws TypeError) as well as classic workers and Node test environments.
+ */
+export async function loadBusyTeXFactory(
+  jsUrl: string,
+  options: LoadBusyTeXFactoryOptions = {},
+): Promise<BusyTeXFactory> {
+  const targetGlobal = options.targetGlobal ?? (globalThis as unknown as Record<string, unknown>);
+  if (typeof targetGlobal.busytex === 'function') {
+    return targetGlobal.busytex as BusyTeXFactory;
+  }
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(jsUrl);
+  if (!response.ok) throw new Error(`Failed to fetch busytex.js: ${response.status}`);
+  const code = await response.text();
+
+  const createUrl = options.createObjectURLImpl ?? ((blob: Blob) => URL.createObjectURL(blob));
+  const revokeUrl = options.revokeObjectURLImpl ?? ((url: string) => URL.revokeObjectURL(url));
+
+  const importAsModule = async (): Promise<BusyTeXFactory> => {
+    const blobUrl = createUrl(new Blob([code], { type: 'application/javascript' }));
+    try {
+      const mod = (await import(/* @vite-ignore */ blobUrl)) as unknown;
+      const factory = readBusyTeXFromModule(mod, targetGlobal);
+      if (!factory) {
+        throw new Error('busytex factory not found after importing busytex.js module');
+      }
+      targetGlobal.busytex = factory;
+      return factory;
+    } finally {
+      revokeUrl(blobUrl);
+    }
+  };
+
+  // Native ES module bundle: import via Blob URL directly.
+  if (/(?:^|\n)\s*export\s+(?:default|function|const|var|let|\{)/.test(code)) {
+    return importAsModule();
+  }
+
+  // Classic Emscripten script (MODULARIZE=1 / UMD): evaluate without importScripts()
+  // so ES module workers never hit TypeError: Module scripts don't support importScripts().
+  try {
+    const evaluator = new Function(
+      'self',
+      'globalThis',
+      'module',
+      'exports',
+      `${code}\n;return (typeof busytex === 'function' ? busytex : (self && typeof self.busytex === 'function' ? self.busytex : (globalThis && typeof globalThis.busytex === 'function' ? globalThis.busytex : (module && typeof module.exports === 'function' ? module.exports : (module && module.exports && typeof module.exports.busytex === 'function' ? module.exports.busytex : (module && module.exports && typeof module.exports.default === 'function' ? module.exports.default : (exports && typeof exports.busytex === 'function' ? exports.busytex : (exports && typeof exports.default === 'function' ? exports.default : null))))))));`,
+    );
+    const fakeModule: { exports: Record<string, unknown> } = { exports: {} };
+    const factory = evaluator(targetGlobal, targetGlobal, fakeModule, fakeModule.exports) as unknown;
+    if (typeof factory === 'function') {
+      targetGlobal.busytex = factory;
+      return factory as BusyTeXFactory;
+    }
+  } catch (evalErr) {
+    // Classic-worker CSP fallback when dynamic function evaluation is blocked.
+    if (typeof options.importScriptsImpl === 'function') {
+      const blobUrl = createUrl(new Blob([code], { type: 'application/javascript' }));
+      try {
+        options.importScriptsImpl(blobUrl);
+        if (typeof targetGlobal.busytex === 'function') {
+          return targetGlobal.busytex as BusyTeXFactory;
+        }
+      } catch (importScriptsErr) {
+        if (importScriptsErr instanceof TypeError) {
+          return importAsModule();
+        }
+        throw importScriptsErr;
+      } finally {
+        revokeUrl(blobUrl);
+      }
+    }
+    throw evalErr;
+  }
+
+  throw new Error('busytex factory not found after loading busytex.js');
+}
+
+export interface CreateBusyTeXModuleOptions {
+  wasmModule: WebAssembly.Module;
+  busytexFactory: BusyTeXFactory;
+  instantiateWasmImpl?: typeof WebAssembly.instantiate;
+  verboseLogging?: () => boolean;
+  onStdout?: (text: string) => void;
+  onInitError?: (error: string) => void;
+}
+
+export async function createBusyTeXModule(
+  options: CreateBusyTeXModuleOptions,
+): Promise<BusyTeXModule> {
+  const instantiateImpl = options.instantiateWasmImpl ?? WebAssembly.instantiate;
+  const outputCapture = { stdout: [] as string[], stderr: [] as string[] };
+  let rejectInstantiate: ((err: Error) => void) | null = null;
+  const instantiateFailed = new Promise<never>((_resolve, reject) => {
+    rejectInstantiate = reject;
+  });
+
+  const moduleConfig: Record<string, unknown> = {
+    thisProgram: '/bin/busytex',
+    noInitialRun: true,
+    noExitRuntime: true,
+    instantiateWasm: (
+      imports: WebAssembly.Imports,
+      successCallback: (instance: WebAssembly.Instance) => void,
+    ) => {
+      Promise.resolve(instantiateImpl(options.wasmModule, imports))
+        .then((instance) => {
+          successCallback(instance as WebAssembly.Instance);
+        })
+        .catch((err: unknown) => {
+          const normalized = err instanceof Error ? err : new Error(String(err));
+          const message = `WebAssembly.instantiate failed: ${normalized.message}`;
+          options.onInitError?.(message);
+          rejectInstantiate?.(new Error(message));
+        });
+      return {};
+    },
+    print: (text: string) => {
+      if (
+        text.includes('ambiguous entry') ||
+        text.includes('duplicates ignored') ||
+        text.includes('will be treated as font file not present') ||
+        text.includes('font file present but not included') ||
+        text.includes('invalid entry for') ||
+        text.includes('SlantFont/ExtendFont')
+      ) {
+        return;
+      }
+      outputCapture.stdout.push(text);
+      if (options.verboseLogging?.()) {
+        options.onStdout?.(text);
+      }
+    },
+    printErr: (text: string) => {
+      if (text.includes('mktexpk') || text.includes('kpathsea: fork')) return;
+      outputCapture.stderr.push(text);
+    },
+    locateFile: (path: string) => path,
+    preRun: [
+      () => {
+        const env = (moduleConfig.ENV as Record<string, string> | undefined) ?? {};
+        configureTexEnvironment(env);
+        moduleConfig.ENV = env;
+      },
+    ],
+  };
+
+  const mod = await Promise.race([options.busytexFactory(moduleConfig), instantiateFailed]);
+  try {
+    mod.FS.mkdir('/bin');
+  } catch {
+    // Exists.
+  }
+  try {
+    mod.FS.writeFile('/bin/busytex', '');
+  } catch {
+    // Exists.
+  }
+
+  mod.setPrefix = (prefix: string) => {
+    mod.thisProgram = `/bin/${prefix}`;
+  };
+  mod.callMainWithRedirects = (args: string[] = [], print = false) => {
+    mod.do_print = print;
+    outputCapture.stdout.length = 0;
+    outputCapture.stderr.length = 0;
+    if (args.length > 0) mod.setPrefix(args[0]);
+    const exit_code = mod.callMain(args);
+    mod._flush_streams();
+    return {
+      exit_code,
+      stdout: outputCapture.stdout.join('\n'),
+      stderr: outputCapture.stderr.join('\n'),
+    };
+  };
+
+  return mod;
+}
+
 // ============ Dedicated Web Worker Binding ============
 
 interface WorkerGlobalLike {
@@ -1431,7 +1648,7 @@ interface WorkerGlobalLike {
   document?: unknown;
   WorkerGlobalScope?: abstract new (...args: never[]) => unknown;
   importScripts?: (...urls: string[]) => void;
-  busytex?: (config: Record<string, unknown>) => Promise<BusyTeXModule>;
+  busytex?: BusyTeXFactory;
   onmessage: ((event: MessageEvent<WorkerInboundMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   postMessage(message: WorkerOutboundMessage, transfer?: Transferable[]): void;
@@ -1453,7 +1670,7 @@ function bootstrapWorker(): void {
 
   let cachedWasmModule: WebAssembly.Module | null = null;
   let busytexJsUrl = '';
-  let busytexScriptLoaded = false;
+  let cachedBusyTeXFactory: BusyTeXFactory | null = null;
   let verboseLogging = false;
   let canUseOpfs = false;
   let nextFetchId = 0;
@@ -1592,98 +1809,20 @@ function bootstrapWorker(): void {
 
   const initBusyTeX = async (): Promise<BusyTeXModule> => {
     if (!cachedWasmModule) throw new Error('WASM module not initialized');
-    if (!busytexScriptLoaded) {
-      const response = await fetch(busytexJsUrl);
-      if (!response.ok) throw new Error(`Failed to fetch busytex.js: ${response.status}`);
-      const code = await response.text();
-      const blobUrl = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
-      try {
-        workerGlobal.importScripts?.(blobUrl);
-      } finally {
-        URL.revokeObjectURL(blobUrl);
-      }
-      busytexScriptLoaded = true;
+    if (!cachedBusyTeXFactory) {
+      cachedBusyTeXFactory = await loadBusyTeXFactory(busytexJsUrl, {
+        targetGlobal: workerGlobal as unknown as Record<string, unknown>,
+        importScriptsImpl: workerGlobal.importScripts,
+      });
     }
 
-    const busytexFactory = workerGlobal.busytex;
-    if (typeof busytexFactory !== 'function') {
-      throw new Error('busytex factory not found after loading busytex.js');
-    }
-
-    const outputCapture = { stdout: [] as string[], stderr: [] as string[] };
-    const moduleConfig: Record<string, unknown> = {
-      thisProgram: '/bin/busytex',
-      noInitialRun: true,
-      noExitRuntime: true,
-      instantiateWasm: (
-        imports: WebAssembly.Imports,
-        successCallback: (instance: WebAssembly.Instance) => void,
-      ) => {
-        WebAssembly.instantiate(cachedWasmModule!, imports).then((instance) => {
-          successCallback(instance);
-        });
-        return {};
-      },
-      print: (text: string) => {
-        if (
-          text.includes('ambiguous entry') ||
-          text.includes('duplicates ignored') ||
-          text.includes('will be treated as font file not present') ||
-          text.includes('font file present but not included') ||
-          text.includes('invalid entry for') ||
-          text.includes('SlantFont/ExtendFont')
-        ) {
-          return;
-        }
-        outputCapture.stdout.push(text);
-        if (verboseLogging) {
-          emit({ type: 'compile-log', requestId: 'stdout', chunk: `${text}\n` });
-        }
-      },
-      printErr: (text: string) => {
-        if (text.includes('mktexpk') || text.includes('kpathsea: fork')) return;
-        outputCapture.stderr.push(text);
-      },
-      locateFile: (path: string) => path,
-      preRun: [
-        () => {
-          const env = (moduleConfig.ENV as Record<string, string> | undefined) ?? {};
-          configureTexEnvironment(env);
-          moduleConfig.ENV = env;
-        },
-      ],
-    };
-
-    const mod = await busytexFactory(moduleConfig);
-    try {
-      mod.FS.mkdir('/bin');
-    } catch {
-      // Exists.
-    }
-    try {
-      mod.FS.writeFile('/bin/busytex', '');
-    } catch {
-      // Exists.
-    }
-
-    mod.setPrefix = (prefix: string) => {
-      mod.thisProgram = `/bin/${prefix}`;
-    };
-    mod.callMainWithRedirects = (args: string[] = [], print = false) => {
-      mod.do_print = print;
-      outputCapture.stdout.length = 0;
-      outputCapture.stderr.length = 0;
-      if (args.length > 0) mod.setPrefix(args[0]);
-      const exit_code = mod.callMain(args);
-      mod._flush_streams();
-      return {
-        exit_code,
-        stdout: outputCapture.stdout.join('\n'),
-        stderr: outputCapture.stderr.join('\n'),
-      };
-    };
-
-    return mod;
+    return createBusyTeXModule({
+      wasmModule: cachedWasmModule,
+      busytexFactory: cachedBusyTeXFactory,
+      verboseLogging: () => verboseLogging,
+      onStdout: (text) => emit({ type: 'compile-log', requestId: 'stdout', chunk: `${text}\n` }),
+      onInitError: (error) => emit({ type: 'init-error', error }),
+    });
   };
 
   const controller = new TexysWorkerController({
