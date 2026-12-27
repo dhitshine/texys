@@ -1729,7 +1729,8 @@ describe('TexysWorkerController', () => {
       if (
         existingParent &&
         existingParent.contents &&
-        !(existingParent.contents instanceof Uint8Array) &&
+        !ArrayBuffer.isView(existingParent.contents) &&
+        !Array.isArray(existingParent.contents) &&
         !('__texys_lazy__' in existingParent.contents) &&
         !('__texys_deferred__' in existingParent.contents)
       ) {
@@ -1800,5 +1801,51 @@ describe('TexysWorkerController', () => {
 
     expect(result.success).toBe(false);
     expect(result.log).toContain('internal error; cannot read font names');
+  });
+
+  it('reads Int8Array (HEAP8) and plain number[] MEMFS node contents accurately through lazyRead', () => {
+    const fakeFs = createFakeFS();
+    const vfs = new TexysVfs(fakeFs.fs, { lazyEnabled: true });
+    vfs.patchForLazyLoading();
+
+    // Simulate Emscripten write() storing a sliced HEAP8 Int8Array with negative signed bytes (-1 === 0xff).
+    const int8Bytes = new Int8Array([0x01, 0x02, -1, -128, 0x7f, 0x10, 0x20, 0x30, 0x40, 0x50]);
+    const int8Node = { contents: int8Bytes as unknown as Uint8Array, usedBytes: int8Bytes.length };
+    const int8Out = new Uint8Array(int8Bytes.length);
+    const int8Read = fakeFs.fs.filesystems.MEMFS.stream_ops.read(
+      { node: int8Node },
+      int8Out,
+      0,
+      int8Out.length,
+      0,
+    );
+    expect(int8Read).toBe(int8Bytes.length);
+    expect(Array.from(int8Out)).toEqual([0x01, 0x02, 0xff, 0x80, 0x7f, 0x10, 0x20, 0x30, 0x40, 0x50]);
+
+    // Also test short read (<= 8 bytes) branch for Int8Array.
+    const shortOut = new Uint8Array(4);
+    const shortRead = fakeFs.fs.filesystems.MEMFS.stream_ops.read(
+      { node: int8Node },
+      shortOut,
+      0,
+      4,
+      1,
+    );
+    expect(shortRead).toBe(4);
+    expect(Array.from(shortOut)).toEqual([0x02, 0xff, 0x80, 0x7f]);
+
+    // Simulate MEMFS.expandFileStorage() plain JS Array contents.
+    const arrayBytes = [0x41, 0x42, 0xff, 0x80, 0x00];
+    const arrayNode = { contents: arrayBytes as unknown as Uint8Array, usedBytes: arrayBytes.length };
+    const arrayOut = new Uint8Array(arrayBytes.length);
+    const arrayRead = fakeFs.fs.filesystems.MEMFS.stream_ops.read(
+      { node: arrayNode },
+      arrayOut,
+      0,
+      arrayOut.length,
+      0,
+    );
+    expect(arrayRead).toBe(arrayBytes.length);
+    expect(Array.from(arrayOut)).toEqual(arrayBytes);
   });
 });

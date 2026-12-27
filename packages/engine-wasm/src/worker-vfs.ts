@@ -108,7 +108,13 @@ interface LazyOrDeferredMarker {
 }
 
 interface MemfsNode {
-  contents: Uint8Array | Record<string, MemfsNode> | LazyOrDeferredMarker;
+  contents:
+    | Uint8Array
+    | Int8Array
+    | number[]
+    | LazyOrDeferredMarker
+    | Record<string, MemfsNode>
+    | null;
   usedBytes: number;
   path?: string;
 }
@@ -436,7 +442,13 @@ export class TexysVfs {
     try {
       const parentNode = this.fs.lookupPath(dirPath).node;
       const contents = parentNode.contents;
-      if (contents && !(contents instanceof Uint8Array) && !this.isLazyMarker(contents) && !this.isDeferredMarker(contents)) {
+      if (
+        contents &&
+        !ArrayBuffer.isView(contents) &&
+        !Array.isArray(contents) &&
+        !this.isLazyMarker(contents) &&
+        !this.isDeferredMarker(contents)
+      ) {
         if (contents[fileName]) return;
         const node = this.fs.filesystems.MEMFS.createNode(parentNode, fileName, 33206, 0);
         node.contents = this.createLazyMarker(bundleName, start, end);
@@ -465,7 +477,13 @@ export class TexysVfs {
       try {
         const parentNode = this.fs.lookupPath(dirPath).node;
         const contents = parentNode.contents;
-        if (contents && !(contents instanceof Uint8Array) && !this.isLazyMarker(contents) && !this.isDeferredMarker(contents)) {
+        if (
+          contents &&
+          !ArrayBuffer.isView(contents) &&
+          !Array.isArray(contents) &&
+          !this.isLazyMarker(contents) &&
+          !this.isDeferredMarker(contents)
+        ) {
           if (contents[fileName]) continue;
           const node = this.fs.filesystems.MEMFS.createNode(parentNode, fileName, 33206, 0);
           node.contents = this.createDeferredMarker(bundleName, info.start, info.end);
@@ -659,7 +677,7 @@ export class TexysVfs {
         const vfs = holder.vfs;
         if (!vfs) return;
         const contents = node.contents;
-        if (contents instanceof Uint8Array) return;
+        if (!contents || ArrayBuffer.isView(contents) || Array.isArray(contents)) return;
         if (vfs.isLazyMarker(contents)) {
           const resolved = vfs.resolveLazy(contents);
           node.contents = resolved;
@@ -674,14 +692,22 @@ export class TexysVfs {
       const lazyRead: MemfsStreamOps['read'] = (stream, buffer, offset, length, position) => {
         resolveNode(stream.node);
         const contents = stream.node.contents;
-        if (!(contents instanceof Uint8Array) || position >= stream.node.usedBytes) return 0;
+        if (!contents || position >= stream.node.usedBytes) return 0;
         const size = Math.min(stream.node.usedBytes - position, length);
-        if (size > 8) {
-          buffer.set(contents.subarray(position, position + size), offset);
-        } else {
-          for (let i = 0; i < size; i += 1) buffer[offset + i] = contents[position + i];
+        if (ArrayBuffer.isView(contents)) {
+          const view = new Uint8Array(contents.buffer, contents.byteOffset, contents.byteLength);
+          if (size > 8) {
+            buffer.set(view.subarray(position, position + size), offset);
+          } else {
+            for (let i = 0; i < size; i += 1) buffer[offset + i] = view[position + i];
+          }
+          return size;
         }
-        return size;
+        if (Array.isArray(contents)) {
+          for (let i = 0; i < size; i += 1) buffer[offset + i] = contents[position + i];
+          return size;
+        }
+        return 0;
       };
 
       memfs.stream_ops.read = lazyRead;
