@@ -264,7 +264,7 @@ export function Toolbar({
 
   const telemetryColorClass =
     telemetry.tone === 'error'
-      ? 'border-destructive/40 bg-destructive/10 text-destructive'
+      ? 'border-destructive/40 bg-destructive/10 text-destructive-foreground'
       : telemetry.tone === 'success'
         ? 'border-accent/35 bg-primary text-foreground'
         : telemetry.tone === 'active'
@@ -410,7 +410,7 @@ export function Toolbar({
                       type="button"
                       role="menuitem"
                       disabled={!canDeleteProject}
-                      className={`${menuItemClass} text-destructive hover:bg-destructive/10`}
+                      className={`${menuItemClass} text-destructive-foreground hover:bg-destructive/10`}
                       onClick={() => {
                         setProjectMenuOpen(false);
                         onDeleteProject(activeProject.id);
@@ -483,13 +483,18 @@ export function Toolbar({
             <SpinnerGap size={14} className="shrink-0 animate-spin text-ring" aria-hidden="true" />
           )}
           {telemetry.tone === 'success' && (
-            <CheckCircle size={14} weight="fill" className="shrink-0 text-accent" aria-hidden="true" />
+            <CheckCircle
+              size={14}
+              weight="fill"
+              className="shrink-0 text-accent-foreground"
+              aria-hidden="true"
+            />
           )}
           {telemetry.tone === 'error' && (
             <WarningCircle
               size={14}
               weight="fill"
-              className="shrink-0 text-destructive"
+              className="shrink-0 text-destructive-foreground"
               aria-hidden="true"
             />
           )}

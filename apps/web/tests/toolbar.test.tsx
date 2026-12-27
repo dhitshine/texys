@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -421,5 +423,126 @@ describe('ToastProvider', () => {
     expect(screen.getByText('Saved project')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
     expect(screen.queryByText('Saved project')).not.toBeInTheDocument();
+  });
+});
+
+function parseTokenBlock(css: string, selector: string): Record<string, string> {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = css.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`));
+  if (!match) {
+    throw new Error(`Token block not found for selector: ${selector}`);
+  }
+  const tokens: Record<string, string> = {};
+  for (const decl of match[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    tokens[decl[1]] = decl[2].trim();
+  }
+  return tokens;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const normalized = hex.replace('#', '');
+  const full =
+    normalized.length === 3
+      ? normalized
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : normalized;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function blendRgb(
+  fg: [number, number, number],
+  bg: [number, number, number],
+  alpha: number,
+): [number, number, number] {
+  return [
+    Math.round(fg[0] * alpha + bg[0] * (1 - alpha)),
+    Math.round(fg[1] * alpha + bg[1] * (1 - alpha)),
+    Math.round(fg[2] * alpha + bg[2] * (1 - alpha)),
+  ];
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const toLinear = (channel: number) => {
+    const srgb = channel / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function contrastRatio(fg: [number, number, number], bg: [number, number, number]): number {
+  const l1 = relativeLuminance(fg);
+  const l2 = relativeLuminance(bg);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+describe('Design tokens WCAG AA contrast', () => {
+  it('meets >= 4.5:1 contrast for all dark and light button, pill, menu, and toast pairs', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+    const dark = parseTokenBlock(css, ':root');
+    const light = parseTokenBlock(css, "[data-theme='light']");
+
+    const requiredTokens = [
+      '--color-background',
+      '--color-card',
+      '--color-primary',
+      '--color-secondary',
+      '--color-foreground',
+      '--color-muted-foreground',
+      '--color-accent',
+      '--color-on-accent',
+      '--color-accent-foreground',
+      '--color-destructive',
+      '--color-on-destructive',
+      '--color-destructive-foreground',
+      '--color-warning-foreground',
+      '--color-ring',
+    ];
+
+    for (const [themeName, tokens] of [
+      ['dark', dark],
+      ['light', light],
+    ] as const) {
+      for (const token of requiredTokens) {
+        expect(tokens[token], `${themeName} missing ${token}`).toMatch(/^#[0-9a-f]{6}$/i);
+      }
+
+      const destructiveTintOverCard = blendRgb(
+        hexToRgb(tokens['--color-destructive']),
+        hexToRgb(tokens['--color-card']),
+        0.1,
+      );
+
+      const pairs: Array<[string, [number, number, number], [number, number, number]]> = [
+        ['foreground on background', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-background'])],
+        ['foreground on card', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-card'])],
+        ['foreground on primary', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-primary'])],
+        ['foreground on secondary', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-secondary'])],
+        ['muted-foreground on background', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-background'])],
+        ['muted-foreground on card', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-card'])],
+        ['muted-foreground on primary', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-primary'])],
+        ['on-accent on accent (Compile button)', hexToRgb(tokens['--color-on-accent']), hexToRgb(tokens['--color-accent'])],
+        ['on-destructive on destructive (Cancel button)', hexToRgb(tokens['--color-on-destructive']), hexToRgb(tokens['--color-destructive'])],
+        ['accent-foreground on card (toast/icon)', hexToRgb(tokens['--color-accent-foreground']), hexToRgb(tokens['--color-card'])],
+        ['accent-foreground on primary (status pill)', hexToRgb(tokens['--color-accent-foreground']), hexToRgb(tokens['--color-primary'])],
+        ['destructive-foreground on card (Delete menu item)', hexToRgb(tokens['--color-destructive-foreground']), hexToRgb(tokens['--color-card'])],
+        ['destructive-foreground on destructive/10 pill/hover', hexToRgb(tokens['--color-destructive-foreground']), destructiveTintOverCard],
+        ['warning-foreground on card (toast/warning)', hexToRgb(tokens['--color-warning-foreground']), hexToRgb(tokens['--color-card'])],
+        ['warning-foreground on primary (warning pill)', hexToRgb(tokens['--color-warning-foreground']), hexToRgb(tokens['--color-primary'])],
+        ['ring on primary (Toast Undo button)', hexToRgb(tokens['--color-ring']), hexToRgb(tokens['--color-primary'])],
+        ['ring on secondary (Toast Undo hover)', hexToRgb(tokens['--color-ring']), hexToRgb(tokens['--color-secondary'])],
+      ];
+
+      for (const [label, fg, bg] of pairs) {
+        expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

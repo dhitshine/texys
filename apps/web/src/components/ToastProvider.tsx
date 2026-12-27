@@ -43,17 +43,29 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 function renderVariantIcon(variant: ToastVariant) {
   switch (variant) {
     case 'success':
-      return <CheckCircle size={16} weight="fill" className="shrink-0 text-accent" aria-hidden="true" />;
+      return (
+        <CheckCircle
+          size={16}
+          weight="fill"
+          className="shrink-0 text-accent-foreground"
+          aria-hidden="true"
+        />
+      );
     case 'warning':
       return (
-        <WarningCircle size={16} weight="fill" className="shrink-0 text-warning" aria-hidden="true" />
+        <WarningCircle
+          size={16}
+          weight="fill"
+          className="shrink-0 text-warning-foreground"
+          aria-hidden="true"
+        />
       );
     case 'error':
       return (
         <WarningCircle
           size={16}
           weight="fill"
-          className="shrink-0 text-destructive"
+          className="shrink-0 text-destructive-foreground"
           aria-hidden="true"
         />
       );
