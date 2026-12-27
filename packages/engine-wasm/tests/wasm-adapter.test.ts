@@ -14,7 +14,12 @@ import {
   type CtanFetcherLike,
   type WorkerLike,
 } from '../src/wasm-adapter.js';
-import type { BusyTeXCallResult, BusyTeXModule, EmscriptenFS } from '../src/worker-vfs.js';
+import {
+  configureTexEnvironment,
+  type BusyTeXCallResult,
+  type BusyTeXModule,
+  type EmscriptenFS,
+} from '../src/worker-vfs.js';
 
 // ============ Minimal in-memory Emscripten FS fake ============
 
@@ -1679,6 +1684,14 @@ describe('TexysWorkerController', () => {
           detail: 'Fetching packages (customctan)...',
         }),
       ]),
+    );
+  });
+
+  it('sets TEXINPUTS to include /texlive/texmf-dist/tex// so XeLaTeX finds tex/xelatex and tex/xetex', () => {
+    const env: Record<string, string> = {};
+    configureTexEnvironment(env);
+    expect(env['TEXINPUTS']).toBe(
+      '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
     );
   });
 });

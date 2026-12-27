@@ -186,7 +186,7 @@ export function configureTexEnvironment(env: Record<string, string>): void {
   env['BIBINPUTS'] = '.:/texlive/texmf-dist/bibtex/bib//:';
   env['BSTINPUTS'] = '.:/texlive/texmf-dist/bibtex/bst//:';
   env['TEXINPUTS'] =
-    '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf//:';
+    '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:';
   env['T1FONTS'] = '.:/texlive/texmf-dist/fonts/type1//';
   env['ENCFONTS'] = '.:/texlive/texmf-dist/fonts/enc//';
   env['TFMFONTS'] = '.:/texlive/texmf-dist/fonts/tfm//';
