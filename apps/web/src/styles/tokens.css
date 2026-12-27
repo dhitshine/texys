@@ -19,6 +19,10 @@
   --color-warning: #F59E0B;
   --color-warning-foreground: #FCD34D;
   --color-ring: #38BDF8;
+  --color-pdf-page: #FFFFFF;
+  --color-pdf-backdrop: #0B1220;
+  --color-synctex-highlight: rgba(56, 189, 248, 0.28);
+  --color-synctex-highlight-border: #38BDF8;
 
   --color-syntax-keyword: #C084FC;
   --color-syntax-command: #7DD3FC;
@@ -65,6 +69,10 @@
   --color-warning: #D97706;
   --color-warning-foreground: #B45309;
   --color-ring: #0369A1;
+  --color-pdf-page: #FFFFFF;
+  --color-pdf-backdrop: #E2E8F0;
+  --color-synctex-highlight: rgba(3, 105, 161, 0.22);
+  --color-synctex-highlight-border: #0369A1;
 
   --color-syntax-keyword: #7E22CE;
   --color-syntax-command: #0369A1;
@@ -84,6 +92,25 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes synctex-highlight-fade {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.synctex-highlight {
+  animation: synctex-highlight-fade 2200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -92,5 +119,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .synctex-highlight {
+    animation: none !important;
+    opacity: 1;
   }
 }

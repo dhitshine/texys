@@ -20,6 +20,10 @@
   --color-warning: var(--color-warning);
   --color-warning-foreground: var(--color-warning-foreground);
   --color-ring: var(--color-ring);
+  --color-pdf-page: var(--color-pdf-page);
+  --color-pdf-backdrop: var(--color-pdf-backdrop);
+  --color-synctex-highlight: var(--color-synctex-highlight);
+  --color-synctex-highlight-border: var(--color-synctex-highlight-border);
 
   --color-syntax-keyword: var(--color-syntax-keyword);
   --color-syntax-command: var(--color-syntax-command);
