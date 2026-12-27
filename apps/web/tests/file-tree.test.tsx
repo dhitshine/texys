@@ -325,6 +325,80 @@ describe('FileTree', () => {
     });
   });
 
+  it('snapshots all DataTransfer entries synchronously before awaiting so multi-item drops survive DataTransfer clearing', async () => {
+    const { props } = renderFileTree();
+    const dropzone = screen.getByTestId('file-tree-dropzone');
+
+    const firstFile = new File(['\\section{One}'], 'one.tex', { type: 'text/plain' });
+    const secondFile = new File([new Uint8Array([1, 2])], 'two.png', { type: 'image/png' });
+    const thirdNestedFile = new File(['\\section{Three}'], 'three.tex', { type: 'text/plain' });
+
+    let cleared = false;
+    const clearDataTransfer = () => {
+      cleared = true;
+      dataTransfer.items.length = 0;
+      dataTransfer.files.length = 0;
+    };
+
+    const makeFileEntry = (name: string, file: File) => ({
+      isFile: true,
+      isDirectory: false,
+      name,
+      file: (cb: (resolved: File) => void) => {
+        queueMicrotask(() => {
+          clearDataTransfer();
+          cb(file);
+        });
+      },
+    });
+
+    const folderEntry = {
+      isFile: false,
+      isDirectory: true,
+      name: 'chapters',
+      createReader: () => {
+        let done = false;
+        return {
+          readEntries: (cb: (entries: unknown[]) => void) => {
+            queueMicrotask(() => {
+              if (done) {
+                cb([]);
+              } else {
+                done = true;
+                cb([makeFileEntry('three.tex', thirdNestedFile)]);
+              }
+            });
+          },
+        };
+      },
+    };
+
+    const entryList = [
+      makeFileEntry('one.tex', firstFile),
+      makeFileEntry('two.png', secondFile),
+      folderEntry,
+    ];
+
+    const dataTransfer = {
+      items: entryList.map((entry) => ({
+        kind: 'file',
+        webkitGetAsEntry: () => (cleared ? null : entry),
+      })),
+      files: [firstFile, secondFile],
+    };
+
+    fireEvent.drop(dropzone, { dataTransfer });
+
+    await waitFor(() => {
+      expect(props.onUploadFiles).toHaveBeenCalledTimes(1);
+    });
+    expect(props.onUploadFiles).toHaveBeenCalledWith([
+      { path: 'one.tex', file: firstFile },
+      { path: 'two.png', file: secondFile },
+      { path: 'chapters/three.tex', file: thirdNestedFile },
+    ]);
+  });
+
   it('gives every icon-only button in FileTree an explicit aria-label', () => {
     const { container } = renderFileTree();
     const buttons = container.querySelectorAll('button');

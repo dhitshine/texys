@@ -807,33 +807,33 @@ export function FileTree({
     dragDepthRef.current = 0;
     setIsDragOver(false);
 
-    const items = event.dataTransfer?.items;
+    // Snapshot DataTransfer synchronously before the first await because
+    // browsers clear items/files as soon as the drop handler yields.
+    const droppedEntries: FileSystemEntryLike[] = [];
+    for (const item of Array.from(event.dataTransfer?.items ?? [])) {
+      const entry =
+        typeof item.webkitGetAsEntry === 'function'
+          ? (item.webkitGetAsEntry() as FileSystemEntryLike | null)
+          : null;
+      if (entry) {
+        droppedEntries.push(entry);
+      }
+    }
+    const fallbackFiles = Array.from(event.dataTransfer?.files ?? []);
+
     const rawEntries: Array<{ rawPath: string; file: File }> = [];
     const skipped = { count: 0 };
 
-    if (items && items.length > 0) {
-      let usedEntries = false;
-      for (const item of Array.from(items)) {
-        const entry =
-          typeof item.webkitGetAsEntry === 'function'
-            ? (item.webkitGetAsEntry() as FileSystemEntryLike | null)
-            : null;
-        if (entry) {
-          usedEntries = true;
-          try {
-            await collectEntryFiles(entry, '', rawEntries, skipped);
-          } catch {
-            skipped.count += 1;
-          }
-        }
-      }
-      if (!usedEntries) {
-        for (const file of Array.from(event.dataTransfer?.files ?? [])) {
-          rawEntries.push({ rawPath: file.webkitRelativePath || file.name, file });
+    if (droppedEntries.length > 0) {
+      for (const entry of droppedEntries) {
+        try {
+          await collectEntryFiles(entry, '', rawEntries, skipped);
+        } catch {
+          skipped.count += 1;
         }
       }
     } else {
-      for (const file of Array.from(event.dataTransfer?.files ?? [])) {
+      for (const file of fallbackFiles) {
         rawEntries.push({ rawPath: file.webkitRelativePath || file.name, file });
       }
     }
