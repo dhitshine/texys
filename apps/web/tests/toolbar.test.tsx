@@ -321,6 +321,28 @@ describe('Toolbar', () => {
     expect(githubLink).toHaveAttribute('target', '_blank');
   });
 
+  it('renders Cloud sync button only when onOpenSync is provided and calls it on click', async () => {
+    const user = userEvent.setup();
+    const onOpenSync = vi.fn();
+    const { rerender, props } = renderToolbar({
+      onOpenSync,
+      syncSnapshot: {
+        state: 'synced',
+        message: 'All synced',
+        lastSyncedAt: 1000,
+        conflictCount: 0,
+      },
+    });
+
+    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    expect(syncBtn).toHaveAttribute('title', 'Cloud sync: synced');
+    await user.click(syncBtn);
+    expect(onOpenSync).toHaveBeenCalledTimes(1);
+
+    rerender(<Toolbar {...props} onOpenSync={undefined} />);
+    expect(screen.queryByRole('button', { name: 'Cloud sync' })).not.toBeInTheDocument();
+  });
+
   it('gives every icon-only button an explicit aria-label', async () => {
     const user = userEvent.setup();
     const { container } = renderToolbar();
