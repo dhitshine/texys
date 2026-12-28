@@ -992,4 +992,72 @@ describe('EditorPage regressions', () => {
     expect(storeState.listProjectsSpy).toHaveBeenCalled();
     expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(EDITED_TEX);
   });
+
+  it('does not reschedule auto-sync on project switch or remote pull, but schedules on local edit', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: true,
+      }),
+    );
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(syncMocks.schedulerSchedule).toHaveBeenCalledTimes(1);
+    });
+
+    // Switching projects without edits must not schedule another sync.
+    syncMocks.schedulerSchedule.mockClear();
+    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+    });
+    expect(syncMocks.schedulerSchedule).not.toHaveBeenCalled();
+
+    // Pulling remote updates into the active project must not trigger a follow-up sync.
+    const pulledTex = '\\documentclass{article}\n\\begin{document}\nPulled B\n\\end{document}\n';
+    syncMocks.engineSyncAll.mockImplementationOnce(async () => {
+      const projB = storeState.projects.get('proj-b')!;
+      projB.meta.updatedAt = 9000;
+      projB.files['main.tex'] = {
+        content: pulledTex,
+        hash: await sha256Hex(pulledTex),
+        isBinary: false,
+      };
+      return {
+        ...EMPTY_SYNC_SUMMARY,
+        pulledProjects: 1,
+        changedProjectIds: ['proj-b'],
+      };
+    });
+
+    await act(async () => {
+      await syncMocks.schedulerCallback!();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(pulledTex);
+    });
+    expect(syncMocks.schedulerSchedule).not.toHaveBeenCalled();
+
+    // Subsequent local edit must still schedule auto-sync.
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+    await waitFor(() => {
+      expect(syncMocks.schedulerSchedule).toHaveBeenCalled();
+    });
+  });
 });

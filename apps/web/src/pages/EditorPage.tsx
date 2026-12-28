@@ -255,6 +255,23 @@ function sortProjectsByUpdated(list: ProjectMeta[]): ProjectMeta[] {
   });
 }
 
+function computeProjectSyncStamp(
+  projects: ProjectMeta[],
+  activeProject: ProjectData | null,
+): string {
+  const byId = new Map<string, number>();
+  for (const project of projects) {
+    byId.set(project.id, project.updatedAt);
+  }
+  if (activeProject) {
+    byId.set(activeProject.meta.id, activeProject.meta.updatedAt);
+  }
+  return Array.from(byId.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, updatedAt]) => `${id}:${updatedAt}`)
+    .join('|');
+}
+
 function remapPath(path: string, oldPath: string, newPath: string): string {
   if (path === oldPath) return newPath;
   if (path.startsWith(`${oldPath}/`)) {
@@ -327,6 +344,7 @@ function EditorWorkspace({
   const syncEngineRef = useRef<WebDavSyncEngine | null>(null);
   const syncSchedulerRef = useRef<DebouncedSyncScheduler | null>(null);
   const syncRunRef = useRef<{ engine: WebDavSyncEngine; promise: Promise<void> } | null>(null);
+  const suppressedSyncStampRef = useRef<string | null>(null);
 
   activeProjectRef.current = activeProject;
 
@@ -410,23 +428,26 @@ function EditorWorkspace({
 
       const list = await store.listProjects();
       if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
-      setProjects(list);
 
       if (activeId && !list.some((project) => project.id === activeId)) {
         const nextId = list[0]?.id;
         if (nextId) {
           const next = await store.getProject(nextId);
-          if (next && (activeProjectRef.current?.meta.id ?? null) === activeId) {
-            applyLoadedProject(next, false);
-          }
+          if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
+          suppressedSyncStampRef.current = computeProjectSyncStamp(
+            list,
+            next ?? activeProjectRef.current,
+          );
+          setProjects(list);
+          if (next) applyLoadedProject(next, false);
           return;
         }
         const fallback = await createBlankProject(1);
         await store.saveProject(fallback);
+        if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
+        suppressedSyncStampRef.current = computeProjectSyncStamp([fallback.meta], fallback);
         setProjects([fallback.meta]);
-        if ((activeProjectRef.current?.meta.id ?? null) === activeId) {
-          applyLoadedProject(fallback, false);
-        }
+        applyLoadedProject(fallback, false);
         return;
       }
 
@@ -434,10 +455,18 @@ function EditorWorkspace({
         await flushPendingWrites(activeId);
         if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
         const loaded = await store.getProject(activeId);
-        if (loaded && (activeProjectRef.current?.meta.id ?? null) === activeId) {
-          applyLoadedProject(loaded, false);
-        }
+        if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
+        suppressedSyncStampRef.current = computeProjectSyncStamp(
+          list,
+          loaded ?? activeProjectRef.current,
+        );
+        setProjects(list);
+        if (loaded) applyLoadedProject(loaded, false);
+        return;
       }
+
+      suppressedSyncStampRef.current = computeProjectSyncStamp(list, activeProjectRef.current);
+      setProjects(list);
     },
     [applyLoadedProject, flushPendingWrites],
   );
@@ -487,6 +516,7 @@ function EditorWorkspace({
 
   // Recreate the sync engine whenever saved config changes; cleanup cancels timers and listeners.
   useEffect(() => {
+    suppressedSyncStampRef.current = null;
     if (!syncConfig) {
       syncSchedulerRef.current?.cancel();
       syncSchedulerRef.current = null;
@@ -517,22 +547,22 @@ function EditorWorkspace({
     };
   }, [runSync, syncConfig]);
 
-  const projectSyncStamp = useMemo(() => {
-    const projectPart = projects
-      .map((project) => `${project.id}:${project.updatedAt}`)
-      .sort()
-      .join('|');
-    const activePart = activeProject
-      ? `${activeProject.meta.id}:${activeProject.meta.updatedAt}`
-      : '';
-    return `${projectPart}#${activePart}`;
-  }, [activeProject, projects]);
+  const projectSyncStamp = useMemo(
+    () => computeProjectSyncStamp(projects, activeProject),
+    [activeProject, projects],
+  );
+  const hasActiveProject = activeProject !== null;
 
-  // Syncs on open when autoSync is enabled, then after any project metadata/content change.
+  // Syncs on open when autoSync is enabled, then after any local project metadata/content change.
   useEffect(() => {
-    if (!syncConfig?.autoSync || !syncSchedulerRef.current || !activeProject) return;
+    if (!syncConfig?.autoSync || !syncSchedulerRef.current || !hasActiveProject) return;
+    if (suppressedSyncStampRef.current === projectSyncStamp) {
+      suppressedSyncStampRef.current = null;
+      return;
+    }
+    suppressedSyncStampRef.current = null;
     syncSchedulerRef.current.schedule();
-  }, [activeProject, projectSyncStamp, syncConfig]);
+  }, [hasActiveProject, projectSyncStamp, syncConfig]);
 
   const handleSaveSyncConfig = useCallback(
     (config: WebDavConfig) => {
