@@ -280,6 +280,20 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     return this.runtime?.releaseId ?? '';
   }
 
+  getRuntimeWarmupUrls(): string[] {
+    if (!this.runtime) return [];
+    const { bundlesUrl, jsUrl, xzwasmUrl } = this.runtime;
+    return [
+      jsUrl,
+      xzwasmUrl,
+      `${bundlesUrl}/bundles.json`,
+      `${bundlesUrl}/file-manifest.json`,
+      `${bundlesUrl}/package-deps.json`,
+      `${bundlesUrl}/file-to-package.json`,
+      `${bundlesUrl}/font-name-to-package.json`,
+    ];
+  }
+
   private getEagerBundles(engine: TexEngine): string[] {
     const eager = this.options.eagerBundles;
     if (!eager) return [];

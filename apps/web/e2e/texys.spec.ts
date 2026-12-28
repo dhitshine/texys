@@ -406,4 +406,116 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     );
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
   });
+
+  test('service worker reloads the landing and editor shell offline and compiles from cache', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/editor');
+
+    const projectSelect = page.getByLabel('Active project');
+    await expect(projectSelect).toBeVisible();
+    if ((await projectSelect.inputValue()) !== 'starter-academic-paper') {
+      await projectSelect.selectOption('starter-academic-paper');
+    }
+    await waitForCompileSuccess(page);
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            if (!('serviceWorker' in navigator)) return false;
+            const registration = await navigator.serviceWorker.ready;
+            return Boolean(registration.active && navigator.serviceWorker.controller);
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const shellKey = (await caches.keys()).find((key) => key.startsWith('texys-shell-'));
+            if (!shellKey) return false;
+            const shellCache = await caches.open(shellKey);
+            const shellRequests = await shellCache.keys();
+            const runtimeCache = await caches.open('texys-runtime-v1');
+            const runtimeRequests = await runtimeCache.keys();
+            return (
+              shellRequests.some((request) => /EditorPage-/.test(request.url)) &&
+              runtimeRequests.some((request) => /busytex\.js/.test(request.url))
+            );
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+    await context.setOffline(true);
+
+    await page.reload();
+    await expect(page.getByLabel('Active project')).toHaveValue('starter-academic-paper');
+    await waitForCompileSuccess(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
+  });
+
+  test('opening /editor from the landing page warms all built assets', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
+
+    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await expect(page).toHaveURL(/\/editor$/);
+    await expect(page.getByLabel('Active project')).toBeVisible();
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            const shellKey = (await caches.keys()).find((key) => key.startsWith('texys-shell-'));
+            if (!shellKey) return false;
+            const cache = await caches.open(shellKey);
+            const requests = await cache.keys();
+            return (
+              requests.some((request) => /worker-[^/]+\.js$/.test(request.url)) &&
+              requests.some((request) => /IndexedDBBackend-[^/]+\.js$/.test(request.url))
+            );
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+  });
+
+  test('landing-only offline shell shows a recovery view instead of a blank /editor', async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
+
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(async () => {
+            if (!('serviceWorker' in navigator)) return false;
+            const registration = await navigator.serviceWorker.ready;
+            return Boolean(registration.active && navigator.serviceWorker.controller);
+          }),
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+
+    await context.setOffline(true);
+    await page.goto('/editor');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Editor unavailable offline' }),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back to Home' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
+  });
 });

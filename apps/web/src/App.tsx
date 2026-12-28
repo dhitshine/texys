@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Lightning } from '@phosphor-icons/react';
+import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Lightning } from '@phosphor-icons/react';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
+import { warmEditorServiceWorkerAssets } from './services/service-worker';
 
 export type AppThemeMode = 'dark' | 'light';
 
@@ -74,6 +75,46 @@ function EditorLoadingSkeleton() {
   );
 }
 
+interface EditorRouteErrorBoundaryProps {
+  children: ReactNode;
+  onNavigateHome: () => void;
+}
+
+interface EditorRouteErrorBoundaryState {
+  failed: boolean;
+}
+
+class EditorRouteErrorBoundary extends Component<
+  EditorRouteErrorBoundaryProps,
+  EditorRouteErrorBoundaryState
+> {
+  state: EditorRouteErrorBoundaryState = { failed: false };
+
+  static getDerivedStateFromError(): EditorRouteErrorBoundaryState {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
+        <h1 className="font-mono text-xl font-bold">Editor unavailable offline</h1>
+        <p className="max-w-md text-sm text-muted-foreground">
+          The editor bundle is not cached yet. Open TeXys online once, then try again offline.
+        </p>
+        <button
+          type="button"
+          onClick={this.props.onNavigateHome}
+          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Back to Home</span>
+        </button>
+      </main>
+    );
+  }
+}
+
 export function App() {
   const route = useRoute();
   const [theme, setTheme] = useState<AppThemeMode>(readInitialTheme);
@@ -101,16 +142,24 @@ export function App() {
     navigate('/');
   }, []);
 
+  useEffect(() => {
+    if (route.path === '/editor') {
+      warmEditorServiceWorkerAssets();
+    }
+  }, [route.path]);
+
   if (route.path === '/editor') {
     return (
-      <Suspense fallback={<EditorLoadingSkeleton />}>
-        <EditorPage
-          theme={theme}
-          onToggleTheme={handleToggleTheme}
-          initialProjectId={route.state.projectId}
-          onNavigateHome={handleNavigateHome}
-        />
-      </Suspense>
+      <EditorRouteErrorBoundary key={route.path} onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<EditorLoadingSkeleton />}>
+          <EditorPage
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            initialProjectId={route.state.projectId}
+            onNavigateHome={handleNavigateHome}
+          />
+        </Suspense>
+      </EditorRouteErrorBoundary>
     );
   }
 

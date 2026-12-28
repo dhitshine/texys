@@ -22,6 +22,7 @@ import {
   CompileScheduler,
   type CompileSchedulerSnapshot,
 } from '../services/compile-scheduler';
+import { cacheRuntimeAssets } from '../services/service-worker';
 import { exportProjectZip, importProjectZip } from '../services/zip-io';
 import {
   createProjectStore,
@@ -66,6 +67,26 @@ const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+
+const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
+
+function readLastProjectId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(LAST_PROJECT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberLastProjectId(projectId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LAST_PROJECT_STORAGE_KEY, projectId);
+  } catch {
+    // Storage may be disabled in private/sandboxed browsing modes.
+  }
+}
 
 function normalizeProjectPath(filePath: string): string {
   return filePath.replace(/\\/g, '/').replace(/^\.\//, '');
@@ -335,6 +356,7 @@ function EditorWorkspace({
   const applyLoadedProject = useCallback(
     (data: ProjectData, shouldCompile: boolean) => {
       const initialPath = pickInitialFile(data);
+      rememberLastProjectId(data.meta.id);
       activeProjectRef.current = data;
       setActiveProject(data);
       setOpenTabs(initialPath ? [initialPath] : []);
@@ -409,6 +431,7 @@ function EditorWorkspace({
       .then(() => {
         if (!disposed) {
           void refreshCacheStats();
+          void cacheRuntimeAssets(adapter.getRuntimeWarmupUrls());
         }
       })
       .catch(() => {
@@ -441,10 +464,12 @@ function EditorWorkspace({
         if (cancelled) return;
         setProjects(list);
 
+        const lastProjectId = readLastProjectId();
         const preferredId =
-          initialProjectId && list.some((proj) => proj.id === initialProjectId)
-            ? initialProjectId
-            : list[0]?.id;
+          [initialProjectId, lastProjectId].find(
+            (candidate): candidate is string =>
+              Boolean(candidate) && list.some((proj) => proj.id === candidate),
+          ) ?? list[0]?.id;
 
         if (!preferredId) {
           const fallback = await createBlankProject(1);
