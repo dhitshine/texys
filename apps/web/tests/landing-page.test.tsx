@@ -25,6 +25,9 @@ vi.mock('@texys/engine-wasm', () => ({
     getRuntimeKey() {
       return 'mock-runtime';
     }
+    getRuntimeWarmupUrls() {
+      return [];
+    }
     syncProjectFiles() {
       return Promise.resolve();
     }

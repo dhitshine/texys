@@ -62,6 +62,9 @@ vi.mock('@texys/engine-wasm', () => ({
     getRuntimeKey() {
       return 'mock-runtime';
     }
+    getRuntimeWarmupUrls() {
+      return [];
+    }
     syncProjectFiles() {
       return Promise.resolve();
     }
@@ -598,5 +601,48 @@ describe('EditorPage regressions', () => {
       expect(screen.getByText(/Failed to save main\.tex/i)).toBeInTheDocument();
     });
     expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+  });
+
+  it('restores the last selected project on reopen instead of the first sorted project', async () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      writable: true,
+      value: {
+        get length() {
+          return store.size;
+        },
+        clear: () => store.clear(),
+        getItem: (key: string) => store.get(key) ?? null,
+        key: (index: number) => Array.from(store.keys())[index] ?? null,
+        removeItem: (key: string) => {
+          store.delete(key);
+        },
+        setItem: (key: string, value: string) => {
+          store.set(key, String(value));
+        },
+      },
+    });
+
+    const first = render(
+      <EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={vi.fn()} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+    });
+
+    first.unmount();
+
+    render(<EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+    });
   });
 });

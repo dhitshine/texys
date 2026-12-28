@@ -7,9 +7,17 @@ const SW_VERSION = __TEXYS_SW_VERSION__;
 const SHELL_CACHE_PREFIX = 'texys-shell-';
 const SHELL_CACHE = `${SHELL_CACHE_PREFIX}${SW_VERSION}`;
 const RUNTIME_CACHE = 'texys-runtime-v1';
+const APP_ASSET_PATHS = new Set(ALL_ASSET_URLS);
 
-function isCacheableSameOrigin(url) {
-  return url.origin === self.location.origin && url.pathname !== '/sw.js';
+function isAppShellPath(url) {
+  return (
+    url.origin === self.location.origin &&
+    (APP_ASSET_PATHS.has(url.pathname) ||
+      url.pathname === '/' ||
+      url.pathname === '/index.html' ||
+      url.pathname === '/editor' ||
+      url.pathname === '/sw.js')
+  );
 }
 
 function isEngineCachedAsset(url) {
@@ -21,10 +29,15 @@ function isEngineCachedAsset(url) {
   );
 }
 
-async function cacheSameOrigin(cache, rawUrl) {
+function isRuntimeAssetUrl(url) {
+  if (!RUNTIME_ORIGINS.has(url.origin)) return false;
+  if (url.origin === self.location.origin && isAppShellPath(url)) return false;
+  return true;
+}
+
+async function cacheSameOrigin(cache, url) {
   try {
-    const url = new URL(rawUrl, self.location.origin);
-    if (!isCacheableSameOrigin(url)) return;
+    if (url.origin !== self.location.origin || url.pathname === '/sw.js') return;
     if (await cache.match(url.href, { ignoreVary: true })) return;
     const response = await fetch(url.href);
     if (response && response.ok) {
@@ -35,10 +48,9 @@ async function cacheSameOrigin(cache, rawUrl) {
   }
 }
 
-async function cacheRuntime(cache, rawUrl) {
+async function cacheRuntime(cache, url) {
   try {
-    const url = new URL(rawUrl, self.location.origin);
-    if (!RUNTIME_ORIGINS.has(url.origin)) return;
+    if (!isRuntimeAssetUrl(url)) return;
     // Engine caches WASM, bundles, and CTAN packages in its own persistent storage.
     if (isEngineCachedAsset(url)) return;
     if (await cache.match(url.href, { ignoreVary: true })) return;
@@ -51,7 +63,20 @@ async function cacheRuntime(cache, rawUrl) {
   }
 }
 
-async function handleShellRequest(request, url) {
+async function cacheUrl(shellCache, runtimeCache, rawUrl) {
+  try {
+    const url = new URL(rawUrl, self.location.origin);
+    if (isRuntimeAssetUrl(url)) {
+      await cacheRuntime(runtimeCache, url);
+    } else if (url.origin === self.location.origin) {
+      await cacheSameOrigin(shellCache, url);
+    }
+  } catch {
+    // Ignore malformed or unsupported resource URLs.
+  }
+}
+
+async function handleShellRequest(request) {
   const cache = await caches.open(SHELL_CACHE);
   if (request.mode === 'navigate') {
     const shell = await cache.match('/index.html', { ignoreVary: true });
@@ -137,12 +162,7 @@ self.addEventListener('message', (event) => {
         caches.open(SHELL_CACHE),
         caches.open(RUNTIME_CACHE),
       ]);
-      await Promise.all(
-        urls.map(async (rawUrl) => {
-          await cacheSameOrigin(shellCache, rawUrl);
-          await cacheRuntime(runtimeCache, rawUrl);
-        }),
-      );
+      await Promise.all(urls.map((rawUrl) => cacheUrl(shellCache, runtimeCache, rawUrl)));
     })(),
   );
 });
@@ -160,14 +180,21 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  if (url.origin === self.location.origin) {
-    if (url.pathname === '/sw.js') return;
-    event.respondWith(handleShellRequest(request, url));
+  const sameOrigin = url.origin === self.location.origin;
+  if (sameOrigin && url.pathname === '/sw.js') return;
+
+  if (sameOrigin && (request.mode === 'navigate' || isAppShellPath(url) || !RUNTIME_ORIGINS.has(url.origin))) {
+    event.respondWith(handleShellRequest(request));
     return;
   }
 
-  if (RUNTIME_ORIGINS.has(url.origin)) {
+  if (isRuntimeAssetUrl(url)) {
     if (isEngineCachedAsset(url)) return;
     event.respondWith(handleRuntimeRequest(request, url));
+    return;
+  }
+
+  if (sameOrigin) {
+    event.respondWith(handleShellRequest(request));
   }
 });

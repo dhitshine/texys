@@ -15,8 +15,57 @@ export interface ServiceWorkerContainerLike {
 export interface RegisterServiceWorkerOptions {
   enabled?: boolean;
   container?: ServiceWorkerContainerLike | null;
-  pathname?: string;
   resources?: string[];
+}
+
+export interface WarmEditorAssetsOptions {
+  container?: ServiceWorkerContainerLike | null;
+}
+
+export const RUNTIME_CACHE_NAME = 'texys-runtime-v1';
+const SERVICE_WORKER_URL = '/sw.js';
+
+let registeredContainer: ServiceWorkerContainerLike | null = null;
+
+function collectResourceUrls(): string[] {
+  return typeof performance !== 'undefined'
+    ? performance.getEntriesByType('resource').map((entry) => entry.name)
+    : [];
+}
+
+function isEngineCachedRuntimePath(pathname: string): boolean {
+  return (
+    pathname.endsWith('.wasm') ||
+    pathname.endsWith('.data.gz') ||
+    pathname.endsWith('.raw') ||
+    pathname.includes('/api/')
+  );
+}
+
+export async function cacheRuntimeAssets(urls: string[]): Promise<void> {
+  if (typeof caches === 'undefined' || typeof fetch !== 'function') return;
+  try {
+    const baseHref = typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
+    const cache = await caches.open(RUNTIME_CACHE_NAME);
+    await Promise.all(
+      urls.map(async (rawUrl) => {
+        try {
+          const url = new URL(rawUrl, baseHref);
+          if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+          if (isEngineCachedRuntimePath(url.pathname)) return;
+          if (await cache.match(url.href, { ignoreVary: true })) return;
+          const response = await fetch(url.href);
+          if (response.ok) {
+            await cache.put(url.href, response);
+          }
+        } catch {
+          // Best-effort cache warm-up.
+        }
+      }),
+    );
+  } catch {
+    // Cache Storage may be unavailable in private or restricted contexts.
+  }
 }
 
 async function register(
@@ -24,23 +73,15 @@ async function register(
   options: RegisterServiceWorkerOptions,
 ): Promise<void> {
   try {
-    const registration = await container.register('/sw.js');
+    const registration = await container.register(SERVICE_WORKER_URL);
     const ready = await container.ready;
     const active = ready.active ?? registration.active ?? container.controller ?? null;
     if (!active) return;
 
-    const pathname =
-      options.pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
-    const resources =
-      options.resources ??
-      (typeof performance !== 'undefined'
-        ? performance.getEntriesByType('resource').map((entry) => entry.name)
-        : []);
-
     active.postMessage({
       type: 'CACHE_URLS',
-      urls: resources,
-      cacheAllAssets: pathname === '/editor' || pathname.startsWith('/editor/'),
+      urls: options.resources ?? collectResourceUrls(),
+      cacheAllAssets: false,
     });
   } catch {
     // Service workers are optional progressive enhancement.
@@ -59,5 +100,22 @@ export function registerServiceWorker(options: RegisterServiceWorkerOptions = {}
         : null;
   if (!container) return;
 
+  registeredContainer = container;
   void register(container, options);
+}
+
+export function warmEditorServiceWorkerAssets(options: WarmEditorAssetsOptions = {}): void {
+  const container = options.container !== undefined ? options.container : registeredContainer;
+  if (!container) return;
+
+  void (async () => {
+    try {
+      const ready = await container.ready;
+      const active = ready.active ?? container.controller ?? null;
+      if (!active) return;
+      active.postMessage({ type: 'CACHE_URLS', urls: [], cacheAllAssets: true });
+    } catch {
+      // Service workers are optional progressive enhancement.
+    }
+  })();
 }
