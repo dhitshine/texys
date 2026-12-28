@@ -6,6 +6,7 @@ import type {
   RemoteIndex,
   RemoteIndexEntry,
   RemoteProjectManifest,
+  SyncedProjectMeta,
   SyncFileHash,
   SyncSnapshot,
   SyncSummary,
@@ -68,6 +69,15 @@ export interface DebouncedSyncScheduler {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function pickSyncedMeta(meta: ProjectMeta): SyncedProjectMeta {
+  return {
+    name: meta.name,
+    engine: meta.engine,
+    mainFile: meta.mainFile,
+    autoCompile: meta.autoCompile,
+  };
 }
 
 function metaEquals(a: ProjectMeta, b: ProjectMeta): boolean {
@@ -368,6 +378,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       projectId,
       syncedHashes: { ...plan.nextSyncedHashes },
       lastSyncedAt: syncedAt,
+      syncedMeta: pickSyncedMeta(plan.nextMeta),
     });
 
     const indexChanged = updateActiveIndexEntry(remoteIndex, projectId, plan.nextMeta);
@@ -425,7 +436,12 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
     }
 
     await store.saveProject({ meta: { ...manifest.meta, id: projectId }, files });
-    await stateStore.put({ projectId, syncedHashes, lastSyncedAt: syncedAt });
+    await stateStore.put({
+      projectId,
+      syncedHashes,
+      lastSyncedAt: syncedAt,
+      syncedMeta: pickSyncedMeta(manifest.meta),
+    });
   }
 
   async function tombstoneRemoteProject(

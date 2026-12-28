@@ -13,6 +13,9 @@ const CURRENT_THEME_VERSION = '2';
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
 
+const loadProjectsPage = () => import('./pages/ProjectsPage.js');
+const ProjectsPage = lazy(loadProjectsPage);
+
 function readInitialTheme(): AppThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
@@ -75,32 +78,59 @@ function EditorLoadingSkeleton() {
   );
 }
 
-interface EditorRouteErrorBoundaryProps {
+function ProjectsLoadingSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading TeXys projects"
+      className="flex min-h-dvh flex-col bg-background text-foreground"
+    >
+      <div className="flex h-14 items-center justify-between border-b border-border-subtle bg-card px-6">
+        <div className="flex items-center gap-2">
+          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
+          <span className="ml-2 h-5 w-20 animate-pulse rounded-md bg-muted" />
+        </div>
+        <span className="h-8 w-28 animate-pulse rounded-md bg-muted" />
+      </div>
+      <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-4 p-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+      </div>
+    </div>
+  );
+}
+
+interface RouteErrorBoundaryProps {
+  routeName: 'Editor' | 'Projects';
   children: ReactNode;
   onNavigateHome: () => void;
 }
 
-interface EditorRouteErrorBoundaryState {
+interface RouteErrorBoundaryState {
   failed: boolean;
 }
 
-class EditorRouteErrorBoundary extends Component<
-  EditorRouteErrorBoundaryProps,
-  EditorRouteErrorBoundaryState
+class RouteErrorBoundary extends Component<
+  RouteErrorBoundaryProps,
+  RouteErrorBoundaryState
 > {
-  state: EditorRouteErrorBoundaryState = { failed: false };
+  state: RouteErrorBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(): EditorRouteErrorBoundaryState {
+  static getDerivedStateFromError(): RouteErrorBoundaryState {
     return { failed: true };
   }
 
   render() {
     if (!this.state.failed) return this.props.children;
+    const lowerName = this.props.routeName.toLowerCase();
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
-        <h1 className="font-mono text-xl font-bold">Editor unavailable offline</h1>
+        <h1 className="font-mono text-xl font-bold">{this.props.routeName} unavailable offline</h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          The editor bundle is not cached yet. Open TeXys online once, then try again offline.
+          The {lowerName} bundle is not cached yet. Open TeXys online once, then try again offline.
         </p>
         <button
           type="button"
@@ -138,28 +168,58 @@ export function App() {
     });
   }, []);
 
+  const handlePrefetchProjects = useCallback(() => {
+    void loadProjectsPage().catch(() => {
+      // Prefetch is opportunistic; route load will retry if needed.
+    });
+  }, []);
+
   const handleNavigateHome = useCallback(() => {
     navigate('/');
   }, []);
 
+  const handleOpenProjects = useCallback(() => {
+    navigate('/projects');
+  }, []);
+
+  const handleOpenProject = useCallback((projectId: string) => {
+    navigate('/editor', { projectId });
+  }, []);
+
   useEffect(() => {
-    if (route.path === '/editor') {
+    if (route.path === '/editor' || route.path === '/projects') {
       warmEditorServiceWorkerAssets();
     }
   }, [route.path]);
 
+  if (route.path === '/projects') {
+    return (
+      <RouteErrorBoundary key={route.path} routeName="Projects" onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<ProjectsLoadingSkeleton />}>
+          <ProjectsPage
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onOpenProject={handleOpenProject}
+            onNavigateHome={handleNavigateHome}
+          />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
+
   if (route.path === '/editor') {
     return (
-      <EditorRouteErrorBoundary key={route.path} onNavigateHome={handleNavigateHome}>
+      <RouteErrorBoundary key={route.path} routeName="Editor" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<EditorLoadingSkeleton />}>
           <EditorPage
             theme={theme}
             onToggleTheme={handleToggleTheme}
             initialProjectId={route.state.projectId}
             onNavigateHome={handleNavigateHome}
+            onOpenProjects={handleOpenProjects}
           />
         </Suspense>
-      </EditorRouteErrorBoundary>
+      </RouteErrorBoundary>
     );
   }
 
@@ -168,6 +228,7 @@ export function App() {
       theme={theme}
       onToggleTheme={handleToggleTheme}
       onPrefetchEditor={handlePrefetchEditor}
+      onPrefetchProjects={handlePrefetchProjects}
     />
   );
 }

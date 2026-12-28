@@ -151,6 +151,12 @@ describe('webdav sync engine', () => {
       projectId: 'p1',
       syncedHashes: { 'main.tex': mainHash },
       lastSyncedAt: NOW,
+      syncedMeta: {
+        name: 'Paper',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+      },
     });
     expect(summary.pushedProjects).toBe(1);
     expect(summary.pulledProjects).toBe(0);
@@ -303,6 +309,12 @@ describe('webdav sync engine', () => {
       projectId: 'p2',
       syncedHashes: { 'main.tex': textHash, 'font.bin': binaryHash },
       lastSyncedAt: NOW,
+      syncedMeta: {
+        name: 'Remote Paper',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+      },
     });
     expect(summary.pulledProjects).toBe(1);
     expect(summary.pushedProjects).toBe(0);
@@ -362,6 +374,12 @@ describe('webdav sync engine', () => {
         [conflictPath]: localHash,
       },
       lastSyncedAt: NOW,
+      syncedMeta: {
+        name: 'Paper',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+      },
     });
     expect(summary.conflictCount).toBe(1);
     expect(engine.getSnapshot().conflictCount).toBe(1);

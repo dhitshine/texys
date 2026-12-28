@@ -97,7 +97,7 @@ Requirements for the WebDAV server:
 
 ## Deploying `apps/web/dist` (SPA Fallback)
 
-**texys** serves two client-side routes: `/` (landing page) and `/editor` (IDE). Configure your static host to fall back to `/index.html` with HTTP `200` for unknown paths. No COOP/COEP headers are required.
+**TeXys** serves three client-side routes: `/` (landing page), `/projects` (project management dashboard), and `/editor` (IDE). Configure your static host to fall back to `/index.html` with HTTP `200` for unknown paths. No COOP/COEP headers are required.
 
 ### Cloudflare Pages
 

@@ -343,6 +343,31 @@ describe('Toolbar', () => {
     expect(screen.queryByRole('button', { name: 'Cloud sync' })).not.toBeInTheDocument();
   });
 
+  it('renders All projects dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
+    const user = userEvent.setup();
+    const onOpenProjects = vi.fn();
+    renderToolbar({
+      onOpenProjects,
+      onOpenSync: vi.fn(),
+      syncUsername: 'alice',
+      syncSnapshot: {
+        state: 'synced',
+        message: 'All synced',
+        lastSyncedAt: 1000,
+        conflictCount: 0,
+      },
+    });
+
+    const projectsBtn = screen.getByRole('button', { name: 'All projects' });
+    await user.click(projectsBtn);
+    expect(onOpenProjects).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole('button', { name: 'Cloud sync' })).toHaveAttribute(
+      'title',
+      'Cloud sync (alice): synced',
+    );
+  });
+
   it('gives every icon-only button an explicit aria-label', async () => {
     const user = userEvent.setup();
     const { container } = renderToolbar();

@@ -24,6 +24,7 @@ function cloneState(state: ProjectSyncState): ProjectSyncState {
     projectId: state.projectId,
     syncedHashes: { ...state.syncedHashes },
     lastSyncedAt: state.lastSyncedAt,
+    ...(state.syncedMeta ? { syncedMeta: { ...state.syncedMeta } } : {}),
   };
 }
 
