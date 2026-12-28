@@ -216,6 +216,40 @@ describe('detectMissingFont', () => {
   });
 });
 
+describe('multi-line empty-first-line package errors and warnings', () => {
+  it('joins continuation lines for TeX Live 2026 --file-line-error Package fontspec Error with empty first line and attaches font hint', () => {
+    const log = [
+      '/main.tex:6: Package fontspec Error: ',
+      '(fontspec)                The font "NonExistentOSFont" cannot be found.',
+      'For immediate help type H <return>.',
+    ].join('\n');
+
+    const diagnostics = parseTexLog(log, 'main.tex');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].severity).toBe('error');
+    expect(diagnostics[0].file).toBe('main.tex');
+    expect(diagnostics[0].line).toBe(6);
+    expect(diagnostics[0].message).toContain('NonExistentOSFont');
+    expect(diagnostics[0].hint).toMatch(/\.ttf\/\.otf/i);
+  });
+
+  it('joins continuation lines for standalone Package fontspec Warning with empty first line', () => {
+    const log = [
+      'Package fontspec Warning: ',
+      '(fontspec)                Font "SampleFont" does not contain requested Script.',
+      '(fontspec)                Falling back to default shaping on input line 12.',
+    ].join('\n');
+
+    const diagnostics = parseTexLog(log, 'main.tex');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0].severity).toBe('warning');
+    expect(diagnostics[0].file).toBe('main.tex');
+    expect(diagnostics[0].line).toBe(12);
+    expect(diagnostics[0].message).toContain('SampleFont');
+    expect(diagnostics[0].message).toContain('Falling back to default shaping');
+  });
+});
+
 describe('detectBiberRequired', () => {
   it('returns true when .bcf exists without .bbl', () => {
     expect(detectBiberRequired('Output written on main.pdf.', true, false)).toBe(true);

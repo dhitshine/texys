@@ -3,9 +3,9 @@ import type { Diagnostic } from './types.js';
 const FILE_LINE_ERROR_RE =
   /^((?:\.\.?[\\/]|\/)?[^:<>|*?\r\n]+?\.(?:tex|sty|cls|ltx|bib|bbl|aux|def|cfg|clo|fd|tikz|pgf)):(\d+):\s*(.+)$/i;
 const PKG_CLASS_ERROR_RE =
-  /^(?:LaTeX|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Error:\s*(.+)$/;
+  /^(?:LaTeX|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Error:\s*(.*)$/;
 const PKG_CLASS_WARNING_RE =
-  /^(?:LaTeX(?:\s+Font)?|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Warning:\s*(.+)$/;
+  /^(?:LaTeX(?:\s+Font)?|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Warning:\s*(.*)$/;
 const INPUT_LINE_RE = /on input line (\d+)/i;
 const ERROR_LINE_RE = /^l\.(\d+)\b/;
 const CONTINUATION_PREFIX_RE = /^\(([a-zA-Z0-9_-]+)\)(?:\s+(.*)|\s*)$/;
