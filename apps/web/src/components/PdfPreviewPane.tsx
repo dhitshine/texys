@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
 } from 'react';
 import {
@@ -24,6 +25,7 @@ import {
 import {
   GlobalWorkerOptions,
   RenderingCancelledException,
+  TextLayer,
   getDocument,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
@@ -175,6 +177,8 @@ export function PdfPreviewPane({
   const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const pageElementRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
+  const textLayerContainerRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const textLayersRef = useRef<Map<number, { key: string; layer: TextLayer }>>(new Map());
 
   const activeDocRef = useRef<PDFDocumentProxy | null>(null);
   const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
@@ -239,6 +243,13 @@ export function PdfPreviewPane({
     } catch {
       // Ignore cancellation errors from superseded render tasks.
     }
+  }, []);
+
+  const cancelTextLayers = useCallback(() => {
+    for (const { layer } of textLayersRef.current.values()) {
+      layer.cancel();
+    }
+    textLayersRef.current.clear();
   }, []);
 
   const getPriorityQueue = useCallback((): { pageNumber: number; isVisible: boolean }[] => {
@@ -361,6 +372,7 @@ export function PdfPreviewPane({
           return copy;
         });
 
+        const textContentPromise = pageProxy.getTextContent().catch(() => null);
         const renderViewport = pageProxy.getViewport({ scale });
         const cssWidth = Math.max(1, Math.round(renderViewport.width));
         const cssHeight = Math.max(1, Math.round(renderViewport.height));
@@ -407,6 +419,32 @@ export function PdfPreviewPane({
             }
             visibleCtx.imageSmoothingEnabled = false;
             visibleCtx.drawImage(offscreenCanvas, 0, 0);
+          }
+        }
+
+        const textContainer = textLayerContainerRefs.current.get(next.pageNumber);
+        const textContent = await textContentPromise;
+        if (
+          textContainer &&
+          !entry.cancelled &&
+          mountedRef.current &&
+          docVersionRef.current === docVer &&
+          activeKeyRef.current === key
+        ) {
+          const existingLayer = textLayersRef.current.get(next.pageNumber);
+          if (existingLayer) {
+            existingLayer.layer.cancel();
+            textLayersRef.current.delete(next.pageNumber);
+          }
+          textContainer.replaceChildren();
+          if (textContent) {
+            const textLayer = new TextLayer({
+              textContentSource: textContent,
+              container: textContainer,
+              viewport: renderViewport,
+            });
+            textLayersRef.current.set(next.pageNumber, { key, layer: textLayer });
+            void textLayer.render().catch(() => {});
           }
         }
 
@@ -581,6 +619,7 @@ export function PdfPreviewPane({
 
     if (!pdfBytes) {
       cancelInFlightRender();
+      cancelTextLayers();
       const prevDoc = activeDocRef.current;
       activeDocRef.current = null;
       pageCacheRef.current.clear();
@@ -689,6 +728,12 @@ export function PdfPreviewPane({
 
         const nextDocVersion = docVersionRef.current + 1;
         docVersionRef.current = nextDocVersion;
+        for (const [pageNumber, { layer }] of textLayersRef.current) {
+          if (pageNumber > numPages) {
+            layer.cancel();
+            textLayersRef.current.delete(pageNumber);
+          }
+        }
         if (prevDoc) {
           void prevDoc.destroy().catch(() => {});
         }
@@ -714,7 +759,7 @@ export function PdfPreviewPane({
         );
       }
     })();
-  }, [cancelInFlightRender, pdfBytes]);
+  }, [cancelInFlightRender, cancelTextLayers, pdfBytes]);
 
   // Observe visible pages to prioritize viewport + 1 buffer page above and below.
   useEffect(() => {
@@ -865,6 +910,7 @@ export function PdfPreviewPane({
         void task.destroy().catch(() => {});
       }
       cancelInFlightRender();
+      cancelTextLayers();
       const doc = activeDocRef.current;
       activeDocRef.current = null;
       pageCacheRef.current.clear();
@@ -872,7 +918,7 @@ export function PdfPreviewPane({
         void doc.destroy().catch(() => {});
       }
     };
-  }, [cancelInFlightRender]);
+  }, [cancelInFlightRender, cancelTextLayers]);
 
   const handleZoomIn = () => {
     applyAnchoredZoom(stepZoom(effectiveScale, 'in'));
@@ -1091,7 +1137,7 @@ export function PdfPreviewPane({
                   onDoubleClick={(event) => handlePageDoubleClick(page, event)}
                   title={syncTexDoc ? 'Double-click to jump to source' : undefined}
                   style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
-                  className="relative shrink-0 select-none overflow-hidden rounded-sm bg-pdf-page shadow-md ring-1 ring-border-subtle"
+                  className="relative shrink-0 overflow-hidden rounded-sm bg-pdf-page shadow-md ring-1 ring-border-subtle"
                 >
                   <canvas
                     ref={(el) => {
@@ -1104,6 +1150,24 @@ export function PdfPreviewPane({
                     style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
                     className="block"
                     aria-label={`PDF page ${page.pageNumber}`}
+                  />
+
+                  <div
+                    ref={(el) => {
+                      if (el) {
+                        textLayerContainerRefs.current.set(page.pageNumber, el);
+                      } else {
+                        textLayerContainerRefs.current.delete(page.pageNumber);
+                      }
+                    }}
+                    className="text-layer"
+                    style={
+                      {
+                        '--total-scale-factor': String(effectiveScale),
+                        '--scale-round-x': '1px',
+                        '--scale-round-y': '1px',
+                      } as CSSProperties
+                    }
                   />
 
                   {highlightBox && (

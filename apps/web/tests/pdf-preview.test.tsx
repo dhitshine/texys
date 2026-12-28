@@ -50,10 +50,44 @@ const pdfjsMocks = vi.hoisted(() => {
     }
   }
 
+  class MockTextLayer {
+    #container: HTMLElement;
+    #source: { items?: Array<{ str?: string }> };
+    #cancelled = false;
+
+    constructor({
+      textContentSource,
+      container,
+    }: {
+      textContentSource: { items?: Array<{ str?: string }> };
+      container: HTMLElement;
+    }) {
+      this.#source = textContentSource;
+      this.#container = container;
+    }
+
+    async render() {
+      await Promise.resolve();
+      if (this.#cancelled) return;
+      for (const item of this.#source.items ?? []) {
+        if (typeof item.str !== 'string') continue;
+        const span = document.createElement('span');
+        span.setAttribute('role', 'presentation');
+        span.textContent = item.str;
+        this.#container.append(span);
+      }
+    }
+
+    cancel() {
+      this.#cancelled = true;
+    }
+  }
+
   return {
     getDocument: vi.fn(),
     GlobalWorkerOptions: { workerSrc: '' },
     RenderingCancelledException: MockRenderingCancelledException,
+    TextLayer: MockTextLayer,
   };
 });
 
@@ -61,6 +95,7 @@ vi.mock('pdfjs-dist', () => ({
   getDocument: pdfjsMocks.getDocument,
   GlobalWorkerOptions: pdfjsMocks.GlobalWorkerOptions,
   RenderingCancelledException: pdfjsMocks.RenderingCancelledException,
+  TextLayer: pdfjsMocks.TextLayer,
 }));
 
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({
@@ -88,6 +123,28 @@ function createMockDoc(
     destroy: vi.fn(() => Promise.resolve()),
     getPage: vi.fn(async (pageNumber: number) => ({
       pageNumber,
+      getTextContent: vi.fn(async () => ({
+        items: [
+          {
+            str: `Hello TeXys page ${pageNumber}`,
+            dir: 'ltr',
+            width: 100,
+            height: 12,
+            transform: [12, 0, 0, 12, 72, 72],
+            fontName: 'g_d0_f1',
+            hasEOL: false,
+          },
+        ],
+        styles: {
+          g_d0_f1: {
+            fontFamily: 'sans-serif',
+            ascent: 0.8,
+            descent: -0.2,
+            vertical: false,
+            fontSubstitution: null,
+          },
+        },
+      })),
       getViewport: ({ scale }: { scale: number }) => ({
         width: widthPt * scale,
         height: heightPt * scale,
@@ -358,6 +415,32 @@ describe('PdfPreviewPane', () => {
     await act(async () => {
       v2Doc.renderCalls[1]!.deferred.resolve();
     });
+  });
+
+  it('renders a selectable text layer over each page canvas', async () => {
+    const doc = createMockDoc(1);
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const page = await screen.findByTestId('pdf-page-1');
+    await waitFor(() => {
+      expect(page.querySelector('.text-layer')).toHaveTextContent('Hello TeXys page 1');
+    });
+    expect(page).not.toHaveClass('select-none');
+    expect(page.querySelector('.text-layer span')).toHaveAttribute('role', 'presentation');
   });
 
   it('preserves zoom state and scroll position across recompiles and uses tabular-nums', async () => {

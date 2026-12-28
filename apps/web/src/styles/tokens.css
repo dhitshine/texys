@@ -26,6 +26,7 @@
   --color-pdf-backdrop: #EAE4D7;
   --color-synctex-highlight: rgba(217, 119, 6, 0.18);
   --color-synctex-highlight-border: #D97706;
+  --color-pdf-selection: rgba(15, 118, 110, 0.28);
 
   --color-syntax-keyword: #9A3412;
   --color-syntax-command: #0F766E;
@@ -82,6 +83,7 @@
   --color-pdf-backdrop: #17191B;
   --color-synctex-highlight: rgba(245, 158, 11, 0.22);
   --color-synctex-highlight-border: #F59E0B;
+  --color-pdf-selection: rgba(20, 184, 166, 0.32);
 
   --color-syntax-keyword: #FBBF24;
   --color-syntax-command: #5EEAD4;
@@ -118,6 +120,51 @@
 
 .synctex-highlight {
   animation: synctex-highlight-fade 2200ms var(--ease-out-expo) forwards;
+}
+
+.text-layer {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+}
+
+.text-layer span,
+.text-layer br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.text-layer > :not(.markedContent),
+.text-layer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.text-layer .markedContent {
+  display: contents;
+}
+
+.text-layer ::selection {
+  background: var(--color-pdf-selection);
+}
+
+.text-layer br::selection {
+  background: transparent;
 }
 
 /* Landing page choreographed entrance & interactive stage animations (compositor-only) */
