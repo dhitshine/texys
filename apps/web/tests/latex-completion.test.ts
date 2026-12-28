@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { CompletionContext } from '@codemirror/autocomplete';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import type { ProjectFileEntry } from '../src/store/project-db';
+import {
+  createLatexCompletionSource,
+  extractLatexProjectSymbols,
+  findNearestUnclosedEnvironment,
+  isInsideLatexComment,
+  isLatexCompletionFile,
+} from '../src/components/latex-completion';
+
+function textEntry(content: string): ProjectFileEntry {
+  return { content, hash: 'test-hash', isBinary: false };
+}
+
+function binaryEntry(): ProjectFileEntry {
+  return { content: new Uint8Array([1, 2, 3]), hash: 'bin-hash', isBinary: true };
+}
+
+function queryCompletion(
+  doc: string,
+  pos: number,
+  options: {
+    files?: Record<string, ProjectFileEntry>;
+    activePath?: string | null;
+    explicit?: boolean;
+  } = {},
+) {
+  const source = createLatexCompletionSource({
+    getProjectFiles: () => options.files ?? {},
+    getActivePath: () => (options.activePath === undefined ? 'main.tex' : options.activePath),
+  });
+  const state = EditorState.create({ doc, selection: { anchor: pos } });
+  const ctx = new CompletionContext(state, pos, options.explicit ?? false);
+  return source(ctx);
+}
+
+describe('latex-completion', () => {
+  it('detects comments accurately while ignoring escaped percent signs', () => {
+    expect(isInsideLatexComment('Hello % comment', 10)).toBe(true);
+    expect(isInsideLatexComment('100\\% accurate', 10)).toBe(false);
+    expect(isInsideLatexComment('line break \\\\% comment', 16)).toBe(true);
+    expect(isInsideLatexComment('no comment here', 5)).toBe(false);
+  });
+
+  it('extracts labels, citations, custom commands, environments, and categorized files', () => {
+    const files: Record<string, ProjectFileEntry> = {
+      'main.tex': textEntry('\\input{chapters/intro}\n\\label{sec:main}\n% \\label{sec:commented}\n'),
+      'chapters/intro.tex': textEntry('\\section{Intro}\n\\label{sec:intro}\n\\bibitem{manual2026} Manual.\n'),
+      'custom.sty': textEntry(
+        '\\newcommand{\\texys}{\\textsc{TeXys}}\n\\newcommand{\\pair}[2]{(#1,#2)}\n\\DeclareMathOperator*{\\argmax}{arg\\,max}\n\\newenvironment{keyinsight}{}{}\n',
+      ),
+      'myclass.cls': textEntry('\\ProvidesClass{myclass}\n'),
+      'refs.bib': textEntry(
+        '@preamble{"ignored"}\n@article{knuth1984texbook,\n  title = {The {TeX}book},\n  author = {Knuth}\n}\n@book{lamport1994latex,\n  title = "LaTeX: A Document Preparation System"\n}\n',
+      ),
+      'figures/plot.png': binaryEntry(),
+      'figures/diagram.pdf': binaryEntry(),
+    };
+
+    const symbols = extractLatexProjectSymbols(files);
+    expect(symbols.labels.map((l) => l.name)).toEqual(['sec:intro', 'sec:main']);
+    expect(symbols.citations).toEqual([
+      {
+        key: 'knuth1984texbook',
+        entryType: 'article',
+        file: 'refs.bib',
+        title: 'The TeXbook',
+      },
+      {
+        key: 'lamport1994latex',
+        entryType: 'book',
+        file: 'refs.bib',
+        title: 'LaTeX: A Document Preparation System',
+      },
+      {
+        key: 'manual2026',
+        entryType: 'bibitem',
+        file: 'chapters/intro.tex',
+      },
+    ]);
+    expect(symbols.customCommands).toEqual([
+      { name: '\\argmax', argCount: 0, file: 'custom.sty' },
+      { name: '\\pair', argCount: 2, file: 'custom.sty' },
+      { name: '\\texys', argCount: 0, file: 'custom.sty' },
+    ]);
+    expect(symbols.customEnvironments).toEqual([{ name: 'keyinsight', file: 'custom.sty' }]);
+    expect(symbols.texFiles).toEqual(['chapters/intro.tex', 'main.tex']);
+    expect(symbols.bibFiles).toEqual(['refs.bib']);
+    expect(symbols.imageFiles).toEqual(['figures/diagram.pdf', 'figures/plot.png']);
+    expect(symbols.styFiles).toEqual(['custom.sty']);
+    expect(symbols.clsFiles).toEqual(['myclass.cls']);
+  });
+
+  it('completes built-in and custom commands and suppresses single backslash unless explicit', () => {
+    const files = {
+      'custom.sty': textEntry('\\newcommand{\\texys}{TeXys}\n\\newcommand{\\pair}[2]{#1#2}\n'),
+    };
+
+    expect(queryCompletion('\\', 1, { files, explicit: false })).toBeNull();
+
+    const explicitRes = queryCompletion('\\', 1, { files, explicit: true });
+    expect(explicitRes).not.toBeNull();
+    expect(explicitRes!.options.some((o) => o.label === '\\section')).toBe(true);
+    expect(explicitRes!.options.some((o) => o.label === '\\texys')).toBe(true);
+
+    const typedRes = queryCompletion('\\se', 3, { files });
+    expect(typedRes).not.toBeNull();
+    expect(typedRes!.from).toBe(0);
+    expect(typedRes!.options.some((o) => o.label === '\\section')).toBe(true);
+    expect(typedRes!.options.some((o) => o.label === '\\pair')).toBe(true);
+
+    // Suppresses inside comments and non-TeX files
+    expect(queryCompletion('% \\se', 5, { files })).toBeNull();
+    expect(queryCompletion('\\se', 3, { files, activePath: 'refs.bib' })).toBeNull();
+    expect(isLatexCompletionFile('refs.bib')).toBe(false);
+    expect(isLatexCompletionFile('chapters/intro.tex')).toBe(true);
+  });
+
+  it('completes \\begin{env} into matched blocks and prioritizes nearest unclosed env for \\end{...}', () => {
+    const doc = '\\begin{document}\n\\begin{align}\n  x = 1\n\\end{';
+    expect(findNearestUnclosedEnvironment(doc.slice(0, doc.lastIndexOf('\\end{')))).toBe('align');
+
+    const endRes = queryCompletion(doc, doc.length);
+    expect(endRes).not.toBeNull();
+    expect(endRes!.options[0]?.label).toBe('align');
+    expect(endRes!.options[0]?.boost).toBe(99);
+
+    // Applying a \begin{itemize} completion expands into \begin{itemize}...\item...\end{itemize}
+    const beginDoc = '\\begin{item}';
+    const cursorPos = '\\begin{item'.length;
+    const beginRes = queryCompletion(beginDoc, cursorPos);
+    expect(beginRes).not.toBeNull();
+    const itemizeOption = beginRes!.options.find((o) => o.label === 'itemize');
+    expect(itemizeOption).toBeDefined();
+
+    const host = document.createElement('div');
+    const view = new EditorView({
+      state: EditorState.create({ doc: beginDoc, selection: { anchor: cursorPos } }),
+      parent: host,
+    });
+    if (typeof itemizeOption!.apply === 'function') {
+      itemizeOption!.apply(view, itemizeOption!, beginRes!.from, cursorPos);
+    }
+    expect(view.state.doc.toString()).toBe('\\begin{itemize}\n  \\item \n\\end{itemize}');
+    view.destroy();
+  });
+
+  it('completes labels from project files and live unsaved buffer, including comma lists', () => {
+    const files = {
+      'chapters/intro.tex': textEntry('\\label{sec:intro}\n'),
+    };
+    const liveDoc = '\\label{eq:live}\nSee \\cref{sec:intro,eq:';
+    const res = queryCompletion(liveDoc, liveDoc.length, { files, activePath: 'main.tex' });
+    expect(res).not.toBeNull();
+    expect(res!.from).toBe(liveDoc.lastIndexOf('eq:'));
+    expect(res!.options.map((o) => o.label)).toEqual(['eq:live', 'sec:intro']);
+  });
+
+  it('completes BibTeX and bibitem citations with optional args and comma-separated keys', () => {
+    const files = {
+      'refs.bib': textEntry('@article{knuth1984, title={TeXbook}}\n@book{lamport1994, title={LaTeX}}\n'),
+    };
+    const doc = 'As shown \\citep[Ch.~2]{knuth1984, lam';
+    const res = queryCompletion(doc, doc.length, { files });
+    expect(res).not.toBeNull();
+    expect(res!.from).toBe(doc.lastIndexOf('lam'));
+    expect(res!.options.map((o) => o.label)).toEqual(['knuth1984', 'lamport1994']);
+    expect(res!.options[0]?.detail).toBe('TeXbook');
+  });
+
+  it('completes project files for \\input, \\includegraphics, \\bibliography, \\addbibresource, \\usepackage, and \\documentclass', () => {
+    const files = {
+      'main.tex': textEntry(''),
+      'chapters/intro.tex': textEntry(''),
+      'refs.bib': textEntry(''),
+      'custom.sty': textEntry(''),
+      'thesis.cls': textEntry(''),
+      'img/arch.png': binaryEntry(),
+    };
+
+    const inputRes = queryCompletion('\\input{ch', '\\input{ch'.length, { files, activePath: 'main.tex' });
+    expect(inputRes!.options.map((o) => o.label)).toContain('chapters/intro');
+
+    const imgRes = queryCompletion('\\includegraphics[width=0.5\\linewidth]{img/', '\\includegraphics[width=0.5\\linewidth]{img/'.length, { files });
+    expect(imgRes!.options.map((o) => o.label)).toEqual(['img/arch.png']);
+
+    const bibRes = queryCompletion('\\bibliography{re', '\\bibliography{re'.length, { files });
+    expect(bibRes!.options.map((o) => o.label)).toEqual(['refs']);
+
+    const biblatexRes = queryCompletion('\\addbibresource{re', '\\addbibresource{re'.length, { files });
+    expect(biblatexRes!.options.map((o) => o.label)).toEqual(['refs.bib']);
+
+    const pkgRes = queryCompletion('\\usepackage{amsmath,cu', '\\usepackage{amsmath,cu'.length, { files });
+    expect(pkgRes!.options[0]?.label).toBe('custom');
+    expect(pkgRes!.options.some((o) => o.label === 'graphicx')).toBe(true);
+
+    const clsRes = queryCompletion('\\documentclass[11pt]{th', '\\documentclass[11pt]{th'.length, { files });
+    expect(clsRes!.options[0]?.label).toBe('thesis');
+    expect(clsRes!.options.some((o) => o.label === 'article')).toBe(true);
+  });
+});

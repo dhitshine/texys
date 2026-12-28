@@ -1400,6 +1400,7 @@ function EditorWorkspace({
           openTabs={openTabs}
           activePath={activeEntry && !activeEntry.isBinary ? activePath : null}
           content={activeEntry && !activeEntry.isBinary ? (activeEntry.content as string) : ''}
+          projectFiles={activeProject.files}
           diagnostics={diagnostics}
           theme={theme}
           jumpTarget={jumpTarget}

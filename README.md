@@ -11,6 +11,7 @@ TeXys is a fast, local-first LaTeX IDE that runs in your browser. It compiles mu
 - **Optional WebDAV sync.** Connect a Nextcloud/WebDAV folder to mirror projects across devices; sync is off by default and local IndexedDB stays primary.
 - **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
 - **Reports diagnostics.** CodeMirror shows inline lint markers. The Problems list links to the failing line and explains missing fonts.
+- **Completes LaTeX as you type.** CodeMirror suggests commands, `\begin`/`\end` snippets, project `\label` references, `.bib` citations, packages, and local file paths.
 - **Syncs editor and PDF both ways.** Press `Ctrl/Cmd+J` to jump from the editor to the PDF. Double-click a PDF page to jump back to the source line.
 - **Renders PDFs without white flashes.** PDF.js draws pages offscreen at `>= 2x` supersampling and swaps the finished canvas atomically.
 - **Ships light and dark themes.** Light mode is Warm Editorial Paper. Dark mode is lifted warm charcoal.

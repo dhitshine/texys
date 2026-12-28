@@ -202,7 +202,7 @@ sequenceDiagram
 
 ### 6.4 Editor & Crisp PDF Preview (`EditorPane.tsx`, `PdfPreviewPane.tsx`)
 
-- **CodeMirror 6 (`EditorPane.tsx`):** Custom LaTeX syntax highlighter (`latex-language.ts`), inline lint diagnostics, external-sync annotation guards preventing feedback loops on project switch, and isolated `Ctrl/Cmd + scroll` / `Ctrl/Cmd +/-/0` zoom via `--editor-font-size` (`10–28px`, persisted in `localStorage`).
+- **CodeMirror 6 (`EditorPane.tsx`):** Custom LaTeX syntax highlighter (`latex-language.ts`), context-aware LaTeX code completion (`latex-completion.ts` via `@codemirror/autocomplete` for commands, `\begin`/`\end` snippets, project `\label`s, `.bib`/`\bibitem` citations, packages, and local paths), inline lint diagnostics, external-sync annotation guards preventing feedback loops on project switch, and isolated `Ctrl/Cmd + scroll` / `Ctrl/Cmd +/-/0` zoom via `--editor-font-size` (`10–28px`, persisted in `localStorage`).
 - **PDF.js (`PdfPreviewPane.tsx`):**
   - Renders each page into an offscreen canvas with a **`>= 2×` minimum supersampling floor** (`MIN_OUTPUT_SCALE = 2`, capped at `3×` DPR and `16_777_216` backing pixels), exact backing-pixel viewport transform, `imageSmoothingEnabled = false`, and `ring-1` wrapper framing (avoiding `border-box` 2px canvas shrinking).
   - Swaps rendered canvases atomically so recompiles never white-flash the preview.
