@@ -44,9 +44,7 @@ export function projectFilePath(projectId: string, filePath: string): string {
   ) {
     throw new Error('Invalid sync file path');
   }
-  return `${SYNC_ROOT_FOLDER}/${projectId}/files/${segments
-    .map((segment) => encodeURIComponent(segment))
-    .join('/')}`;
+  return `${SYNC_ROOT_FOLDER}/${projectId}/files/${segments.join('/')}`;
 }
 
 export interface WebDavSyncEngineOptions {
@@ -121,6 +119,10 @@ async function readRemoteIndex(client: WebDavClient): Promise<RemoteIndex> {
   return parsed as RemoteIndex;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function parseManifest(raw: string): RemoteProjectManifest {
   let parsed: unknown;
   try {
@@ -143,6 +145,29 @@ function parseManifest(raw: string): RemoteProjectManifest {
     Array.isArray(candidate.files)
   ) {
     throw new Error('Invalid remote project manifest');
+  }
+  const meta = candidate.meta as Record<string, unknown>;
+  if (
+    typeof meta.id !== 'string' ||
+    typeof meta.name !== 'string' ||
+    (meta.engine !== 'pdflatex' && meta.engine !== 'xelatex') ||
+    typeof meta.mainFile !== 'string' ||
+    typeof meta.autoCompile !== 'boolean' ||
+    !isFiniteNumber(meta.createdAt) ||
+    !isFiniteNumber(meta.updatedAt)
+  ) {
+    throw new Error('Invalid remote project manifest');
+  }
+  for (const entry of Object.values(candidate.files as Record<string, unknown>)) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      Array.isArray(entry) ||
+      typeof (entry as { hash?: unknown }).hash !== 'string' ||
+      typeof (entry as { isBinary?: unknown }).isBinary !== 'boolean'
+    ) {
+      throw new Error('Invalid remote project manifest');
+    }
   }
   return parsed as RemoteProjectManifest;
 }
@@ -271,9 +296,25 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
     await store.saveProject({ meta: plan.nextMeta, files });
 
     const projectDir = `${SYNC_ROOT_FOLDER}/${projectId}`;
+    const filesDir = `${projectDir}/files`;
     await client.ensureDirectory(SYNC_ROOT_FOLDER);
     await client.ensureDirectory(projectDir);
-    await client.ensureDirectory(`${projectDir}/files`);
+    await client.ensureDirectory(filesDir);
+
+    const uploadDirs = new Set<string>();
+    for (const path of plan.uploadFiles) {
+      const segments = path.split('/');
+      for (let index = 1; index < segments.length; index += 1) {
+        uploadDirs.add(`${filesDir}/${segments.slice(0, index).join('/')}`);
+      }
+    }
+    const sortedUploadDirs = [...uploadDirs].sort((a, b) => {
+      const depthDiff = a.split('/').length - b.split('/').length;
+      return depthDiff !== 0 ? depthDiff : a < b ? -1 : a > b ? 1 : 0;
+    });
+    for (const dir of sortedUploadDirs) {
+      await client.ensureDirectory(dir);
+    }
 
     for (const path of plan.uploadFiles) {
       const entry = files[path];

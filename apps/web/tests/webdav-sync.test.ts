@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@texys/compiler-core';
-import type { WebDavClient } from '../src/services/webdav-client';
+import { createWebDavClient, type WebDavClient } from '../src/services/webdav-client';
 import type { ProjectData, ProjectMeta } from '../src/store/project-db';
 import { createProjectStore } from '../src/store/project-db';
 import { createSyncStateStore } from '../src/services/sync-state';
@@ -99,7 +99,8 @@ describe('webdav sync path helpers', () => {
   it('builds manifest and file paths and rejects invalid ids and segments', () => {
     expect(projectManifestPath('p1')).toBe('texys-sync/p1/manifest.json');
     expect(projectFilePath('p1', 'chapters/a.tex')).toBe('texys-sync/p1/files/chapters/a.tex');
-    expect(projectFilePath('p1', 'chapters/a b.tex')).toBe('texys-sync/p1/files/chapters/a%20b.tex');
+    expect(projectFilePath('p1', 'chapters/a b.tex')).toBe('texys-sync/p1/files/chapters/a b.tex');
+    expect(projectFilePath('p1', 'a%b.tex')).toBe('texys-sync/p1/files/a%b.tex');
 
     for (const id of ['', '.', '..', 'a/b', 'a b', 'a\\b']) {
       expect(() => projectManifestPath(id)).toThrow('Invalid sync project id');
@@ -181,6 +182,82 @@ describe('webdav sync engine', () => {
     expect(Array.from(client.files.get('texys-sync/p1/files/font.bin') as Uint8Array)).toEqual([
       0, 1, 2, 255,
     ]);
+  });
+
+  it('creates parent collections for nested upload paths before PUT', async () => {
+    class StrictParentWebDavClient extends InMemoryWebDavClient {
+      createdDirs = new Set<string>();
+
+      override async ensureDirectory(path: string): Promise<void> {
+        await super.ensureDirectory(path);
+        this.createdDirs.add(path);
+      }
+
+      override async putFile(
+        path: string,
+        body: string | Uint8Array,
+        contentType?: string,
+      ): Promise<void> {
+        const parent = path.slice(0, path.lastIndexOf('/'));
+        if (!this.createdDirs.has(parent)) {
+          throw new Error(`Missing parent collection: ${parent}`);
+        }
+        await super.putFile(path, body, contentType);
+      }
+    }
+
+    const store = createProjectStore(nextDbName());
+    const stateStore = createSyncStateStore(nextDbName());
+    const client = new StrictParentWebDavClient();
+    const engine = createWebDavSyncEngine({ store, stateStore, client, now: () => NOW });
+    await store.saveProject(
+      await makeProject('p1', {
+        'main.tex': 'root',
+        'chapters/a.tex': 'chapter a',
+        'chapters/sub/b.tex': 'chapter b',
+      }),
+    );
+
+    const summary = await engine.syncAll();
+    expect(summary.errors).toEqual([]);
+    expect(client.createdDirs.has('texys-sync/p1/files/chapters')).toBe(true);
+    expect(client.createdDirs.has('texys-sync/p1/files/chapters/sub')).toBe(true);
+    expect(client.files.get('texys-sync/p1/files/chapters/a.tex')).toBe('chapter a');
+    expect(client.files.get('texys-sync/p1/files/chapters/sub/b.tex')).toBe('chapter b');
+  });
+
+  it('encodes nested file paths exactly once through the real WebDAV client', async () => {
+    const response = (status: number): Response =>
+      ({
+        ok: status >= 200 && status < 300,
+        status,
+        text: async () => '',
+        arrayBuffer: async () => new ArrayBuffer(0),
+      }) as unknown as Response;
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      return method === 'GET' ? response(404) : response(201);
+    });
+    const client = createWebDavClient({
+      url: 'https://cloud.example/dav',
+      username: 'alice',
+      password: 'app-password',
+      fetchImpl,
+    });
+    const store = createProjectStore(nextDbName());
+    const stateStore = createSyncStateStore(nextDbName());
+    const engine = createWebDavSyncEngine({ store, stateStore, client, now: () => NOW });
+    await store.saveProject(await makeProject('p1', { 'chapters/a b.tex': 'spaced' }));
+
+    const summary = await engine.syncAll();
+    expect(summary.errors).toEqual([]);
+    const putUrls = fetchImpl.mock.calls
+      .filter(([, init]) => init?.method === 'PUT')
+      .map(([input]) => String(input));
+    expect(putUrls).toContain(
+      'https://cloud.example/dav/texys-sync/p1/files/chapters/a%20b.tex',
+    );
+    expect(putUrls.some((url) => url.includes('%2520'))).toBe(false);
   });
 
   it('pulls a new remote project into local store after verifying file hashes', async () => {
@@ -421,6 +498,44 @@ describe('webdav sync engine', () => {
     });
     expect(hashSetup.client.files.get(projectFilePath('p1', 'main.tex'))).toBe('tampered');
     expect(hashSetup.client.files.has(projectManifestPath('p1'))).toBe(true);
+  });
+
+  it('rejects malformed manifest meta fields and file entries without touching local project', async () => {
+    const { store, client, engine } = setupEngine();
+    await store.saveProject(await makeProject('p1', { 'main.tex': 'local' }));
+    client.files.set(
+      projectManifestPath('p1'),
+      JSON.stringify({
+        schemaVersion: 1,
+        meta: { mainFile: 'main.tex', updatedAt: 999 },
+        files: {},
+      }),
+    );
+
+    const summary = await engine.syncAll();
+    expect(summary.errors[0].projectId).toBe('p1');
+    expect(summary.errors[0].message).toBe('Invalid remote project manifest');
+    expect(engine.getSnapshot().state).toBe('error');
+    const local = await store.getProject('p1');
+    expect(local!.meta).toEqual(makeMeta({ id: 'p1' }));
+    expect(local!.files['main.tex'].content).toBe('local');
+
+    const invalidFiles = setupEngine();
+    await invalidFiles.store.saveProject(await makeProject('p1', { 'main.tex': 'local' }));
+    invalidFiles.client.files.set(
+      projectManifestPath('p1'),
+      JSON.stringify({
+        schemaVersion: 1,
+        meta: makeMeta({ id: 'p1', updatedAt: 999 }),
+        files: { 'main.tex': { hash: 123, isBinary: 'no' } },
+      }),
+    );
+    const invalidSummary = await invalidFiles.engine.syncAll();
+    expect(invalidSummary.errors[0].projectId).toBe('p1');
+    expect(invalidSummary.errors[0].message).toBe('Invalid remote project manifest');
+    const unchanged = await invalidFiles.store.getProject('p1');
+    expect(unchanged!.meta).toEqual(makeMeta({ id: 'p1' }));
+    expect(unchanged!.files['main.tex'].content).toBe('local');
   });
 
   it('throws on malformed remote index and leaves local projects untouched', async () => {
