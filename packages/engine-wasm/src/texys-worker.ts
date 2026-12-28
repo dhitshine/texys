@@ -71,6 +71,7 @@ const DEFAULT_MAX_RETRIES = 15;
 const DEFAULT_MAX_PASSES = 3;
 const MAX_MERKLE_PDF_ENTRIES = 8;
 const BUNDLE_FETCH_TIMEOUT_MS = 60_000;
+export const BUNDLE_NETWORK_TIMEOUT_MS = 12_000;
 const RANGE_FETCH_TIMEOUT_MS = 30_000;
 const CTAN_FETCH_TIMEOUT_MS = 60_000;
 
@@ -843,14 +844,28 @@ export class TexysWorkerController {
     const currentBibHash = await computeBibHash(filesMap);
 
     if (msg.bundleNames.length > 0) {
+      const total = msg.bundleNames.length;
+      let loaded = 0;
       this.deps.emit({
         type: 'compile-progress',
         requestId,
         stage: 'loading',
-        detail: 'Loading TeX bundles...',
+        detail: `Loading TeX bundles (0/${total})...`,
       });
       await Promise.all(
-        msg.bundleNames.map((name) => this.ensureBundleLoaded(name, bundleDataMap, bundleMetaMap)),
+        msg.bundleNames.map(async (name) => {
+          try {
+            await this.ensureBundleLoaded(name, bundleDataMap, bundleMetaMap);
+          } finally {
+            loaded += 1;
+            this.deps.emit({
+              type: 'compile-progress',
+              requestId,
+              stage: 'loading',
+              detail: `Loading TeX bundles (${loaded}/${total})...`,
+            });
+          }
+        }),
       );
     }
 
@@ -1724,6 +1739,26 @@ function isDedicatedWorkerScope(): boolean {
   );
 }
 
+export async function fetchBundleWithTimeout(
+  url: string,
+  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+): Promise<{ raw: ArrayBuffer; contentEncoding: string | null }> {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? BUNDLE_NETWORK_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Bundle fetch timed out after ${timeoutMs}ms: ${url}`));
+  }, timeoutMs);
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const raw = await res.arrayBuffer();
+    return { raw, contentEncoding: res.headers.get('Content-Encoding') };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function bootstrapWorker(): void {
   const workerGlobal = globalThis as unknown as WorkerGlobalLike;
 
@@ -1838,10 +1873,9 @@ function bootstrapWorker(): void {
       }
     }
 
-    const res = await fetch(`${bundlesUrl}/${bundleName}.data.gz`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const raw = await res.arrayBuffer();
-    const encoding = res.headers.get('Content-Encoding');
+    const { raw, contentEncoding: encoding } = await fetchBundleWithTimeout(
+      `${bundlesUrl}/${bundleName}.data.gz`,
+    );
     const decompressed =
       encoding === 'br'
         ? raw
