@@ -2,7 +2,8 @@
 
 Single source of truth for **TeXys** visual design, color tokens, typography, motion choreography, component patterns, and accessibility guardrails across both the marketing landing page (`/`) and the 3-pane LaTeX IDE (`/editor`).
 
-**Code sources of truth:**
+**Code & documentation links:**
+- System architecture: [`docs/architecture.md`](./architecture.md)
 - Design tokens & keyframes: [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css)
 - Tailwind v4 `@theme inline` bridge: [`apps/web/src/index.css`](../apps/web/src/index.css)
 - Font loading: [`apps/web/index.html`](../apps/web/index.html)

@@ -59,7 +59,7 @@ flowchart LR
 | `packages/compiler-core` | Engine-agnostic `CompilerAdapter` contract, SHA-256 hashing, preamble dependency graph, TeX log & SyncTeX parsers |
 | `packages/engine-wasm` | `@siglum/engine` runtime/bundle/CTAN integration, custom BusyTeX Web Worker, L1/L2 `.fmt` cache, smart pass planner |
 
-*Note: `packages/compiler-core` and `packages/engine-wasm` are internal `pnpm` workspace packages in v1.*
+*Note: `packages/compiler-core` and `packages/engine-wasm` are internal `pnpm` workspace packages in v1. For a deep dive into the worker protocol, `.fmt` caching, XeLaTeX acceleration, and frontend pipelines, see [docs/architecture.md](./docs/architecture.md).*
 
 ## Local Development
 
