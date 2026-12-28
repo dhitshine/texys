@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Working instructions for coding agents in **TeXys**.
+**TeXys** is an open-source (MIT), local-first browser LaTeX IDE powered by WebAssembly (TeX Live 2026 via BusyTeX). It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects directly inside a browser Web Worker—using Vite + React 19, CodeMirror 6, PDF.js, IndexedDB, and Overleaf `.zip` import/export—with no compile server or cloud timeout paywalls.
 
 ## Reference Pointers
 
