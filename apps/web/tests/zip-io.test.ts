@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
 import { sha256Hex } from '@texys/compiler-core';
-import { exportProjectZip, importOverleafZip } from '../src/services/zip-io.js';
+import { exportProjectZip, importProjectZip } from '../src/services/zip-io.js';
 import type { ProjectData } from '../src/store/project-db.js';
 
 describe('zip-io (Review Focus #5)', () => {
@@ -21,7 +21,7 @@ describe('zip-io (Review Focus #5)', () => {
       '',
     ].join('\n');
 
-    const ch1Tex = '\\section{One}\nHello Overleaf!\n';
+    const ch1Tex = '\\section{One}\nHello ZIP!\n';
 
     const zipBytes = zipSync({
       'thesis-export/main.tex': strToU8(mainTex),
@@ -34,7 +34,7 @@ describe('zip-io (Review Focus #5)', () => {
       'thesis-export/sub/../../evil.tex': strToU8('bad'),
     });
 
-    const imported = await importOverleafZip(zipBytes, 'fallback.zip');
+    const imported = await importProjectZip(zipBytes, 'fallback.zip');
 
     expect(imported.name).toBe('thesis-export');
     expect(imported.mainFile).toBe('main.tex');
@@ -63,13 +63,13 @@ describe('zip-io (Review Focus #5)', () => {
       ),
     });
 
-    const imported = await importOverleafZip(zipBytes, 'My Paper.zip');
+    const imported = await importProjectZip(zipBytes, 'My Paper.zip');
     expect(imported.name).toBe('My Paper');
     expect(imported.mainFile).toBe('paper.tex');
     expect(imported.engine).toBe('pdflatex');
   });
 
-  it('round-trips text and binary assets losslessly through exportProjectZip -> importOverleafZip', async () => {
+  it('round-trips text and binary assets losslessly through exportProjectZip -> importProjectZip', async () => {
     const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 42, 99]);
     const mainTex =
       '\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\\includegraphics{fig/logo.png}\n\\end{document}\n';
@@ -99,7 +99,7 @@ describe('zip-io (Review Focus #5)', () => {
     };
 
     const exported = exportProjectZip(project);
-    const reimported = await importOverleafZip(exported, project.meta.name);
+    const reimported = await importProjectZip(exported, project.meta.name);
 
     expect(reimported.name).toBe('Roundtrip Paper');
     expect(reimported.mainFile).toBe('main.tex');
@@ -120,7 +120,7 @@ describe('zip-io (Review Focus #5)', () => {
       'main.tex': strToU8('\\documentclass{article}\\begin{document}Hi\\end{document}'),
     });
 
-    const imported = await importOverleafZip(zipBytes, 'multi-root');
+    const imported = await importProjectZip(zipBytes, 'multi-root');
     expect(Object.keys(imported.files).sort()).toEqual([
       'chapters/ch1.tex',
       'figures/plot.png',
@@ -134,7 +134,7 @@ describe('zip-io (Review Focus #5)', () => {
       'main.tex': strToU8('\\input{preamble}\n\\begin{document}\nHello\n\\end{document}\n'),
     });
 
-    const imported = await importOverleafZip(zipBytes, 'paper.zip');
+    const imported = await importProjectZip(zipBytes, 'paper.zip');
     expect(imported.mainFile).toBe('main.tex');
     expect(imported.engine).toBe('pdflatex');
   });
@@ -145,6 +145,6 @@ describe('zip-io (Review Focus #5)', () => {
       '../escape.tex': strToU8('nope'),
     });
 
-    await expect(importOverleafZip(zipBytes, 'empty.zip')).rejects.toThrow(/no valid/i);
+    await expect(importProjectZip(zipBytes, 'empty.zip')).rejects.toThrow(/no valid/i);
   });
 });

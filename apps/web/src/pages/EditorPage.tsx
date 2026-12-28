@@ -22,7 +22,7 @@ import {
   CompileScheduler,
   type CompileSchedulerSnapshot,
 } from '../services/compile-scheduler';
-import { exportProjectZip, importOverleafZip } from '../services/zip-io';
+import { exportProjectZip, importProjectZip } from '../services/zip-io';
 import {
   createProjectStore,
   type ProjectData,
@@ -589,7 +589,7 @@ function EditorWorkspace({
       if (!store) return;
       try {
         const bytes = await readFileBytes(file);
-        const imported = await importOverleafZip(bytes, file.name);
+        const imported = await importProjectZip(bytes, file.name);
         const now = Date.now();
         const project: ProjectData = {
           meta: {

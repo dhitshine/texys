@@ -163,9 +163,9 @@ All animations animate **compositor-only** properties (`transform` and `opacity`
 
 - **Container:** `max-w-[1280px]`, sticky translucent header (`bg-background/85 backdrop-blur-md`).
 - **Hero & Slogan:**
-  - `h1`: *"TeXys — sexy, blindingly fast LaTeX in your browser."*
-  - Subtitle: *"TeXys is a sexy, fast LaTeX editor powered by local WebAssembly. Write multi-file papers with pdfLaTeX and XeLaTeX, recompile body edits in milliseconds, and never hit an Overleaf timeout paywall again."*
-  - Primary CTA (`Start Writing` → `/editor`, prefetches `EditorPage` on hover/focus) + Secondary CTA (`Import Overleaf .zip`, lazy-loads `zip-io` + `project-db` on file select).
+  - `h1`: *"TeXys — a fast LaTeX editor in your browser."*
+  - Subtitle: *"Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live 2026 in WebAssembly inside a Web Worker and saves projects in your browser."*
+  - Primary CTA (`Start Writing` → `/editor`, prefetches `EditorPage` on hover/focus) + Secondary CTA (`Import .zip`, lazy-loads `zip-io` + `project-db` on file select).
 - **Centerpiece:** `LiveTypesettingStage` (3-pane preview with tablist switcher, split telemetry pill `180 ms | cached .fmt`, syntax-colored LaTeX, crisp white typeset paper with running footer) followed by a **3-tile Warm Amber Metric Strip** (`0.6 s`, `2× crisp`, `0 timeouts`).
 - **Below-the-fold sections:**
   1. `#speed` — 5/7 asymmetric split with scroll-revealed `scaleX` benchmark bars + 3 hairline-divided architecture pillars.

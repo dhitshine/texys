@@ -17,7 +17,7 @@ flowchart TB
     Landing["LandingPage (isolated chunk, 0 IDE/WASM imports)"]
     IDE["EditorPage (lazy chunk: Toolbar, FileTree, CodeMirror 6, PDF.js)"]
     Store["project-db.ts (IndexedDB: texys-projects-v1)"]
-    Zip["zip-io.ts (fflate Overleaf .zip import/export)"]
+    Zip["zip-io.ts (fflate .zip import/export)"]
     Sched["CompileScheduler (350ms debounce, coalesce, 20s timeout)"]
 
     Router --> Landing
@@ -72,7 +72,7 @@ texys/
 ├── apps/web/                   # Vite 6 + React 19 + Tailwind v4 SPA
 │   ├── src/pages/              # LandingPage (/) and lazy EditorPage (/editor)
 │   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, ToastProvider
-│   ├── src/services/           # CompileScheduler, fflate Overleaf ZIP I/O
+│   ├── src/services/           # CompileScheduler, fflate ZIP archive I/O
 │   ├── src/store/              # IndexedDB multi-project store (idb)
 │   ├── src/templates/          # Multi-file pdfLaTeX & XeLaTeX starter projects + bundled DejaVuSans.ttf subset
 │   └── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
@@ -194,11 +194,11 @@ sequenceDiagram
 - **Single-slot coalescing:** While a compile is in flight, newer edits overwrite a single `pendingRequest` slot rather than queuing unbounded compiles (latest edit always wins).
 - **Timeout safeguard:** `20_000 ms` watchdog triggers adapter cancellation and transitions cleanly to an actionable error state.
 
-### 6.3 Persistence & Overleaf `.zip` I/O (`store/project-db.ts`, `services/zip-io.ts`)
+### 6.3 Persistence & `.zip` I/O (`store/project-db.ts`, `services/zip-io.ts`)
 
 - **IndexedDB (`texys-projects-v1`):** Two object stores (`projects` indexed by `updatedAt`, `files` keyed by `[projectId, path]`), storing UTF-8 source files and binary `Uint8Array` assets with per-file SHA-256 hashes.
 - **Starter seeding:** First launch seeds two curated multi-file starter projects (`pdfLaTeX` academic paper and `XeLaTeX` Unicode + custom font showcase using a bundled subset of `DejaVuSans.ttf`).
-- **Overleaf `.zip` import/export:** Client-side `fflate` archive handling that unwraps single root directories, strips `__MACOSX/` metadata, rejects path traversal (`../`, absolute paths, NUL bytes), detects the main `.tex` file, and auto-selects `XeLaTeX` when `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont` appear.
+- **`.zip` import/export:** Client-side `fflate` archive handling that unwraps single root directories, strips `__MACOSX/` metadata, rejects path traversal (`../`, absolute paths, NUL bytes), detects the main `.tex` file, and auto-selects `XeLaTeX` when `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont` appear.
 
 ### 6.4 Editor & Crisp PDF Preview (`EditorPane.tsx`, `PdfPreviewPane.tsx`)
 

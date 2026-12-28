@@ -101,7 +101,7 @@ function installMemoryLocalStorage(): void {
   });
 }
 
-function createValidOverleafZip(): File {
+function createValidZip(): File {
   const bytes = zipSync({
     'my-thesis/main.tex': strToU8(
       '\\documentclass{article}\n\\begin{document}\nHello texys!\n\\end{document}\n',
@@ -173,10 +173,10 @@ describe('LandingPage', () => {
     );
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('TeXys — sexy, blindingly fast LaTeX in your browser.');
+    expect(h1).toHaveTextContent('TeXys — a fast LaTeX editor in your browser.');
 
     expect(
-      screen.getByText(/TeXys is a sexy, fast LaTeX editor powered by local WebAssembly/i),
+      screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i),
     ).toBeInTheDocument();
     expect(screen.getByText('180 ms')).toBeInTheDocument();
     expect(screen.getByText('cached .fmt')).toBeInTheDocument();
@@ -190,10 +190,10 @@ describe('LandingPage', () => {
     expect(screen.getByText(/Unicode Typography with Project Fonts/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'SyncTeX Jump' }));
-    expect(screen.getByText(/Overleaf Archive Imported in One Drop/)).toBeInTheDocument();
+    expect(screen.getByText(/ZIP Archive Import/)).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: /Start Writing/i })).toHaveAttribute('href', '/editor');
-    expect(screen.getByRole('button', { name: /Import Overleaf \.zip/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Import \.zip/i })).toBeInTheDocument();
 
     const table = screen.getByRole('table');
     const headers = within(table)
@@ -270,12 +270,12 @@ describe('LandingPage', () => {
     expect(window.localStorage.getItem('texys-theme')).toBe('light');
   });
 
-  it('imports a valid Overleaf .zip from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {
+  it('imports a valid ZIP archive from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {
     const user = userEvent.setup();
     render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
 
-    const fileInput = screen.getByLabelText('Import Overleaf ZIP archive');
-    const zipFile = createValidOverleafZip();
+    const fileInput = screen.getByLabelText('Import ZIP archive');
+    const zipFile = createValidZip();
     await user.upload(fileInput, zipFile);
 
     await waitFor(
@@ -306,7 +306,7 @@ describe('LandingPage', () => {
     const user = userEvent.setup();
     render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
 
-    const fileInput = screen.getByLabelText('Import Overleaf ZIP archive');
+    const fileInput = screen.getByLabelText('Import ZIP archive');
     const badZip = new File([new Uint8Array([1, 2, 3, 4])], 'corrupt.zip', {
       type: 'application/zip',
     });

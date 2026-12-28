@@ -252,7 +252,7 @@ function detectEngine(files: Record<string, ProjectFileEntry>): TexEngine {
   return 'pdflatex';
 }
 
-export async function importOverleafZip(
+export async function importProjectZip(
   zipBytes: Uint8Array,
   fallbackName: string,
 ): Promise<ImportedZipProject> {

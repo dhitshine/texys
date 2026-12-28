@@ -326,7 +326,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await expect(panel).toContainText(/\.ttf|\.otf/i);
   });
 
-  test('Overleaf .zip import unwraps root, filters junk, auto-detects XeLaTeX, compiles, supports SyncTeX, and stays clean on desktop viewports', async ({
+  test('ZIP import unwraps root, filters junk, auto-detects XeLaTeX, compiles, supports SyncTeX, and stays clean on desktop viewports', async ({
     page,
   }) => {
     const pageErrors: Error[] = [];
@@ -345,7 +345,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     });
 
     const zipBytes = zipSync({
-      'overleaf-sample/main.tex': strToU8(
+      'zip-sample/main.tex': strToU8(
         [
           '\\documentclass[11pt]{article}',
           '\\usepackage{fontspec}',
@@ -357,11 +357,11 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
           '',
         ].join('\n'),
       ),
-      'overleaf-sample/chapters/intro.tex': strToU8(
-        '\\section{Introduction}\nHello from an imported Overleaf archive.\n',
+      'zip-sample/chapters/intro.tex': strToU8(
+        '\\section{Introduction}\nHello from an imported ZIP archive.\n',
       ),
       '__MACOSX/._main.tex': strToU8('junk'),
-      'overleaf-sample/.DS_Store': strToU8('junk'),
+      'zip-sample/.DS_Store': strToU8('junk'),
       '../traversal.tex': strToU8('unsafe'),
     });
 
@@ -370,14 +370,14 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await expect(page.getByLabel('Active project')).toBeVisible();
 
     await page.getByLabel('Import project ZIP file').setInputFiles({
-      name: 'overleaf-sample.zip',
+      name: 'zip-sample.zip',
       mimeType: 'application/zip',
       buffer: Buffer.from(zipBytes),
     });
 
     await expect(
       page.locator('select[aria-label="Active project"] option:checked'),
-    ).toHaveText('overleaf-sample');
+    ).toHaveText('zip-sample');
     await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
     await expect(page.getByLabel('Main TeX file')).toHaveValue('main.tex');
 

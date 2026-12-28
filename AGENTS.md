@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**TeXys** is an open-source (MIT), local-first browser LaTeX IDE powered by WebAssembly (TeX Live 2026 via BusyTeX). It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects directly inside a browser Web Worker—using Vite + React 19, CodeMirror 6, PDF.js, IndexedDB, and Overleaf `.zip` import/export—with no compile server or cloud timeout paywalls.
+**TeXys** is an open-source (MIT), local-first browser LaTeX IDE powered by WebAssembly (TeX Live 2026 via BusyTeX). It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects directly inside a browser Web Worker—using Vite + React 19, CodeMirror 6, PDF.js, IndexedDB, and `.zip` import/export—with no compile server or cloud timeout paywalls.
 
 ## Reference Pointers
 
@@ -31,6 +31,11 @@ Read the target document before modifying anything in its branch:
 - **Isolated pane zoom:** Keep `Ctrl/Cmd + scroll` and `Ctrl/Cmd +/-/0` scoped to `EditorPane` (`--editor-font-size`, `10–28px`, persisted in `localStorage`) and `PdfPreviewPane` (non-passive `wheel` + cursor-anchored `useLayoutEffect`) without zooming `window.visualViewport` or stealing focus between panes.
 - **CodeMirror lint markers:** Preserve the `content: none` CSS overrides on `.cm-lint-marker-*` in `EditorPane.tsx` so token-colored dots replace `@codemirror/lint`'s hardcoded SVG icons.
 - **Repository links:** Route all GitHub and self-hosting URLs through `resolveTeXysLinks()` in `apps/web/src/config/links.ts` so forks and private deployments can override or disable them via `VITE_TEXYS_REPO_URL`.
+
+## Commit & Pull Request Conventions
+
+- **Conventional Commits titles:** Title every commit and pull request in Conventional Commits form: `<type>(<scope>): <summary>`. Use types such as `feat`, `fix`, `docs`, `refactor`, `test`, and `chore`. Keep the summary in the imperative mood and lowercase. Example: `fix(engine-wasm): invalidate .fmt cache on runtime URL change`.
+- **Tools are not authors:** Do not add `Co-authored-by` or any similar trailer that names an AI tool in commit messages. Do not add tool attribution lines to pull request bodies. The human author is the only author.
 
 ## Completion Criteria
 

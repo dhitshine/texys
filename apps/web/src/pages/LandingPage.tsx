@@ -165,8 +165,8 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Incremental Format Caching in WebAssembly',
     paperAuthor: 'TeXys Research Group',
     paperSection: '2. Incremental Compilation',
-    paperBodyBefore: 'Only modified deltas cross the worker boundary while preambles stay frozen:',
-    paperHighlight: 'T_warm = T_fmt + T_body ≪ T_cold  (21.6× faster)',
+    paperBodyBefore: 'Only changed files are sent to the worker. The preamble stays cached:',
+    paperHighlight: 'T_warm = T_fmt + T_body (21.6× faster)',
     paperFormula: 'Δ(S_t) = { f ∈ S_t | sha256(f) ≠ h_{t-1}(f) }',
     paperFooterLeft: 'Zero white flash',
     paperFooterRight: '2× crisp canvas',
@@ -253,7 +253,7 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Unicode Typography with Project Fonts',
     paperAuthor: 'TeXys XeLaTeX Studio',
     paperSection: 'Custom OpenType & TrueType',
-    paperBodyBefore: 'Uploaded .ttf and .otf files mirror straight into fontconfig inside WASM:',
+    paperBodyBefore: 'Uploaded .ttf and .otf files are added to fontconfig in the worker:',
     paperHighlight: 'α, β, Ω — Привет, мир — café & Größe',
     paperFormula: '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε',
     paperFooterLeft: 'Warm VFS',
@@ -263,7 +263,7 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
     id: 'synctex',
     tabLabel: 'SyncTeX Jump',
     engineLabel: 'pdfLaTeX',
-    projectName: 'overleaf-import',
+    projectName: 'zip-import',
     activeFile: 'chapters/results.tex',
     secondaryFile: 'main.tex',
     telemetryValue: 'Line 14',
@@ -316,14 +316,14 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
         ],
       },
     ],
-    paperTitle: 'Overleaf Archive Imported in One Drop',
+    paperTitle: 'ZIP Archive Import',
     paperAuthor: 'Bidirectional SyncTeX',
     paperSection: '4. Measured Benchmarks',
-    paperBodyBefore: 'Stripped preamble lines are padded with exact comment newlines:',
+    paperBodyBefore: 'Stripped preamble lines are replaced with comment newlines to keep line numbers aligned:',
     paperHighlight: 'after preamble caching via .fmt.',
     paperFormula: 'Editor line 14  <->  PDF page 1 (x: 72pt, y: 214pt)',
-    paperFooterLeft: 'Ctrl/Cmd+J forward',
-    paperFooterRight: 'Double-click inverse',
+    paperFooterLeft: 'Ctrl/Cmd+J: editor to PDF',
+    paperFooterRight: 'Double-click: PDF to editor',
   },
 ];
 
@@ -346,52 +346,52 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
     local: { text: 'None', tone: 'good' },
   },
   {
-    capability: 'Setup & install size',
-    texys: { text: '0 MB install (lazy CDN bundles)', tone: 'good' },
-    overleaf: { text: '0 MB install', tone: 'good' },
+    capability: 'Setup and install size',
+    texys: { text: 'No install (loads packages on demand)', tone: 'good' },
+    overleaf: { text: 'No install', tone: 'good' },
     local: { text: 'Multi-GB TeX Live install', tone: 'limited' },
   },
   {
     capability: 'Repeat body edit speed',
-    texys: { text: 'Sub-second warm .fmt cache (21× faster)', tone: 'good' },
-    overleaf: { text: 'Cloud queue + full preamble', tone: 'limited' },
-    local: { text: 'Fast (with manual scripts)', tone: 'neutral' },
+    texys: { text: '0.6 s with cached .fmt (21.6× faster)', tone: 'good' },
+    overleaf: { text: 'Cloud queue and full preamble', tone: 'limited' },
+    local: { text: 'Fast with manual scripts', tone: 'neutral' },
   },
   {
-    capability: 'Engines supported',
-    texys: { text: 'pdfLaTeX & XeLaTeX (TL 2026)', tone: 'good' },
+    capability: 'Engines',
+    texys: { text: 'pdfLaTeX and XeLaTeX (TeX Live 2026)', tone: 'good' },
     overleaf: { text: 'pdfLaTeX, XeLaTeX, LuaLaTeX', tone: 'good' },
     local: { text: 'All TeX Live engines', tone: 'good' },
   },
   {
-    capability: 'Custom .ttf / .otf fonts',
-    texys: { text: 'Yes (project upload + XeLaTeX)', tone: 'good' },
+    capability: 'Custom fonts',
+    texys: { text: 'Upload .ttf or .otf for XeLaTeX', tone: 'good' },
     overleaf: { text: 'Yes', tone: 'good' },
     local: { text: 'Yes', tone: 'good' },
   },
   {
     capability: 'Offline usage',
-    texys: { text: 'In-session once cached (OPFS)', tone: 'good' },
-    overleaf: { text: 'No (always online)', tone: 'limited' },
+    texys: { text: 'In-session offline rebuilds (OPFS)', tone: 'good' },
+    overleaf: { text: 'No, always online', tone: 'limited' },
     local: { text: 'Yes', tone: 'good' },
   },
   {
-    capability: 'Privacy & data locality',
-    texys: { text: 'Local-first (IndexedDB / OPFS)', tone: 'good' },
+    capability: 'Data storage',
+    texys: { text: 'Your browser (IndexedDB and OPFS)', tone: 'good' },
     overleaf: { text: 'Cloud servers', tone: 'neutral' },
-    local: { text: 'Local disk', tone: 'good' },
+    local: { text: 'Your disk', tone: 'good' },
   },
   {
-    capability: 'Overleaf .zip compatibility',
-    texys: { text: 'One-drop import & export', tone: 'good' },
-    overleaf: { text: 'Native', tone: 'good' },
-    local: { text: 'Manual unzip / zip', tone: 'neutral' },
+    capability: 'ZIP import and export',
+    texys: { text: 'Import and export .zip', tone: 'good' },
+    overleaf: { text: 'Import and export', tone: 'good' },
+    local: { text: 'Manual zip and unzip', tone: 'neutral' },
   },
   {
-    capability: 'License & self-hosting',
-    texys: { text: 'MIT (static host, no COOP/COEP)', tone: 'good' },
-    overleaf: { text: 'AGPL server / paid cloud', tone: 'neutral' },
-    local: { text: 'LPPL / GPL distributions', tone: 'neutral' },
+    capability: 'License and self-hosting',
+    texys: { text: 'MIT, static hosting without COOP/COEP', tone: 'good' },
+    overleaf: { text: 'AGPL server or paid cloud', tone: 'neutral' },
+    local: { text: 'LPPL or GPL distributions', tone: 'neutral' },
   },
 ];
 
@@ -399,35 +399,35 @@ const ARCHITECTURE_PILLARS = [
   {
     metric: 'L1 RAM (2) / L2 OPFS (250 MB)',
     title: 'Multi-File .fmt Caching',
-    body: 'Transitively hashes preamble files, \\input chains, and local .cls/.sty dependencies into reusable pdfLaTeX format snapshots. Stripped preamble lines are padded with comment newlines so diagnostics and SyncTeX stay aligned 1-to-1.',
+    body: 'Hashes preamble.tex, \\input chains, and local .cls or .sty files into reusable pdfLaTeX format snapshots. Stripped preamble lines are replaced with comment newlines so diagnostics and SyncTeX keep 1-to-1 line numbers.',
   },
   {
     metric: 'SHA-256 deltas / Max 3 passes',
     title: 'Warm VFS & Smart Passes',
-    body: 'Syncs only changed file hashes across the worker boundary while keeping .aux and .bbl state warm. Skips redundant BibTeX and non-final xdvipdfmx runs, and serves unchanged documents straight from the Merkle PDF cache.',
+    body: 'Sends only changed file hashes to the worker and keeps .aux and .bbl state warm. Skips BibTeX when citations did not change, skips xdvipdfmx before the final pass, and reuses cached PDFs when nothing changed.',
   },
   {
     metric: 'Zero SharedArrayBuffer lock-in',
     title: 'Lazy TeX Live 2026 Offline Cache',
-    body: 'Streams TeX Live 2026 bundles and CTAN packages on demand from an overridable public CDN without COOP/COEP headers. Cached bundles and compiled formats persist in worker storage for instant in-session offline rebuilds.',
+    body: 'Loads TeX Live 2026 bundles and CTAN packages on demand from a configurable CDN. Cached bundles and formats stay in worker storage for offline rebuilds, with no COOP or COEP headers.',
   },
 ] as const;
 
 const STUDIO_HIGHLIGHTS = [
   {
     icon: TextAa,
-    title: 'Dual Engines: pdfLaTeX & XeLaTeX',
-    body: 'Switch engines per project in one click. Bundle custom .ttf, .otf, .ttc, or .pfb fonts with specimen previews and actionable missing-font diagnostics.',
+    title: 'pdfLaTeX and XeLaTeX',
+    body: 'Switch engines per project. Upload .ttf, .otf, .ttc, or .pfb fonts and get a hint when a font is missing.',
   },
   {
     icon: Crosshair,
-    title: 'Crisp Zoom & Bidirectional SyncTeX',
-    body: 'Supersampled 2×+ PDF rendering with isolated Ctrl/Cmd + scroll zoom for both the LaTeX editor and PDF viewer, plus Ctrl/Cmd+J and double-click SyncTeX jumps.',
+    title: 'Zoom and Bidirectional SyncTeX',
+    body: 'Renders PDFs at 2× or higher. Zoom the editor and PDF preview separately with Ctrl/Cmd + scroll. Press Ctrl/Cmd+J or double-click to jump between source and PDF.',
   },
   {
     icon: UploadSimple,
-    title: 'Overleaf .zip & Local-First Storage',
-    body: 'Drop any multi-file Overleaf archive directly into IndexedDB with automatic root unwrapping and engine detection. Export clean .zip bundles or PDFs anytime.',
+    title: 'ZIP Import and Local Storage',
+    body: 'Drop a multi-file .zip archive to import it into IndexedDB. Root folders are unwrapped and the engine is detected. Export the project as .zip or PDF anytime.',
   },
 ] as const;
 
@@ -754,12 +754,12 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
 
     try {
       const bytes = await readFileBytes(file);
-      const [{ importOverleafZip }, { createProjectStore }] = await Promise.all([
+      const [{ importProjectZip }, { createProjectStore }] = await Promise.all([
         import('../services/zip-io.js'),
         import('../store/project-db.js'),
       ]);
 
-      const imported = await importOverleafZip(bytes, file.name);
+      const imported = await importProjectZip(bytes, file.name);
       const now = Date.now();
       const id =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -873,13 +873,12 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
         <section className="border-b border-border-subtle">
           <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-10 text-center sm:px-6 sm:pb-20 sm:pt-14 lg:px-8 lg:pt-16">
             <h1 className="texys-anim-lead mx-auto max-w-4xl font-[family-name:var(--font-display)] text-5xl font-normal leading-[1.02] tracking-[-0.02em] text-foreground sm:text-7xl lg:text-[5.25rem]">
-              TeXys — sexy, blindingly fast LaTeX in your browser.
+              TeXys — a fast LaTeX editor in your browser.
             </h1>
 
             <p className="texys-anim-sub mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              TeXys is a sexy, fast LaTeX editor powered by local WebAssembly. Write multi-file
-              papers with pdfLaTeX and XeLaTeX, recompile body edits in milliseconds, and never hit
-              an Overleaf timeout paywall again.
+              Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live
+              2026 in WebAssembly inside a Web Worker and saves projects in your browser.
             </p>
 
             <div className="texys-anim-cta mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -903,7 +902,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 ) : (
                   <UploadSimple size={16} aria-hidden="true" />
                 )}
-                <span>{isImporting ? 'Importing ZIP...' : 'Import Overleaf .zip'}</span>
+                <span>{isImporting ? 'Importing ZIP...' : 'Import .zip'}</span>
               </button>
 
               <input
@@ -912,7 +911,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 accept=".zip,application/zip"
                 className="hidden"
                 tabIndex={-1}
-                aria-label="Import Overleaf ZIP archive"
+                aria-label="Import ZIP archive"
                 onChange={(event) => void handleZipSelected(event)}
               />
             </div>
@@ -933,9 +932,9 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
             )}
 
             <div className="texys-anim-cta mx-auto mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
-              <span>MIT open source</span>
+              <span>MIT license</span>
               <span>TeX Live 2026 in WebAssembly</span>
-              <span>Runs locally with zero accounts</span>
+              <span>No account needed</span>
             </div>
 
             <LiveTypesettingStage />
@@ -949,19 +948,18 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="lg:col-span-5" ref={benchmarkRef}>
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
-                Built so every edit feels instantaneous.
+                Repeat compiles skip the preamble.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Standard browser TeX runners re-parse your entire preamble on every save. TeXys
-                freezes your multi-file preamble into a live format image and streams only what
-                changed.
+                Most browser TeX runners re-parse the preamble on every save. TeXys caches it in a
+                .fmt snapshot and sends only changed files to the worker.
               </p>
 
               <div className="mt-8 space-y-5 border-t border-border-subtle pt-6">
                 <div>
                   <div className="flex items-baseline justify-between text-xs">
                     <span className="font-medium text-muted-foreground">
-                      Cold multi-file academic paper
+                      Cold compile of a multi-file paper
                     </span>
                     <span className="font-mono text-muted-foreground tabular-nums">13.9 s</span>
                   </div>
@@ -976,7 +974,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 <div>
                   <div className="flex items-baseline justify-between text-xs">
                     <span className="font-semibold text-foreground">
-                      Warm body edit (.fmt cached)
+                      Body edit with cached .fmt
                     </span>
                     <span className="font-mono font-semibold text-accent-foreground tabular-nums">
                       0.6 s (21.6× faster)
@@ -993,7 +991,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 <div>
                   <div className="flex items-baseline justify-between text-xs">
                     <span className="font-medium text-foreground">
-                      Unchanged reopen (Merkle PDF cache)
+                      Reopen with no changes (cached PDF)
                     </span>
                     <span className="font-mono font-medium text-success tabular-nums">
                       &lt; 50 ms
@@ -1036,11 +1034,11 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
-                How TeXys compares to cloud and desktop setups.
+                How TeXys compares.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Zero install friction like a web editor, local execution freedom like desktop TeX
-                Live, and honest trade-offs.
+                TeXys runs in the browser with no install. The table lists where it differs from
+                Overleaf and a local TeX Live setup.
               </p>
             </div>
 
@@ -1115,7 +1113,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
         >
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <h2 className="max-w-2xl font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
-              Crafted for real multi-file papers and theses.
+              Built for multi-file papers and theses.
             </h2>
 
             <div className="mt-10 grid grid-cols-1 gap-8 border-t border-border-subtle pt-10 md:grid-cols-3">
@@ -1145,11 +1143,12 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
           <div className="flex flex-col justify-between gap-6 rounded-2xl border border-border-subtle bg-background p-6 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-2xl">
               <h2 className="font-[family-name:var(--font-display)] text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">
-                Open source, MIT licensed, and ready to self-host.
+                MIT licensed and self-hostable.
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                Deploy the static bundle anywhere with no COOP/COEP headers required. Override every
-                TeX Live 2026 bundle, WASM binary, and CTAN proxy URL via environment variables.
+                Deploy <code className="font-mono text-foreground">apps/web/dist</code> to any static
+                host. No COOP or COEP headers are required. Set <code className="font-mono text-foreground">VITE_TEXYS_*</code> variables
+                to point at your own bundles, WASM binaries, and CTAN proxy.
               </p>
             </div>
 
@@ -1189,7 +1188,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
           <div className="mt-8 flex flex-col gap-3 border-t border-border-subtle pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p className="leading-relaxed">
               <strong className="font-semibold text-foreground">TeXys</strong> is released under the
-              MIT License. Built on open-source MIT TeX Live WASM primitives from{' '}
+              MIT License. Built on{' '}
               <a
                 href="https://github.com/SiglumProject/siglum"
                 target="_blank"

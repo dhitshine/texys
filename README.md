@@ -1,13 +1,13 @@
 # TeXys
 
-TeXys is a sexy, fast, local-first LaTeX IDE that runs in your browser. It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects with TeX Live 2026 compiled to WebAssembly inside a Web Worker. There is no compile server, no queue, and no timeout paywall. Projects live in your browser's IndexedDB.
+TeXys is a fast, local-first LaTeX IDE that runs in your browser. It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects with TeX Live 2026 compiled to WebAssembly inside a Web Worker. There is no compile server, no queue, and no timeout paywall. Projects live in your browser's IndexedDB.
 
 ## What it does
 
 - **Compiles in the browser.** Both engines run in a plain ES module Web Worker. You need no `SharedArrayBuffer` and no COOP or COEP headers.
 - **Repeats compiles quickly.** `pdfLaTeX` preambles are cached as `.fmt` snapshots in worker RAM and OPFS. `XeLaTeX` reuses the warm worker VFS, `.aux` and `.bbl` state, and the `fontconfig` cache.
 - **Handles multi-file projects.** The workspace has a file tree, main file selection, drag-and-drop uploads, and IndexedDB storage across multiple projects.
-- **Imports and exports Overleaf `.zip` files.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
+- **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
 - **Reports diagnostics.** CodeMirror shows inline lint markers. The Problems list links to the failing line and explains missing fonts.
 - **Syncs editor and PDF both ways.** Press `Ctrl/Cmd+J` to jump from the editor to the PDF. Double-click a PDF page to jump back to the source line.
 - **Renders PDFs without white flashes.** PDF.js draws pages offscreen at `>= 2x` supersampling and swaps the finished canvas atomically.
@@ -19,7 +19,7 @@ TeXys is a `pnpm` workspace with three packages.
 
 | Workspace | Role |
 | --- | --- |
-| `apps/web` | Vite, React 19, and Tailwind v4 frontend. Serves the landing page at `/` and the IDE at `/editor`. Owns IndexedDB storage and Overleaf `.zip` I/O. |
+| `apps/web` | Vite, React 19, and Tailwind v4 frontend. Serves the landing page at `/` and the IDE at `/editor`. Owns IndexedDB storage and `.zip` archive I/O. |
 | `packages/compiler-core` | Engine-agnostic `CompilerAdapter` contract, SHA-256 hashing, preamble dependency graph, TeX log parser, and SyncTeX parser. |
 | `packages/engine-wasm` | `@siglum/engine` runtime and bundle integration, BusyTeX Web Worker, `.fmt` cache, and pass planner. |
 
