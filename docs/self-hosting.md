@@ -1,6 +1,6 @@
-# Self-Hosting texys
+# Self-Hosting TeXys
 
-**texys** builds into a purely static SPA (`apps/web/dist`) with zero server-side compilation compute and no `SharedArrayBuffer` / COOP / COEP header requirements.
+**TeXys** builds into a purely static SPA (`apps/web/dist`) with zero server-side compilation compute and no `SharedArrayBuffer` / COOP / COEP header requirements.
 
 ## Environment Variables (`VITE_TEXYS_*`)
 

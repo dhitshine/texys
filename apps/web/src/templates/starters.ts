@@ -4,7 +4,7 @@ import type { ProjectData, ProjectFileEntry } from '../store/project-db.js';
 const ACADEMIC_MAIN_TEX = `\\input{preamble}
 
 \\title{Incremental Format Caching for Browser-Based TeX Compilation}
-\\author{texys Research Group}
+\\author{TeXys Research Group}
 \\date{\\today}
 
 \\begin{document}
@@ -45,9 +45,9 @@ const ACADEMIC_PREAMBLE_TEX = `\\documentclass[11pt]{article}
 `;
 
 const ACADEMIC_CUSTOM_STY = `\\NeedsTeXFormat{LaTeX2e}
-\\ProvidesPackage{custom}[2026/12/27 texys starter macros]
+\\ProvidesPackage{custom}[2026/12/27 TeXys starter macros]
 
-\\newcommand{\\texys}{\\textsc{texys}}
+\\newcommand{\\texys}{\\textsc{TeXys}}
 \\newcommand{\\R}{\\mathbb{R}}
 \\newcommand{\\E}{\\mathbb{E}}
 
@@ -132,7 +132,7 @@ const XELATEX_MAIN_TEX = `\\documentclass[11pt]{article}
 \\setmainfont{DejaVuSans}[Path=fonts/, Extension=.ttf]
 
 \\title{Unicode Typography with Custom Project Fonts}
-\\author{texys XeLaTeX Starter}
+\\author{TeXys XeLaTeX Starter}
 \\date{\\today}
 
 \\begin{document}

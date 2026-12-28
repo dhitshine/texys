@@ -133,8 +133,14 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Write LaTeX anywhere.');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
     await assertNoHorizontalOverflow(page, '/ @ 1440x900');
+
+    await page.getByRole('tab', { name: 'XeLaTeX Fonts' }).click();
+    await expect(page.getByRole('tab', { name: 'XeLaTeX Fonts' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
@@ -142,10 +148,15 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.getByRole('button', { name: 'Switch to dark theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await assertNoHorizontalOverflow(page, '/ @ 768x1024');
+
     await page.setViewportSize({ width: 375, height: 812 });
     await assertNoHorizontalOverflow(page, '/ @ 375x812');
 
-    const heavyRequests = requestedUrls.filter((url) => /busytex\.wasm|pdf\.worker/i.test(url));
+    const heavyRequests = requestedUrls.filter((url) =>
+      /busytex\.wasm|pdf\.worker|EditorPage-/i.test(url),
+    );
     expect(heavyRequests, `Unexpected heavy bundles loaded on /: ${heavyRequests.join(', ')}`).toEqual(
       [],
     );
@@ -235,6 +246,37 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       stillConnected: true,
       detachedDuringCompile: false,
     });
+
+    // Verify supersampled crisp canvas backing store (>= 2x CSS width) and isolated pane zoom
+    const canvasResolution = await page.evaluate(() => {
+      const canvas = document.querySelector('[data-testid="pdf-page-1"] canvas') as HTMLCanvasElement | null;
+      if (!canvas) return null;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        backingWidth: canvas.width,
+        cssWidth: Math.round(rect.width),
+        ratio: rect.width > 0 ? canvas.width / rect.width : 0,
+      };
+    });
+    expect(canvasResolution).not.toBeNull();
+    expect(canvasResolution!.ratio).toBeGreaterThanOrEqual(1.9);
+
+    // Editor Ctrl+= zooms editor font size only (not browser page)
+    await editor.click();
+    await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
+    await page.keyboard.press('ControlOrMeta+Equal');
+    await expect(page.getByTestId('editor-font-size')).toHaveText('14px');
+    await page.keyboard.press('ControlOrMeta+0');
+    await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
+
+    // PDF preview Ctrl+wheel zooms PDF pane only
+    const pdfZoomBefore = await page.getByTestId('pdf-zoom-percent').textContent();
+    await page.locator('[data-testid="pdf-scroll-container"]').evaluate((el) => {
+      el.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    await expect(page.getByTestId('pdf-zoom-percent')).not.toHaveText(pdfZoomBefore ?? '');
   });
 
   test('XeLaTeX compiles custom project fonts and emits an actionable diagnostic for missing OS fonts', async ({

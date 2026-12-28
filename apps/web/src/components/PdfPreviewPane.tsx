@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
 import {
   ArrowsHorizontal,
   DownloadSimple,
@@ -64,12 +72,22 @@ const MIN_ZOOM = ZOOM_PRESETS[0]!;
 const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1]!;
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
 const EAGER_SIZE_SCAN_LIMIT = 30;
+const MIN_OUTPUT_SCALE = 2;
 const MAX_DPR = 3;
+const MAX_CANVAS_PIXELS = 16_777_216;
 const HIGHLIGHT_DURATION_MS = 2200;
 const MIN_POINT_BOX_WIDTH_PX = 24;
 const MIN_POINT_BOX_HEIGHT_PX = 14;
 const DEFAULT_PAGE_WIDTH_PT = 612;
 const DEFAULT_PAGE_HEIGHT_PT = 792;
+
+interface ZoomAnchor {
+  prevScale: number;
+  cursorOffsetX: number;
+  cursorOffsetY: number;
+  contentX: number;
+  contentY: number;
+}
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
@@ -82,6 +100,15 @@ function getSafeDpr(): number {
   if (typeof window === 'undefined') return 1;
   const raw = window.devicePixelRatio || 1;
   return Math.max(1, Math.min(raw, MAX_DPR));
+}
+
+function computeOutputScale(cssWidth: number, cssHeight: number, dpr: number): number {
+  // Supersample at >= 2x so fine TeX serifs stay sharp even on 1x monitors and Fit Width < 100%,
+  // while staying within safe GPU canvas pixel limits at high zoom (e.g. 400%).
+  const desired = Math.max(MIN_OUTPUT_SCALE, Math.min(dpr, MAX_DPR));
+  const area = Math.max(1, cssWidth * cssHeight);
+  const maxSafe = Math.sqrt(MAX_CANVAS_PIXELS / area);
+  return Math.max(1, Math.min(desired, maxSafe));
 }
 
 function isRenderCancelled(error: unknown): boolean {
@@ -137,11 +164,15 @@ export function PdfPreviewPane({
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
   const [customScale, setCustomScale] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [dpr, setDpr] = useState<number>(() => getSafeDpr());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<SyncTexHighlightTarget | null>(null);
 
   const mountedRef = useRef(true);
+  const sectionRef = useRef<HTMLElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const isPointerInsideRef = useRef(false);
+  const pendingZoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const pageElementRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
 
@@ -186,9 +217,11 @@ export function PdfPreviewPane({
     return Math.round(rawFit * 100) / 100;
   }, [containerWidth, customScale, widestPageWidthPt, zoomMode]);
 
-  const dpr = getSafeDpr();
   const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 100)}`;
   activeKeyRef.current = currentRenderKey;
+
+  const dprRef = useRef(dpr);
+  dprRef.current = dpr;
 
   const effectiveScaleRef = useRef(effectiveScale);
   effectiveScaleRef.current = effectiveScale;
@@ -329,16 +362,23 @@ export function PdfPreviewPane({
         });
 
         const renderViewport = pageProxy.getViewport({ scale });
-        const pixelRatio = getSafeDpr();
-        const offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = Math.max(1, Math.floor(renderViewport.width * pixelRatio));
-        offscreenCanvas.height = Math.max(1, Math.floor(renderViewport.height * pixelRatio));
+        const cssWidth = Math.max(1, Math.round(renderViewport.width));
+        const cssHeight = Math.max(1, Math.round(renderViewport.height));
+        const outputScale = computeOutputScale(cssWidth, cssHeight, dprRef.current);
+        const backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
+        const backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
 
+        const offscreenCanvas = document.createElement('canvas');
+        offscreenCanvas.width = backingWidth;
+        offscreenCanvas.height = backingHeight;
+
+        const scaleX = backingWidth / renderViewport.width;
+        const scaleY = backingHeight / renderViewport.height;
         const background = getPdfPageBackgroundColor();
         const renderTask = pageProxy.render({
           canvas: offscreenCanvas,
           viewport: renderViewport,
-          transform: pixelRatio !== 1 ? [pixelRatio, 0, 0, pixelRatio, 0, 0] : undefined,
+          transform: [scaleX, 0, 0, scaleY, 0, 0],
           background,
         });
         entry.task = renderTask;
@@ -358,13 +398,14 @@ export function PdfPreviewPane({
         if (visibleCanvas) {
           const visibleCtx = visibleCanvas.getContext('2d');
           if (visibleCtx) {
-            // Avoid buffer reallocation on same-size redraws; resize + drawImage execute in one paint turn.
+            // Avoid buffer reallocation on same-size redraws; resize + 1:1 blit execute in one paint turn.
             if (visibleCanvas.width !== offscreenCanvas.width) {
               visibleCanvas.width = offscreenCanvas.width;
             }
             if (visibleCanvas.height !== offscreenCanvas.height) {
               visibleCanvas.height = offscreenCanvas.height;
             }
+            visibleCtx.imageSmoothingEnabled = false;
             visibleCtx.drawImage(offscreenCanvas, 0, 0);
           }
         }
@@ -406,6 +447,126 @@ export function PdfPreviewPane({
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
+
+  // Re-render sharply if display DPR changes (moving monitors or browser zoom).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncDpr = () => {
+      const next = getSafeDpr();
+      setDpr((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('resize', syncDpr);
+
+    let mediaQuery: MediaQueryList | null = null;
+    if (typeof window.matchMedia === 'function') {
+      mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      mediaQuery.addEventListener?.('change', syncDpr);
+    }
+
+    return () => {
+      window.removeEventListener('resize', syncDpr);
+      mediaQuery?.removeEventListener?.('change', syncDpr);
+    };
+  }, [dpr]);
+
+  // Preserve the document point under the pointer/viewport center across zoom changes.
+  useLayoutEffect(() => {
+    const anchor = pendingZoomAnchorRef.current;
+    const container = scrollContainerRef.current;
+    if (!anchor || !container || anchor.prevScale <= 0) return;
+    pendingZoomAnchorRef.current = null;
+    const ratio = effectiveScale / anchor.prevScale;
+    container.scrollLeft = Math.max(0, Math.round(anchor.contentX * ratio - anchor.cursorOffsetX));
+    container.scrollTop = Math.max(0, Math.round(anchor.contentY * ratio - anchor.cursorOffsetY));
+  }, [effectiveScale]);
+
+  const applyAnchoredZoom = useCallback(
+    (nextScale: number, clientX?: number, clientY?: number) => {
+      const clamped = Math.round(clampScale(nextScale) * 1000) / 1000;
+      const container = scrollContainerRef.current;
+      if (container && pagesCountRef.current > 0) {
+        const rect = container.getBoundingClientRect();
+        const cursorOffsetX =
+          clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
+        const cursorOffsetY =
+          clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
+        pendingZoomAnchorRef.current = {
+          prevScale: effectiveScaleRef.current,
+          cursorOffsetX,
+          cursorOffsetY,
+          contentX: container.scrollLeft + cursorOffsetX,
+          contentY: container.scrollTop + cursorOffsetY,
+        };
+      }
+      setZoomMode('custom');
+      setCustomScale(clamped);
+    },
+    [],
+  );
+
+  // Intercept Ctrl/Cmd + scroll wheel (and trackpad pinch) inside the PDF viewport.
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (pagesCountRef.current <= 0) return;
+
+      const current = effectiveScaleRef.current;
+      const isFinePinch = event.deltaMode === 0 && Math.abs(event.deltaY) < 40;
+      const next = isFinePinch
+        ? clampScale(current * Math.exp(-event.deltaY * 0.01))
+        : stepZoom(current, event.deltaY < 0 ? 'in' : 'out');
+      applyAnchoredZoom(next, event.clientX, event.clientY);
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [applyAnchoredZoom]);
+
+  // Intercept Ctrl/Cmd + / - / 0 when PDF preview is focused or hovered (without stealing editor focus).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
+      const isZoomIn = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd';
+      const isZoomOut = event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract';
+      const isReset = event.key === '0' || event.code === 'Numpad0';
+      if (!isZoomIn && !isZoomOut && !isReset) return;
+
+      const section = sectionRef.current;
+      const activeEl = document.activeElement;
+      const pdfFocused = Boolean(section && activeEl && section.contains(activeEl));
+      const editorFocused = Boolean(
+        activeEl instanceof Element && activeEl.closest('[data-testid="codemirror-host"]'),
+      );
+      if (!pdfFocused && !(isPointerInsideRef.current && !editorFocused)) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      if (pagesCountRef.current <= 0) return;
+
+      if (isReset) {
+        setZoomMode('fit-width');
+      } else if (isZoomIn) {
+        applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'in'));
+      } else {
+        applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'out'));
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [applyAnchoredZoom]);
 
   // Load new PDF documents offscreen and swap cleanly once metadata is ready.
   useEffect(() => {
@@ -714,15 +875,11 @@ export function PdfPreviewPane({
   }, [cancelInFlightRender]);
 
   const handleZoomIn = () => {
-    const next = stepZoom(effectiveScale, 'in');
-    setZoomMode('custom');
-    setCustomScale(next);
+    applyAnchoredZoom(stepZoom(effectiveScale, 'in'));
   };
 
   const handleZoomOut = () => {
-    const next = stepZoom(effectiveScale, 'out');
-    setZoomMode('custom');
-    setCustomScale(next);
+    applyAnchoredZoom(stepZoom(effectiveScale, 'out'));
   };
 
   const handleFitWidth = () => {
@@ -756,8 +913,19 @@ export function PdfPreviewPane({
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       aria-label="PDF preview"
-      className="flex h-full min-h-0 min-w-0 flex-col bg-pdf-backdrop text-foreground"
+      onPointerEnter={() => {
+        isPointerInsideRef.current = true;
+      }}
+      onPointerLeave={() => {
+        isPointerInsideRef.current = false;
+      }}
+      onMouseDown={() => {
+        sectionRef.current?.focus({ preventScroll: true });
+      }}
+      className="flex h-full min-h-0 min-w-0 flex-col bg-pdf-backdrop text-foreground outline-none"
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2.5">
         <span
@@ -773,6 +941,7 @@ export function PdfPreviewPane({
             onClick={handleZoomOut}
             disabled={!canZoomOut}
             aria-label="Zoom out"
+            title="Zoom out (Ctrl/Cmd -)"
             className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
           >
             <MagnifyingGlassMinus size={15} aria-hidden="true" />
@@ -790,6 +959,7 @@ export function PdfPreviewPane({
             onClick={handleZoomIn}
             disabled={!canZoomIn}
             aria-label="Zoom in"
+            title="Zoom in (Ctrl/Cmd +)"
             className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
           >
             <MagnifyingGlassPlus size={15} aria-hidden="true" />
@@ -800,6 +970,7 @@ export function PdfPreviewPane({
             onClick={handleFitWidth}
             disabled={!hasPages}
             aria-label="Fit width"
+            title="Fit width (Ctrl/Cmd 0)"
             aria-pressed={zoomMode === 'fit-width'}
             className={`ml-0.5 inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               zoomMode === 'fit-width' && hasPages
@@ -920,7 +1091,7 @@ export function PdfPreviewPane({
                   onDoubleClick={(event) => handlePageDoubleClick(page, event)}
                   title={syncTexDoc ? 'Double-click to jump to source' : undefined}
                   style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
-                  className="relative shrink-0 select-none overflow-hidden rounded-sm border border-border-subtle bg-pdf-page shadow-md"
+                  className="relative shrink-0 select-none overflow-hidden rounded-sm bg-pdf-page shadow-md ring-1 ring-border-subtle"
                 >
                   <canvas
                     ref={(el) => {
@@ -930,7 +1101,8 @@ export function PdfPreviewPane({
                         canvasRefs.current.delete(page.pageNumber);
                       }
                     }}
-                    className="block h-full w-full"
+                    style={{ width: `${displayWidth}px`, height: `${displayHeight}px` }}
+                    className="block"
                     aria-label={`PDF page ${page.pageNumber}`}
                   />
 

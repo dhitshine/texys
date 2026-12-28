@@ -1,41 +1,43 @@
 :root {
   color-scheme: dark;
 
-  --color-background: #0F172A;
-  --color-card: #1B2336;
-  --color-primary: #1E293B;
-  --color-secondary: #334155;
-  --color-muted: #272F42;
-  --color-foreground: #F8FAFC;
-  --color-muted-foreground: #94A3B8;
-  --color-border: #475569;
-  --color-border-subtle: rgba(148, 163, 184, 0.18);
-  --color-accent: #22C55E;
-  --color-on-accent: #0F172A;
-  --color-accent-foreground: #4ADE80;
+  --color-background: #09090D;
+  --color-card: #12121A;
+  --color-primary: #181824;
+  --color-secondary: #232334;
+  --color-muted: #1D1D2B;
+  --color-foreground: #F5F4F0;
+  --color-muted-foreground: #9D9BB0;
+  --color-border: #3B3952;
+  --color-border-subtle: rgba(157, 155, 176, 0.16);
+  --color-accent: #6355F5;
+  --color-on-accent: #FFFFFF;
+  --color-accent-foreground: #A79BFF;
+  --color-success: #34D399;
   --color-destructive: #DC2626;
   --color-on-destructive: #FFFFFF;
   --color-destructive-foreground: #FCA5A5;
   --color-warning: #F59E0B;
   --color-warning-foreground: #FCD34D;
-  --color-ring: #38BDF8;
+  --color-ring: #A79BFF;
   --color-pdf-page: #FFFFFF;
-  --color-pdf-ink: #0F172A;
-  --color-pdf-muted: #475569;
-  --color-pdf-backdrop: #0B1220;
-  --color-synctex-highlight: rgba(56, 189, 248, 0.28);
-  --color-synctex-highlight-border: #38BDF8;
+  --color-pdf-ink: #111019;
+  --color-pdf-muted: #525066;
+  --color-pdf-backdrop: #06060A;
+  --color-synctex-highlight: rgba(124, 107, 255, 0.24);
+  --color-synctex-highlight-border: #7C6BFF;
 
-  --color-syntax-keyword: #C084FC;
-  --color-syntax-command: #7DD3FC;
-  --color-syntax-comment: #94A3B8;
-  --color-syntax-math: #4ADE80;
-  --color-syntax-brace: #FCD34D;
+  --color-syntax-keyword: #C4B5FD;
+  --color-syntax-command: #93C5FD;
+  --color-syntax-comment: #8E8CA3;
+  --color-syntax-math: #6EE7B7;
+  --color-syntax-brace: #FDE68A;
   --color-syntax-string: #FDBA74;
   --color-syntax-type: #67E8F9;
   --color-syntax-invalid: #FCA5A5;
 
-  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: 0.25rem;
@@ -43,53 +45,56 @@
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
 
-  --shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.35);
-  --shadow-md: 0 4px 12px rgba(2, 6, 23, 0.45);
-  --shadow-lg: 0 12px 24px rgba(2, 6, 23, 0.55);
+  --shadow-sm: 0 1px 2px rgba(3, 3, 10, 0.45);
+  --shadow-md: 0 8px 24px rgba(3, 3, 10, 0.55);
+  --shadow-lg: 0 24px 64px rgba(3, 3, 10, 0.72);
 
-  --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-expo: cubic-bezier(0.77, 0, 0.175, 1);
+  --transition-fast: 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 [data-theme='light'] {
   color-scheme: light;
 
-  --color-background: #F8FAFC;
+  --color-background: #FAFAFC;
   --color-card: #FFFFFF;
-  --color-primary: #F1F5F9;
-  --color-secondary: #E2E8F0;
-  --color-muted: #E2E8F0;
-  --color-foreground: #0F172A;
-  --color-muted-foreground: #475569;
-  --color-border: #CBD5E1;
-  --color-border-subtle: rgba(15, 23, 42, 0.12);
-  --color-accent: #15803D;
+  --color-primary: #F2F1F8;
+  --color-secondary: #E6E4F2;
+  --color-muted: #ECEAF5;
+  --color-foreground: #111019;
+  --color-muted-foreground: #525066;
+  --color-border: #CCCAD9;
+  --color-border-subtle: rgba(17, 16, 25, 0.11);
+  --color-accent: #4E3EE0;
   --color-on-accent: #FFFFFF;
-  --color-accent-foreground: #15803D;
+  --color-accent-foreground: #4232C9;
+  --color-success: #047857;
   --color-destructive: #DC2626;
   --color-on-destructive: #FFFFFF;
   --color-destructive-foreground: #B91C1C;
   --color-warning: #D97706;
-  --color-warning-foreground: #B45309;
-  --color-ring: #0369A1;
+  --color-warning-foreground: #9A4307;
+  --color-ring: #4E3EE0;
   --color-pdf-page: #FFFFFF;
-  --color-pdf-ink: #0F172A;
-  --color-pdf-muted: #475569;
-  --color-pdf-backdrop: #E2E8F0;
-  --color-synctex-highlight: rgba(3, 105, 161, 0.22);
-  --color-synctex-highlight-border: #0369A1;
+  --color-pdf-ink: #111019;
+  --color-pdf-muted: #525066;
+  --color-pdf-backdrop: #E7E6F0;
+  --color-synctex-highlight: rgba(78, 62, 224, 0.16);
+  --color-synctex-highlight-border: #4E3EE0;
 
-  --color-syntax-keyword: #7E22CE;
-  --color-syntax-command: #0369A1;
-  --color-syntax-comment: #475569;
-  --color-syntax-math: #15803D;
-  --color-syntax-brace: #B45309;
+  --color-syntax-keyword: #6D28D9;
+  --color-syntax-command: #1D4ED8;
+  --color-syntax-comment: #525066;
+  --color-syntax-math: #047857;
+  --color-syntax-brace: #9A4307;
   --color-syntax-string: #C2410C;
   --color-syntax-type: #0E7490;
   --color-syntax-invalid: #B91C1C;
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.1);
-  --shadow-lg: 0 12px 24px rgba(15, 23, 42, 0.14);
+  --shadow-sm: 0 1px 2px rgba(17, 16, 25, 0.06);
+  --shadow-md: 0 8px 24px rgba(17, 16, 25, 0.08);
+  --shadow-lg: 0 24px 64px rgba(17, 16, 25, 0.12);
 }
 
 .tabular-nums {
@@ -112,7 +117,119 @@
 }
 
 .synctex-highlight {
-  animation: synctex-highlight-fade 2200ms cubic-bezier(0.2, 0, 0, 1) forwards;
+  animation: synctex-highlight-fade 2200ms var(--ease-out-expo) forwards;
+}
+
+/* Landing page choreographed entrance & interactive stage animations (compositor-only) */
+@keyframes texys-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--texys-rise, 16px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes texys-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes texys-fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes texys-compile-beam {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes texys-line-glow {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.texys-anim-lead {
+  --texys-rise: 18px;
+  animation: texys-rise-in 620ms var(--ease-out-expo) 0ms both;
+}
+
+.texys-anim-sub {
+  --texys-rise: 12px;
+  animation: texys-rise-in 520ms var(--ease-out-expo) 90ms both;
+}
+
+.texys-anim-cta {
+  --texys-rise: 8px;
+  animation: texys-rise-in 480ms var(--ease-out-expo) 160ms both;
+}
+
+.texys-anim-stage {
+  animation: texys-stage-in 680ms var(--ease-out-expo) 210ms both;
+}
+
+.texys-anim-glow {
+  animation: texys-fade-only 700ms var(--ease-out-expo) 0ms both;
+}
+
+.texys-compile-beam {
+  transform-origin: left center;
+  animation: texys-compile-beam 650ms var(--ease-out-expo) both;
+}
+
+.texys-stage-swap {
+  animation: texys-line-glow 320ms var(--ease-out-expo) both;
+}
+
+.texys-bar-track-fill {
+  transform-origin: left center;
+  transition: transform 760ms var(--ease-out-expo);
+}
+
+.texys-press-btn {
+  transition: transform 140ms var(--ease-out-expo), opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .texys-press-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .texys-press-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -123,6 +240,22 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .texys-anim-lead,
+  .texys-anim-sub,
+  .texys-anim-cta,
+  .texys-anim-stage,
+  .texys-anim-glow,
+  .texys-stage-swap {
+    animation-name: texys-fade-only !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
+  }
+
+  .texys-compile-beam {
+    animation: none !important;
+    opacity: 0 !important;
   }
 
   .synctex-highlight {

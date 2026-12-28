@@ -1135,8 +1135,8 @@ function EditorWorkspace({
         className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground"
       >
         <div className="flex items-center gap-2 font-mono text-sm font-semibold">
-          <Lightning size={16} weight="fill" className="text-accent" aria-hidden="true" />
-          <span>texys</span>
+          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <span>TeXys</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SpinnerGap size={15} className="animate-spin text-ring" aria-hidden="true" />
@@ -1275,7 +1275,7 @@ export function EditorPage(props: EditorPageProps) {
             Desktop viewport recommended
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            The three-pane texys LaTeX IDE (file tree, CodeMirror editor, and live PDF preview) is
+            The three-pane TeXys LaTeX IDE (file tree, CodeMirror editor, and live PDF preview) is
             designed for screens at least 1024 px wide.
           </p>
           <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">

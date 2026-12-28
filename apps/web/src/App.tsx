@@ -24,13 +24,13 @@ function EditorLoadingSkeleton() {
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading texys editor"
+      aria-label="Loading TeXys editor"
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
       <div className="flex h-12 items-center justify-between border-b border-border-subtle bg-card px-3">
         <div className="flex items-center gap-2">
-          <Lightning size={16} weight="fill" className="text-accent" aria-hidden="true" />
-          <span className="font-mono text-sm font-semibold tracking-tight">texys</span>
+          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
           <span className="ml-2 h-6 w-28 animate-pulse rounded-md bg-muted" />
           <span className="h-6 w-20 animate-pulse rounded-md bg-muted" />
         </div>

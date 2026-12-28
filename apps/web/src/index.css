@@ -14,6 +14,7 @@
   --color-accent: var(--color-accent);
   --color-on-accent: var(--color-on-accent);
   --color-accent-foreground: var(--color-accent-foreground);
+  --color-success: var(--color-success);
   --color-destructive: var(--color-destructive);
   --color-on-destructive: var(--color-on-destructive);
   --color-destructive-foreground: var(--color-destructive-foreground);
@@ -36,6 +37,7 @@
   --color-syntax-type: var(--color-syntax-type);
   --color-syntax-invalid: var(--color-syntax-invalid);
 
+  --font-display: var(--font-display);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }

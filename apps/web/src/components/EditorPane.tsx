@@ -1,7 +1,18 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import {
   Crosshair,
   FileCode,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
   WarningCircle,
   X,
   XCircle,
@@ -64,6 +75,27 @@ export interface EditorPaneProps {
 }
 
 const externalSyncAnnotation = Annotation.define<boolean>();
+
+const DEFAULT_EDITOR_FONT_SIZE = 13;
+const MIN_EDITOR_FONT_SIZE = 10;
+const MAX_EDITOR_FONT_SIZE = 28;
+const EDITOR_FONT_SIZE_STORAGE_KEY = 'texys-editor-font-size';
+
+function clampEditorFontSize(size: number): number {
+  if (!Number.isFinite(size)) return DEFAULT_EDITOR_FONT_SIZE;
+  return Math.max(MIN_EDITOR_FONT_SIZE, Math.min(MAX_EDITOR_FONT_SIZE, Math.round(size)));
+}
+
+function readStoredEditorFontSize(): number {
+  if (typeof window === 'undefined') return DEFAULT_EDITOR_FONT_SIZE;
+  try {
+    const raw = window.localStorage?.getItem?.(EDITOR_FONT_SIZE_STORAGE_KEY);
+    if (!raw) return DEFAULT_EDITOR_FONT_SIZE;
+    return clampEditorFontSize(Number.parseInt(raw, 10));
+  } catch {
+    return DEFAULT_EDITOR_FONT_SIZE;
+  }
+}
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
@@ -150,7 +182,7 @@ function createEditorTheme(mode: ThemeMode) {
         backgroundColor: 'var(--color-background)',
         color: 'var(--color-foreground)',
         fontFamily: 'var(--font-mono)',
-        fontSize: '13px',
+        fontSize: 'var(--editor-font-size, 13px)',
       },
       '.cm-scroller': {
         fontFamily: 'var(--font-mono)',
@@ -342,7 +374,7 @@ function toCodeMirrorDiagnostics(
       from,
       to,
       severity: diag.severity,
-      source: 'texys',
+      source: 'TeXys',
       message: hintText ? `${diag.message}\nHint: ${hintText}` : diag.message,
       renderMessage: hintText
         ? () => {
@@ -383,10 +415,37 @@ export function EditorPane({
   onCompileShortcut,
   onSyncTexForward,
 }: EditorPaneProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
+  const isPointerInsideRef = useRef(false);
   const viewRef = useRef<EditorView | null>(null);
   const themeCompartmentRef = useRef(new Compartment());
   const tabButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const [editorFontSize, setEditorFontSize] = useState<number>(() => readStoredEditorFontSize());
+
+  const updateFontSize = useCallback((updater: (prev: number) => number) => {
+    setEditorFontSize((prev) => {
+      const next = clampEditorFontSize(updater(prev));
+      try {
+        window.localStorage?.setItem?.(EDITOR_FONT_SIZE_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors in restricted environments.
+      }
+      return next;
+    });
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    updateFontSize((prev) => prev + 1);
+  }, [updateFontSize]);
+
+  const handleZoomOut = useCallback(() => {
+    updateFontSize((prev) => prev - 1);
+  }, [updateFontSize]);
+
+  const handleZoomReset = useCallback(() => {
+    updateFontSize(() => DEFAULT_EDITOR_FONT_SIZE);
+  }, [updateFontSize]);
 
   const activePathRef = useRef<string | null>(activePath);
   const contentRef = useRef<string>(content);
@@ -596,6 +655,71 @@ export function EditorPane({
     });
   }, [theme]);
 
+  // Ask CodeMirror to re-measure line heights/gutters whenever font size changes
+  useEffect(() => {
+    viewRef.current?.requestMeasure();
+  }, [editorFontSize]);
+
+  // Intercept Ctrl/Cmd + wheel inside the LaTeX editor to zoom editor font size instead of the whole page
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (event.deltaY < 0) {
+        handleZoomIn();
+      } else if (event.deltaY > 0) {
+        handleZoomOut();
+      }
+    };
+
+    container.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      container.removeEventListener('wheel', handleWheel);
+    };
+  }, [handleZoomIn, handleZoomOut]);
+
+  // Intercept Ctrl/Cmd + / - / 0 when editor is focused or hovered (without stealing PDF preview focus)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || event.altKey) return;
+      const isZoomIn = event.key === '+' || event.key === '=' || event.code === 'NumpadAdd';
+      const isZoomOut = event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract';
+      const isReset = event.key === '0' || event.code === 'Numpad0';
+      if (!isZoomIn && !isZoomOut && !isReset) return;
+
+      const container = containerRef.current;
+      const activeEl = document.activeElement;
+      const editorFocused = Boolean(container && activeEl && container.contains(activeEl));
+      const pdfFocused = Boolean(
+        activeEl instanceof Element && activeEl.closest('section[aria-label="PDF preview"]'),
+      );
+      if (!editorFocused && !(isPointerInsideRef.current && !pdfFocused)) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (isReset) {
+        handleZoomReset();
+      } else if (isZoomIn) {
+        handleZoomIn();
+      } else {
+        handleZoomOut();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [handleZoomIn, handleZoomOut, handleZoomReset]);
+
   // Apply jumpTarget only when activePath matches and nonce has not been consumed yet
   useEffect(() => {
     const view = viewRef.current;
@@ -654,7 +778,17 @@ export function EditorPane({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div
+      ref={containerRef}
+      onPointerEnter={() => {
+        isPointerInsideRef.current = true;
+      }}
+      onPointerLeave={() => {
+        isPointerInsideRef.current = false;
+      }}
+      style={{ '--editor-font-size': `${editorFontSize}px` } as CSSProperties}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+    >
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-1.5">
         <div
           role="tablist"
@@ -732,16 +866,55 @@ export function EditorPane({
           })}
         </div>
 
-        <button
-          type="button"
-          disabled={!activePath}
-          onClick={handleJumpToPdf}
-          title="Jump to PDF (Ctrl/Cmd+J)"
-          className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
-        >
-          <Crosshair size={13} aria-hidden="true" />
-          <span>Jump to PDF</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <div
+            role="group"
+            aria-label="Editor zoom controls"
+            className="flex items-center gap-0.5 rounded-sm border border-border-subtle bg-primary/60 px-0.5"
+          >
+            <button
+              type="button"
+              onClick={handleZoomOut}
+              disabled={editorFontSize <= MIN_EDITOR_FONT_SIZE}
+              aria-label="Zoom out editor"
+              title="Zoom out editor (Ctrl/Cmd -)"
+              className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
+            >
+              <MagnifyingGlassMinus size={12} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomReset}
+              data-testid="editor-font-size"
+              aria-label={`Reset editor font size (${editorFontSize}px)`}
+              title="Reset editor zoom (Ctrl/Cmd 0)"
+              className={`h-6 cursor-pointer rounded-sm px-1 font-mono text-[11px] text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`}
+            >
+              {editorFontSize}px
+            </button>
+            <button
+              type="button"
+              onClick={handleZoomIn}
+              disabled={editorFontSize >= MAX_EDITOR_FONT_SIZE}
+              aria-label="Zoom in editor"
+              title="Zoom in editor (Ctrl/Cmd +)"
+              className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
+            >
+              <MagnifyingGlassPlus size={12} aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={!activePath}
+            onClick={handleJumpToPdf}
+            title="Jump to PDF (Ctrl/Cmd+J)"
+            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
+          >
+            <Crosshair size={13} aria-hidden="true" />
+            <span>Jump to PDF</span>
+          </button>
+        </div>
       </div>
 
       {hasActiveFile ? (

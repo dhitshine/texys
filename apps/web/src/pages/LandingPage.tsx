@@ -1,17 +1,13 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  ArrowRight,
   ArrowSquareOut,
   BookOpen,
   CheckCircle,
   Clock,
-  Cpu,
   Crosshair,
-  Database,
   FileCode,
   Folder,
   GithubLogo,
-  HardDrives,
   Lightning,
   Minus,
   Moon,
@@ -42,6 +38,40 @@ interface ComparisonRow {
 export interface LandingLinks {
   repoUrl: string | null;
   selfHostGuideUrl: string | null;
+}
+
+type StageScenarioId = 'fmt' | 'xelatex' | 'synctex';
+
+interface StageCodeToken {
+  text: string;
+  tone: 'cmd' | 'kw' | 'brace' | 'str' | 'type' | 'math' | 'comment' | 'plain';
+}
+
+interface StageCodeLine {
+  num: number;
+  highlighted?: boolean;
+  tokens: StageCodeToken[];
+}
+
+interface StageScenario {
+  id: StageScenarioId;
+  tabLabel: string;
+  engineLabel: 'pdfLaTeX' | 'XeLaTeX';
+  projectName: string;
+  activeFile: string;
+  secondaryFile: string;
+  telemetryValue: string;
+  telemetryLabel: string;
+  files: Array<{ name: string; kind: 'file' | 'folder'; active?: boolean; indented?: boolean }>;
+  codeLines: StageCodeLine[];
+  paperTitle: string;
+  paperAuthor: string;
+  paperSection: string;
+  paperBodyBefore: string;
+  paperHighlight: string;
+  paperFormula: string;
+  paperFooterLeft: string;
+  paperFooterRight: string;
 }
 
 function normalizeHttpUrl(raw: unknown): string | null {
@@ -81,6 +111,265 @@ export function resolveLandingLinks(env?: Record<string, unknown>): LandingLinks
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
+const STAGE_SCENARIOS: readonly StageScenario[] = [
+  {
+    id: 'fmt',
+    tabLabel: 'pdfLaTeX .fmt',
+    engineLabel: 'pdfLaTeX',
+    projectName: 'thesis-draft',
+    activeFile: 'chapters/method.tex',
+    secondaryFile: 'main.tex',
+    telemetryValue: '180 ms',
+    telemetryLabel: 'cached .fmt',
+    files: [
+      { name: 'main.tex', kind: 'file' },
+      { name: 'preamble.tex', kind: 'file' },
+      { name: 'custom.sty', kind: 'file' },
+      { name: 'chapters/', kind: 'folder' },
+      { name: 'method.tex', kind: 'file', active: true, indented: true },
+      { name: 'refs.bib', kind: 'file' },
+    ],
+    codeLines: [
+      {
+        num: 1,
+        tokens: [
+          { text: '\\input', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'preamble', tone: 'str' },
+          { text: '}', tone: 'brace' },
+          { text: ' % pinned in L1 .fmt', tone: 'comment' },
+        ],
+      },
+      {
+        num: 2,
+        tokens: [
+          { text: '\\section', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'Incremental Compilation', tone: 'plain' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 3,
+        tokens: [
+          { text: 'Only changed files cross the worker:', tone: 'plain' },
+        ],
+      },
+      {
+        num: 4,
+        highlighted: true,
+        tokens: [
+          { text: '\\begin', tone: 'kw' },
+          { text: '{', tone: 'brace' },
+          { text: 'equation', tone: 'type' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 5,
+        highlighted: true,
+        tokens: [
+          { text: '  T_w = T_{\\text{fmt}} + T_{\\text{body}}', tone: 'math' },
+        ],
+      },
+      {
+        num: 6,
+        highlighted: true,
+        tokens: [
+          { text: '\\end', tone: 'kw' },
+          { text: '{', tone: 'brace' },
+          { text: 'equation', tone: 'type' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 7,
+        tokens: [
+          { text: 'Citations stay warm via ', tone: 'plain' },
+          { text: '\\cite', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'knuth1984', tone: 'str' },
+          { text: '}', tone: 'brace' },
+          { text: '.', tone: 'plain' },
+        ],
+      },
+    ],
+    paperTitle: 'Incremental Format Caching in WebAssembly',
+    paperAuthor: 'TeXys Research Group',
+    paperSection: '2. Incremental Compilation',
+    paperBodyBefore: 'Only modified deltas cross the worker boundary while preambles stay frozen:',
+    paperHighlight: 'T_warm = T_fmt + T_body ≪ T_cold  (21.6× faster)',
+    paperFormula: 'Δ(S_t) = { f ∈ S_t | sha256(f) ≠ h_{t-1}(f) }',
+    paperFooterLeft: 'Zero white flash',
+    paperFooterRight: '2× crisp canvas',
+  },
+  {
+    id: 'xelatex',
+    tabLabel: 'XeLaTeX Fonts',
+    engineLabel: 'XeLaTeX',
+    projectName: 'unicode-monograph',
+    activeFile: 'main.tex',
+    secondaryFile: 'fonts/DejaVuSans.ttf',
+    telemetryValue: '360 ms',
+    telemetryLabel: 'XeLaTeX',
+    files: [
+      { name: 'main.tex', kind: 'file', active: true },
+      { name: 'fonts/', kind: 'folder' },
+      { name: 'DejaVuSans.ttf', kind: 'file', indented: true },
+      { name: 'figures/', kind: 'folder' },
+      { name: 'diagram.pdf', kind: 'file', indented: true },
+    ],
+    codeLines: [
+      {
+        num: 1,
+        tokens: [
+          { text: '\\documentclass', tone: 'cmd' },
+          { text: '[11pt]', tone: 'brace' },
+          { text: '{', tone: 'brace' },
+          { text: 'article', tone: 'type' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 2,
+        tokens: [
+          { text: '\\usepackage', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'fontspec', tone: 'str' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 3,
+        highlighted: true,
+        tokens: [
+          { text: '\\setmainfont', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'DejaVuSans', tone: 'str' },
+          { text: '}', tone: 'brace' },
+          { text: '[Path=fonts/]', tone: 'brace' },
+        ],
+      },
+      {
+        num: 4,
+        tokens: [
+          { text: '\\begin', tone: 'kw' },
+          { text: '{', tone: 'brace' },
+          { text: 'document', tone: 'type' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 5,
+        highlighted: true,
+        tokens: [
+          { text: 'Unicode: α, β, Ω — café & Größe.', tone: 'plain' },
+        ],
+      },
+      {
+        num: 6,
+        tokens: [
+          { text: '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε', tone: 'math' },
+        ],
+      },
+      {
+        num: 7,
+        tokens: [
+          { text: '\\end', tone: 'kw' },
+          { text: '{', tone: 'brace' },
+          { text: 'document', tone: 'type' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+    ],
+    paperTitle: 'Unicode Typography with Project Fonts',
+    paperAuthor: 'TeXys XeLaTeX Studio',
+    paperSection: 'Custom OpenType & TrueType',
+    paperBodyBefore: 'Uploaded .ttf and .otf files mirror straight into fontconfig inside WASM:',
+    paperHighlight: 'α, β, Ω — Привет, мир — café & Größe',
+    paperFormula: '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε',
+    paperFooterLeft: 'Warm VFS',
+    paperFooterRight: 'Single final xdvipdfmx',
+  },
+  {
+    id: 'synctex',
+    tabLabel: 'SyncTeX Jump',
+    engineLabel: 'pdfLaTeX',
+    projectName: 'overleaf-import',
+    activeFile: 'chapters/results.tex',
+    secondaryFile: 'main.tex',
+    telemetryValue: 'Line 14',
+    telemetryLabel: 'SyncTeX',
+    files: [
+      { name: 'main.tex', kind: 'file' },
+      { name: 'chapters/', kind: 'folder' },
+      { name: 'intro.tex', kind: 'file', indented: true },
+      { name: 'results.tex', kind: 'file', active: true, indented: true },
+      { name: 'tables.tex', kind: 'file', indented: true },
+    ],
+    codeLines: [
+      {
+        num: 11,
+        tokens: [
+          { text: '\\section', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: 'Measured Benchmarks', tone: 'plain' },
+          { text: '}', tone: 'brace' },
+        ],
+      },
+      {
+        num: 12,
+        tokens: [
+          { text: '% Ctrl/Cmd+J jumps to exact PDF line', tone: 'comment' },
+        ],
+      },
+      {
+        num: 13,
+        tokens: [
+          { text: 'Warm edits keep 1-to-1 line alignment', tone: 'plain' },
+        ],
+      },
+      {
+        num: 14,
+        highlighted: true,
+        tokens: [
+          { text: 'after preamble caching via ', tone: 'plain' },
+          { text: '\\texttt', tone: 'cmd' },
+          { text: '{', tone: 'brace' },
+          { text: '.fmt', tone: 'str' },
+          { text: '}', tone: 'brace' },
+          { text: '.', tone: 'plain' },
+        ],
+      },
+      {
+        num: 15,
+        tokens: [
+          { text: 'Double-click any PDF line to jump back.', tone: 'plain' },
+        ],
+      },
+    ],
+    paperTitle: 'Overleaf Archive Imported in One Drop',
+    paperAuthor: 'Bidirectional SyncTeX',
+    paperSection: '4. Measured Benchmarks',
+    paperBodyBefore: 'Stripped preamble lines are padded with exact comment newlines:',
+    paperHighlight: 'after preamble caching via .fmt.',
+    paperFormula: 'Editor line 14  <->  PDF page 1 (x: 72pt, y: 214pt)',
+    paperFooterLeft: 'Ctrl/Cmd+J forward',
+    paperFooterRight: 'Double-click inverse',
+  },
+];
+
+const TOKEN_TONE_CLASS: Record<StageCodeToken['tone'], string> = {
+  cmd: 'text-syntax-command',
+  kw: 'text-syntax-keyword',
+  brace: 'text-syntax-brace',
+  str: 'text-syntax-string',
+  type: 'text-syntax-type',
+  math: 'text-syntax-math',
+  comment: 'text-syntax-comment italic',
+  plain: 'text-foreground',
+};
+
 const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     capability: 'Compile timeout',
@@ -96,7 +385,7 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
   {
     capability: 'Repeat body edit speed',
-    texys: { text: '< 500 ms warm .fmt cache target', tone: 'good' },
+    texys: { text: 'Sub-second warm .fmt cache (21× faster)', tone: 'good' },
     overleaf: { text: 'Cloud queue + full preamble', tone: 'limited' },
     local: { text: 'Fast (with manual scripts)', tone: 'neutral' },
   },
@@ -126,7 +415,7 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
   {
     capability: 'Overleaf .zip compatibility',
-    texys: { text: 'Import & export', tone: 'good' },
+    texys: { text: 'One-drop import & export', tone: 'good' },
     overleaf: { text: 'Native', tone: 'good' },
     local: { text: 'Manual unzip / zip', tone: 'neutral' },
   },
@@ -138,42 +427,39 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
 ];
 
-const HOW_IT_WORKS_CARDS = [
+const ARCHITECTURE_PILLARS = [
   {
-    icon: Lightning,
-    metric: 'L1 RAM (2) · L2 OPFS (250 MB)',
+    metric: 'L1 RAM (2) / L2 OPFS (250 MB)',
     title: 'Multi-File .fmt Caching',
-    body: 'Transitively hashes preamble files, \\input chains, and local .cls/.sty dependencies into reusable pdfLaTeX format snapshots. Stripped preamble lines are padded with comment newlines so error and SyncTeX line numbers match your source 1-to-1.',
+    body: 'Transitively hashes preamble files, \\input chains, and local .cls/.sty dependencies into reusable pdfLaTeX format snapshots. Stripped preamble lines are padded with comment newlines so diagnostics and SyncTeX stay aligned 1-to-1.',
   },
   {
-    icon: Cpu,
-    metric: 'Delta sync · Max 3 passes',
+    metric: 'SHA-256 deltas / Max 3 passes',
     title: 'Warm VFS & Smart Passes',
-    body: 'Syncs only changed file hashes across the worker boundary while keeping .aux and .bbl state warm. Skips redundant BibTeX and xdvipdfmx passes on non-final runs, and serves unchanged documents straight from the Merkle PDF cache.',
+    body: 'Syncs only changed file hashes across the worker boundary while keeping .aux and .bbl state warm. Skips redundant BibTeX and non-final xdvipdfmx runs, and serves unchanged documents straight from the Merkle PDF cache.',
   },
   {
-    icon: HardDrives,
-    metric: 'No SharedArrayBuffer required',
+    metric: 'Zero SharedArrayBuffer lock-in',
     title: 'Lazy TeX Live 2026 Offline Cache',
-    body: 'Streams TeX Live 2026 bundles and CTAN packages on demand from an overridable public CDN without COOP/COEP headers. Cached bundles and compiled formats stay in worker storage for fast in-session offline rebuilds.',
+    body: 'Streams TeX Live 2026 bundles and CTAN packages on demand from an overridable public CDN without COOP/COEP headers. Cached bundles and compiled formats persist in worker storage for instant in-session offline rebuilds.',
   },
 ] as const;
 
-const FEATURE_ITEMS = [
+const STUDIO_HIGHLIGHTS = [
   {
     icon: TextAa,
     title: 'Dual Engines: pdfLaTeX & XeLaTeX',
-    body: 'Switch engines per project inside the toolbar. Bundle project .ttf, .otf, .ttc, or .pfb font assets with live specimen previews and actionable missing-font diagnostics.',
+    body: 'Switch engines per project in one click. Bundle custom .ttf, .otf, .ttc, or .pfb fonts with specimen previews and actionable missing-font diagnostics.',
   },
   {
     icon: Crosshair,
-    title: 'Bidirectional SyncTeX & Inline Diagnostics',
-    body: 'Jump from editor line to PDF highlight with Ctrl/Cmd+J, or double-click the PDF preview to return straight to the source line. Parsed warnings, errors, hints, and raw logs live side by side.',
+    title: 'Crisp Zoom & Bidirectional SyncTeX',
+    body: 'Supersampled 2×+ PDF rendering with isolated Ctrl/Cmd + scroll zoom for both the LaTeX editor and PDF viewer, plus Ctrl/Cmd+J and double-click SyncTeX jumps.',
   },
   {
-    icon: Database,
+    icon: UploadSimple,
     title: 'Overleaf .zip & Local-First Storage',
-    body: 'Import existing multi-file Overleaf archives directly into IndexedDB with automatic root unwrapping and engine detection. Export clean .zip archives or compiled PDFs anytime with zero accounts.',
+    body: 'Drop any multi-file Overleaf archive directly into IndexedDB with automatic root unwrapping and engine detection. Export clean .zip bundles or PDFs anytime.',
   },
 ] as const;
 
@@ -183,7 +469,7 @@ function renderToneIcon(tone: CellTone) {
       <CheckCircle
         size={15}
         weight="fill"
-        className="mt-0.5 shrink-0 text-accent-foreground"
+        className="mt-0.5 shrink-0 text-success"
         aria-hidden="true"
       />
     );
@@ -200,164 +486,217 @@ function renderToneIcon(tone: CellTone) {
   return <Minus size={15} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
-function WorkspacePreview() {
+function LiveTypesettingStage() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [beamTick, setBeamTick] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const scenario = STAGE_SCENARIOS[activeIndex] ?? STAGE_SCENARIOS[0]!;
+
+  useEffect(() => {
+    if (paused || typeof window === 'undefined') return;
+    if (
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setActiveIndex((prev) => (prev + 1) % STAGE_SCENARIOS.length);
+      setBeamTick((prev) => prev + 1);
+    }, 4800);
+
+    return () => window.clearInterval(timer);
+  }, [paused]);
+
+  function handleSelectScenario(index: number) {
+    setPaused(true);
+    setActiveIndex(index);
+    setBeamTick((prev) => prev + 1);
+  }
+
   return (
-    <figure
-      role="img"
-      aria-label="Preview of the three-pane texys LaTeX workspace showing a file tree, syntax-highlighted editor, white PDF preview, and a 180 ms cached format badge."
-      className="min-w-0 overflow-hidden rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-lg)]"
+    <div
+      className="relative mx-auto mt-8 max-w-5xl text-left sm:mt-11"
+      onPointerEnter={() => setPaused(true)}
+      onPointerLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
     >
       <div
         aria-hidden="true"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-primary px-3 py-2"
+        className="texys-anim-glow pointer-events-none absolute -inset-x-6 -top-10 bottom-6 -z-10 rounded-[2rem] bg-accent/15 blur-3xl"
+      />
+
+      <figure
+        aria-label="Interactive preview of the TeXys three-pane LaTeX studio demonstrating fast cached format compilation, XeLaTeX custom fonts, and bidirectional SyncTeX."
+        className="texys-anim-stage min-w-0 overflow-hidden rounded-2xl border border-border-subtle bg-card shadow-[var(--shadow-lg)]"
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-foreground">
-            <Lightning size={13} weight="fill" className="text-accent" />
-            <span>texys</span>
-          </span>
-          <span className="hidden h-3.5 w-px bg-border-subtle sm:inline-block" />
-          <span className="hidden truncate font-mono text-[11px] text-muted-foreground sm:inline">
-            paper-draft
-          </span>
-          <span className="rounded-sm border border-border-subtle bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground">
-            pdfLaTeX
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-sm border border-accent/40 bg-card px-2 py-0.5 font-mono text-[11px] font-medium text-accent-foreground tabular-nums">
-            <CheckCircle size={12} weight="fill" />
-            <span>180 ms · .fmt</span>
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-sm bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent">
-            <Play size={10} weight="fill" />
-            <span>Compile</span>
-          </span>
-        </div>
-      </div>
-
-      <div aria-hidden="true" className="grid min-w-0 grid-cols-1 sm:grid-cols-12">
-        <div className="hidden border-r border-border-subtle bg-card p-2.5 sm:col-span-3 sm:block">
-          <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Files
-          </p>
-          <ul className="space-y-1 font-mono text-[11px]">
-            <li className="flex items-center gap-1.5 rounded-sm bg-primary px-1.5 py-1 text-foreground">
-              <FileCode size={12} className="shrink-0 text-accent-foreground" />
-              <span className="truncate">main.tex</span>
-            </li>
-            <li className="flex items-center gap-1.5 px-1.5 py-0.5 text-muted-foreground">
-              <FileCode size={12} className="shrink-0" />
-              <span className="truncate">preamble.tex</span>
-            </li>
-            <li className="flex items-center gap-1.5 px-1.5 py-0.5 text-muted-foreground">
-              <FileCode size={12} className="shrink-0" />
-              <span className="truncate">custom.sty</span>
-            </li>
-            <li className="flex items-center gap-1.5 px-1.5 py-0.5 text-muted-foreground">
-              <Folder size={12} className="shrink-0 text-ring" />
-              <span className="truncate">chapters/</span>
-            </li>
-            <li className="flex items-center gap-1.5 pl-4 pr-1.5 py-0.5 text-muted-foreground">
-              <FileCode size={12} className="shrink-0" />
-              <span className="truncate">intro.tex</span>
-            </li>
-            <li className="flex items-center gap-1.5 px-1.5 py-0.5 text-muted-foreground">
-              <FileCode size={12} className="shrink-0" />
-              <span className="truncate">refs.bib</span>
-            </li>
-          </ul>
-        </div>
-
-        <div className="min-w-0 border-b border-border-subtle bg-background p-3 sm:col-span-5 sm:border-b-0 sm:border-r">
-          <div className="mb-2 flex items-center gap-1.5 border-b border-border-subtle pb-1.5 font-mono text-[10px] text-muted-foreground">
-            <span className="rounded-sm bg-card px-1.5 py-0.5 text-foreground">main.tex</span>
-            <span className="truncate">chapters/intro.tex</span>
+        <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-primary/90 px-3.5 py-2.5 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tracking-tight text-foreground">
+              <Lightning size={13} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+              <span>TeXys</span>
+            </span>
+            <span className="hidden h-3.5 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
+            <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
+              {scenario.projectName}
+            </span>
+            <span className="rounded-md border border-border-subtle bg-card px-2 py-0.5 font-mono text-[11px] font-medium text-foreground">
+              {scenario.engineLabel}
+            </span>
           </div>
-          <pre className="overflow-x-hidden font-mono text-[11px] leading-relaxed tabular-nums">
-            <code>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">1</span>
-                <span className="text-syntax-command">\input</span>
-                <span className="text-syntax-brace">{'{'}</span>
-                <span className="text-syntax-string">preamble</span>
-                <span className="text-syntax-brace">{'}'}</span>
-              </span>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">2</span>
-                <span className="text-syntax-comment">% Cached via L1 .fmt</span>
-              </span>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">3</span>
-                <span className="text-syntax-keyword">\begin</span>
-                <span className="text-syntax-brace">{'{'}</span>
-                <span className="text-syntax-type">document</span>
-                <span className="text-syntax-brace">{'}'}</span>
-              </span>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">4</span>
-                <span className="text-syntax-command">\section</span>
-                <span className="text-syntax-brace">{'{'}</span>
-                <span className="text-foreground">Introduction</span>
-                <span className="text-syntax-brace">{'}'}</span>
-              </span>
-              <span className="block rounded-sm bg-primary">
-                <span className="mr-2.5 text-muted-foreground">5</span>
-                <span className="text-foreground">Body edits reuse </span>
-                <span className="text-syntax-math">$T_{'{'}fmt{'}'}$</span>
-              </span>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">6</span>
-                <span className="text-syntax-command">\cite</span>
-                <span className="text-syntax-brace">{'{'}</span>
-                <span className="text-syntax-string">knuth1984</span>
-                <span className="text-syntax-brace">{'}'}</span>
-              </span>
-              <span className="block">
-                <span className="mr-2.5 text-muted-foreground">7</span>
-                <span className="text-syntax-keyword">\end</span>
-                <span className="text-syntax-brace">{'{'}</span>
-                <span className="text-syntax-type">document</span>
-                <span className="text-syntax-brace">{'}'}</span>
-              </span>
-            </code>
-          </pre>
+
+          <div
+            role="tablist"
+            aria-label="Workspace preview modes"
+            className="flex items-center gap-1 rounded-lg border border-border-subtle bg-background/80 p-0.5"
+          >
+            {STAGE_SCENARIOS.map((item, idx) => {
+              const selected = idx === activeIndex;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => handleSelectScenario(idx)}
+                  className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                    selected
+                      ? 'bg-accent text-on-accent'
+                      : 'text-muted-foreground hover:bg-primary hover:text-foreground'
+                  } ${focusRingClass}`}
+                >
+                  {item.tabLabel}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="hidden items-center gap-2 md:flex" aria-hidden="true">
+            <span className="inline-flex items-center gap-2 rounded-md border border-border-subtle bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground tabular-nums">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              <span>{scenario.telemetryValue}</span>
+              <span className="h-3 w-px bg-border-subtle" />
+              <span className="text-muted-foreground">{scenario.telemetryLabel}</span>
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1 text-[11px] font-semibold text-on-accent">
+              <Play size={10} weight="fill" />
+              <span>Compile</span>
+            </span>
+          </div>
+
+          <div
+            key={beamTick}
+            aria-hidden="true"
+            className="texys-compile-beam pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-accent"
+          />
         </div>
 
-        <div className="flex min-w-0 items-center justify-center bg-pdf-backdrop p-3 sm:col-span-4">
-          <div className="w-full max-w-[210px] rounded-sm border border-border-subtle bg-pdf-page p-3.5 text-pdf-ink shadow-[var(--shadow-md)]">
-            <div className="text-center">
-              <div className="font-sans text-[11px] font-bold leading-tight text-pdf-ink">
-                Incremental Format Caching
+        <div
+          key={scenario.id}
+          aria-hidden="true"
+          className="texys-stage-swap grid min-w-0 grid-cols-1 sm:grid-cols-12"
+        >
+          <div className="hidden border-r border-border-subtle bg-card p-3.5 text-left sm:col-span-3 sm:block">
+            <p className="mb-2.5 px-2 text-xs font-medium text-muted-foreground">Project files</p>
+            <ul className="space-y-1 font-mono text-xs">
+              {scenario.files.map((entry) => (
+                <li
+                  key={entry.name}
+                  className={`flex items-center gap-1.5 rounded-md px-2 py-1 ${
+                    entry.indented ? 'pl-5' : ''
+                  } ${entry.active ? 'bg-primary text-foreground' : 'text-muted-foreground'}`}
+                >
+                  {entry.kind === 'folder' ? (
+                    <Folder size={13} className="shrink-0 text-accent-foreground" />
+                  ) : (
+                    <FileCode
+                      size={13}
+                      className={`shrink-0 ${entry.active ? 'text-accent-foreground' : ''}`}
+                    />
+                  )}
+                  <span className="truncate">{entry.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="min-w-0 border-b border-border-subtle bg-background p-4 text-left sm:col-span-5 sm:border-b-0 sm:border-r">
+            <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-2 font-mono text-[11px] text-muted-foreground">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate rounded-sm bg-card px-2 py-0.5 text-foreground">
+                  {scenario.activeFile}
+                </span>
+                <span className="hidden truncate md:inline">{scenario.secondaryFile}</span>
               </div>
-              <div className="mt-0.5 font-sans text-[9px] text-pdf-muted">
-                texys Research Group
+              <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">13px</span>
+            </div>
+
+            <pre className="overflow-x-auto font-mono text-[11px] leading-6 sm:text-xs sm:leading-6 tabular-nums">
+              <code>
+                {scenario.codeLines.map((line) => (
+                  <span
+                    key={line.num}
+                    className={`block rounded-sm px-1.5 ${
+                      line.highlighted ? 'bg-primary' : ''
+                    }`}
+                  >
+                    <span className="mr-3 inline-block w-4 select-none text-right text-muted-foreground">
+                      {line.num}
+                    </span>
+                    {line.tokens.map((tok, tokIdx) => (
+                      <span key={tokIdx} className={TOKEN_TONE_CLASS[tok.tone]}>
+                        {tok.text}
+                      </span>
+                    ))}
+                  </span>
+                ))}
+              </code>
+            </pre>
+          </div>
+
+          <div className="flex min-w-0 items-center justify-center bg-pdf-backdrop p-4 sm:col-span-4 sm:p-5">
+            <div className="w-full max-w-[270px] rounded-sm bg-pdf-page px-4 pb-5 pt-4 text-left text-pdf-ink shadow-[var(--shadow-md)] ring-1 ring-border-subtle">
+              <div className="border-b border-pdf-ink/10 pb-2.5 text-center">
+                <div className="font-[family-name:var(--font-display)] text-base leading-tight text-pdf-ink">
+                  {scenario.paperTitle}
+                </div>
+                <div className="mt-1 text-[10px] text-pdf-muted">{scenario.paperAuthor}</div>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                <div className="text-[10px] font-semibold text-pdf-ink">
+                  {scenario.paperSection}
+                </div>
+                <p className="text-[10px] leading-relaxed text-pdf-muted">
+                  {scenario.paperBodyBefore}
+                </p>
+
+                <div className="rounded-sm border border-synctex-highlight-border bg-synctex-highlight px-2 py-1.5 font-mono text-[10px] font-medium text-pdf-ink">
+                  {scenario.paperHighlight}
+                </div>
+
+                <div className="rounded-sm bg-pdf-ink/5 px-2 py-1.5 text-center font-mono text-[9.5px] text-pdf-ink">
+                  {scenario.paperFormula}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 border-t border-pdf-ink/10 pt-2 text-[9px] text-pdf-muted">
+                  <span>{scenario.paperFooterLeft}</span>
+                  <span>{scenario.paperFooterRight}</span>
+                </div>
               </div>
             </div>
-            <div className="mt-2.5 space-y-1.5">
-              <div className="text-[9px] font-bold text-pdf-ink">1. Introduction</div>
-              <div className="h-1.5 w-full rounded-sm bg-pdf-ink/15" />
-              <div className="relative rounded-sm border border-synctex-highlight-border bg-synctex-highlight px-1 py-1">
-                <div className="h-1.5 w-11/12 rounded-sm bg-pdf-ink/40" />
-                <div className="mt-1 h-1.5 w-4/5 rounded-sm bg-pdf-ink/30" />
-              </div>
-              <div className="h-1.5 w-10/12 rounded-sm bg-pdf-ink/15" />
-              <div className="mt-2 flex items-center justify-center rounded-sm border border-pdf-ink/15 bg-pdf-ink/5 py-1.5 font-mono text-[9px] text-pdf-ink">
-                T_edit &lt;&lt; T_cold
-              </div>
-              <div className="h-1.5 w-full rounded-sm bg-pdf-ink/15" />
-              <div className="h-1.5 w-2/3 rounded-sm bg-pdf-ink/15" />
-            </div>
           </div>
         </div>
-      </div>
 
-      <figcaption className="sr-only">
-        Three-pane texys IDE layout with project file tree, syntax-highlighted LaTeX editor, and
-        synchronized PDF output preview.
-      </figcaption>
-    </figure>
+        <figcaption className="sr-only">
+          Interactive TeXys studio preview showing live LaTeX editing, cached format compilation,
+          custom XeLaTeX fonts, and synchronized PDF preview.
+        </figcaption>
+      </figure>
+    </div>
   );
 }
 
@@ -381,9 +720,30 @@ async function readFileBytes(file: File): Promise<Uint8Array> {
 
 export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const benchmarkRef = useRef<HTMLDivElement>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [barsVisible, setBarsVisible] = useState(false);
   const { repoUrl, selfHostGuideUrl } = resolveLandingLinks();
+
+  useEffect(() => {
+    const el = benchmarkRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setBarsVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setBarsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   function triggerPrefetch() {
     onPrefetchEditor?.();
@@ -437,38 +797,38 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-card/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-border-subtle bg-background/85 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           <a
             href="#top"
-            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+            className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
           >
-            <Lightning size={16} weight="fill" className="text-accent" aria-hidden="true" />
-            <span>texys</span>
+            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
           </a>
 
           <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
             <a
-              href="#features"
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+              href="#speed"
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
             >
-              Features
-            </a>
-            <a
-              href="#how-its-fast"
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
-            >
-              How It&apos;s Fast
+              Speed
             </a>
             <a
               href="#compare"
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
             >
               Compare
             </a>
             <a
+              href="#studio"
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+            >
+              Studio
+            </a>
+            <a
               href="#self-host"
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
             >
               Self-Host
             </a>
@@ -481,7 +841,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub repository"
-                className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+                className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-card text-foreground transition-colors duration-150 hover:border-border hover:bg-primary ${focusRingClass}`}
               >
                 <GithubLogo size={16} aria-hidden="true" />
               </a>
@@ -491,7 +851,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
               type="button"
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               onClick={onToggleTheme}
-              className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+              className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-card text-foreground transition-colors duration-150 hover:border-border hover:bg-primary ${focusRingClass}`}
             >
               {theme === 'dark' ? (
                 <Sun size={16} aria-hidden="true" />
@@ -504,9 +864,9 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
               to="/editor"
               onPointerEnter={triggerPrefetch}
               onFocus={triggerPrefetch}
-              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+              className={`texys-press-btn inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md bg-accent px-3.5 text-xs font-semibold text-on-accent hover:opacity-95 ${focusRingClass}`}
             >
-              <span>Open Editor</span>
+              Open Editor
             </Link>
           </div>
         </div>
@@ -514,150 +874,207 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
 
       <main id="top">
         <section className="border-b border-border-subtle">
-          <div className="mx-auto grid max-w-[1400px] grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-10 lg:px-8 lg:py-20">
-            <div className="min-w-0 lg:col-span-6">
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-border-subtle bg-card px-3 py-1 font-mono text-[11px] font-medium text-accent-foreground">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                <span className="truncate">
-                  Open Source · MIT · TeX Live 2026 in WebAssembly
-                </span>
-              </div>
+          <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-10 text-center sm:px-6 sm:pb-20 sm:pt-14 lg:px-8 lg:pt-16">
+            <h1 className="texys-anim-lead mx-auto max-w-4xl font-[family-name:var(--font-display)] text-5xl font-normal leading-[1.02] tracking-[-0.02em] text-foreground sm:text-7xl lg:text-[5.25rem]">
+              TeXys — sexy, blindingly fast LaTeX in your browser.
+            </h1>
 
-              <h1 className="mt-5 font-mono text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
-                Write LaTeX anywhere. Compile in milliseconds. Never hit a timeout paywall.
-              </h1>
+            <p className="texys-anim-sub mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              TeXys is a sexy, fast LaTeX editor powered by local WebAssembly. Write multi-file
+              papers with pdfLaTeX and XeLaTeX, recompile body edits in milliseconds, and never hit
+              an Overleaf timeout paywall again.
+            </p>
 
-              <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Local-first multi-file LaTeX authoring powered by BusyTeX WebAssembly. Precompiled
-                preamble formats, incremental file deltas, and persistent auxiliary passes keep
-                your writing fast with zero server queues or accounts.
-              </p>
+            <div className="texys-anim-cta mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                to="/editor"
+                onPointerEnter={triggerPrefetch}
+                onFocus={triggerPrefetch}
+                className={`texys-press-btn inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-accent px-6 text-sm font-semibold text-on-accent shadow-[var(--shadow-sm)] hover:opacity-95 sm:w-auto ${focusRingClass}`}
+              >
+                Start Writing
+              </Link>
 
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-                <Link
-                  to="/editor"
-                  onPointerEnter={triggerPrefetch}
-                  onFocus={triggerPrefetch}
-                  className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-                >
-                  <span>Start Writing — Free</span>
-                  <ArrowRight size={16} weight="bold" aria-hidden="true" />
-                </Link>
+              <button
+                type="button"
+                disabled={isImporting}
+                onClick={() => fileInputRef.current?.click()}
+                className={`texys-press-btn inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-6 text-sm font-semibold text-foreground hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${focusRingClass}`}
+              >
+                {isImporting ? (
+                  <SpinnerGap size={16} className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <UploadSimple size={16} aria-hidden="true" />
+                )}
+                <span>{isImporting ? 'Importing ZIP...' : 'Import Overleaf .zip'}</span>
+              </button>
 
-                <button
-                  type="button"
-                  disabled={isImporting}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-primary disabled:cursor-not-allowed disabled:opacity-60 ${focusRingClass}`}
-                >
-                  {isImporting ? (
-                    <SpinnerGap size={16} className="animate-spin" aria-hidden="true" />
-                  ) : (
-                    <UploadSimple size={16} aria-hidden="true" />
-                  )}
-                  <span>{isImporting ? 'Importing ZIP...' : 'Import Overleaf .zip'}</span>
-                </button>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".zip,application/zip"
-                  className="hidden"
-                  tabIndex={-1}
-                  aria-label="Import Overleaf ZIP archive"
-                  onChange={(event) => void handleZipSelected(event)}
-                />
-              </div>
-
-              {importError && (
-                <div
-                  role="alert"
-                  className="mt-4 flex max-w-xl items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-3 py-2.5 text-xs text-destructive-foreground"
-                >
-                  <WarningCircle
-                    size={16}
-                    weight="fill"
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{importError}</span>
-                </div>
-              )}
-
-              <dl className="mt-8 grid max-w-xl grid-cols-3 gap-4 border-t border-border-subtle pt-5">
-                <div>
-                  <dt className="text-[11px] font-medium text-muted-foreground">Warm body edit</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
-                    &lt; 500 ms
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-medium text-muted-foreground">Unchanged reopen</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-foreground tabular-nums">
-                    &lt; 50 ms
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] font-medium text-muted-foreground">Server cost</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-accent-foreground tabular-nums">
-                    $0 / MIT
-                  </dd>
-                </div>
-              </dl>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip,application/zip"
+                className="hidden"
+                tabIndex={-1}
+                aria-label="Import Overleaf ZIP archive"
+                onChange={(event) => void handleZipSelected(event)}
+              />
             </div>
 
-            <div className="min-w-0 lg:col-span-6">
-              <WorkspacePreview />
+            {importError && (
+              <div
+                role="alert"
+                className="mx-auto mt-4 flex max-w-xl items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/10 px-3.5 py-2.5 text-left text-xs text-destructive-foreground"
+              >
+                <WarningCircle
+                  size={16}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{importError}</span>
+              </div>
+            )}
+
+            <div className="texys-anim-cta mx-auto mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+              <span>MIT open source</span>
+              <span>TeX Live 2026 in WebAssembly</span>
+              <span>Runs locally with zero accounts</span>
+            </div>
+
+            <LiveTypesettingStage />
+          </div>
+        </section>
+
+        <section
+          id="speed"
+          className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24"
+        >
+          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
+            <div className="lg:col-span-5" ref={benchmarkRef}>
+              <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
+                Built so every edit feels instantaneous.
+              </h2>
+              <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Standard browser TeX runners re-parse your entire preamble on every save. TeXys
+                freezes your multi-file preamble into a live format image and streams only what
+                changed.
+              </p>
+
+              <div className="mt-8 space-y-5 border-t border-border-subtle pt-6">
+                <div>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="font-medium text-muted-foreground">
+                      Cold multi-file academic paper
+                    </span>
+                    <span className="font-mono text-muted-foreground tabular-nums">13.9 s</span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-primary">
+                    <div
+                      style={{ transform: barsVisible ? 'scaleX(1)' : 'scaleX(0)' }}
+                      className="texys-bar-track-fill h-full w-full rounded-full bg-border"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="font-semibold text-foreground">
+                      Warm body edit (.fmt cached)
+                    </span>
+                    <span className="font-mono font-semibold text-accent-foreground tabular-nums">
+                      0.6 s (21.6× faster)
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-primary">
+                    <div
+                      style={{ transform: barsVisible ? 'scaleX(0.06)' : 'scaleX(0)' }}
+                      className="texys-bar-track-fill h-full w-full rounded-full bg-accent"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="font-medium text-foreground">
+                      Unchanged reopen (Merkle PDF cache)
+                    </span>
+                    <span className="font-mono font-medium text-success tabular-nums">
+                      &lt; 50 ms
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-primary">
+                    <div
+                      style={{ transform: barsVisible ? 'scaleX(0.02)' : 'scaleX(0)' }}
+                      className="texys-bar-track-fill h-full w-full rounded-full bg-success"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border-subtle lg:col-span-7">
+              {ARCHITECTURE_PILLARS.map((pillar) => (
+                <article key={pillar.title} className="py-6 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="text-lg font-semibold tracking-tight text-foreground">
+                      {pillar.title}
+                    </h3>
+                    <span className="text-xs font-medium text-accent-foreground tabular-nums">
+                      {pillar.metric}
+                    </span>
+                  </div>
+                  <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                    {pillar.body}
+                  </p>
+                </article>
+              ))}
             </div>
           </div>
         </section>
 
         <section
           id="compare"
-          className="scroll-mt-16 border-b border-border-subtle bg-primary/40 py-14 sm:py-16"
+          className="scroll-mt-16 border-b border-border-subtle bg-card/45 py-16 sm:py-24"
         >
-          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-foreground">
-                Comparison
-              </p>
-              <h2 className="mt-2 font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                How texys compares to cloud and local setups
+              <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
+                How TeXys compares to cloud and desktop setups.
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Zero install friction like a web editor, local execution freedom like a desktop TeX
-                Live setup, and transparent trade-offs.
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Zero install friction like a web editor, local execution freedom like desktop TeX
+                Live, and honest trade-offs.
               </p>
             </div>
 
-            <div className="mt-8 overflow-x-auto rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-sm)]">
+            <div className="mt-10 overflow-x-auto rounded-xl border border-border-subtle bg-card">
               <table className="w-full min-w-[680px] border-collapse text-left text-xs sm:text-sm">
                 <thead>
-                  <tr className="border-b border-border-subtle bg-primary">
+                  <tr className="border-b border-border-subtle bg-primary/70">
                     <th
                       scope="col"
-                      className="w-1/4 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                      className="w-1/4 px-4 py-3.5 text-xs font-semibold text-muted-foreground"
                     >
                       Capability
                     </th>
                     <th
                       scope="col"
-                      className="w-1/4 border-x border-accent/35 border-t-2 border-t-accent bg-card px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-accent-foreground"
+                      className="w-1/4 border-x border-accent/35 border-t-2 border-t-accent bg-card px-4 py-3.5 font-mono text-xs font-semibold text-accent-foreground"
                     >
                       <span className="inline-flex items-center gap-1.5">
                         <Lightning size={14} weight="fill" aria-hidden="true" />
-                        <span>texys</span>
+                        <span>TeXys</span>
                       </span>
                     </th>
                     <th
                       scope="col"
-                      className="w-1/4 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-foreground"
+                      className="w-1/4 px-4 py-3.5 text-xs font-semibold text-foreground"
                     >
                       Overleaf Free
                     </th>
                     <th
                       scope="col"
-                      className="w-1/4 px-4 py-3 font-mono text-xs font-semibold uppercase tracking-wider text-foreground"
+                      className="w-1/4 px-4 py-3.5 text-xs font-semibold text-foreground"
                     >
                       Local TeX Live
                     </th>
@@ -665,23 +1082,23 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {COMPARISON_ROWS.map((row) => (
-                    <tr key={row.capability} className="transition-colors duration-150 hover:bg-primary/50">
-                      <th scope="row" className="px-4 py-3 font-medium text-foreground">
+                    <tr key={row.capability} className="transition-colors duration-150 hover:bg-primary/40">
+                      <th scope="row" className="px-4 py-3.5 font-medium text-foreground">
                         {row.capability}
                       </th>
-                      <td className="border-x border-accent/25 bg-accent/5 px-4 py-3 text-foreground">
+                      <td className="border-x border-accent/25 bg-accent/5 px-4 py-3.5 text-foreground">
                         <span className="flex items-start gap-2">
                           {renderToneIcon(row.texys.tone)}
                           <span>{row.texys.text}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">
+                      <td className="px-4 py-3.5 text-muted-foreground">
                         <span className="flex items-start gap-2">
                           {renderToneIcon(row.overleaf.tone)}
                           <span>{row.overleaf.text}</span>
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-muted-foreground">
+                      <td className="px-4 py-3.5 text-muted-foreground">
                         <span className="flex items-start gap-2">
                           {renderToneIcon(row.local.tone)}
                           <span>{row.local.text}</span>
@@ -696,76 +1113,23 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
         </section>
 
         <section
-          id="how-its-fast"
-          className="scroll-mt-16 border-b border-border-subtle py-14 sm:py-16"
+          id="studio"
+          className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24"
         >
-          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-foreground">
-                Architecture
-              </p>
-              <h2 className="mt-2 font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                How It&apos;s Fast
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Every compile runs inside a dedicated BusyTeX Web Worker with strict caching caps
-                and zero SharedArrayBuffer hosting lock-in.
-              </p>
-            </div>
+          <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
+            <h2 className="max-w-2xl font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
+              Crafted for real multi-file papers and theses.
+            </h2>
 
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-              {HOW_IT_WORKS_CARDS.map((card) => {
-                const Icon = card.icon;
-                return (
-                  <article
-                    key={card.title}
-                    className="flex flex-col rounded-xl border border-border-subtle bg-card p-5 shadow-[var(--shadow-sm)] transition-colors duration-150 hover:border-border"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-primary text-accent-foreground">
-                        <Icon size={18} weight="duotone" aria-hidden="true" />
-                      </span>
-                      <span className="font-mono text-[11px] font-medium text-muted-foreground tabular-nums">
-                        {card.metric}
-                      </span>
-                    </div>
-                    <h3 className="mt-4 font-mono text-base font-semibold text-foreground">
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      {card.body}
-                    </p>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="features"
-          className="scroll-mt-16 border-b border-border-subtle bg-primary/40 py-14 sm:py-16"
-        >
-          <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
-              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-accent-foreground">
-                Workspace
-              </p>
-              <h2 className="mt-2 font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                Built for real multi-file papers and theses
-              </h2>
-            </div>
-
-            <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-              {FEATURE_ITEMS.map((item) => {
+            <div className="mt-10 grid grid-cols-1 gap-8 border-t border-border-subtle pt-10 md:grid-cols-3">
+              {STUDIO_HIGHLIGHTS.map((item) => {
                 const Icon = item.icon;
                 return (
-                  <article
-                    key={item.title}
-                    className="rounded-xl border border-border-subtle bg-card p-5"
-                  >
-                    <Icon size={20} className="text-ring" aria-hidden="true" />
-                    <h3 className="mt-3 font-mono text-sm font-semibold text-foreground">
+                  <article key={item.title} className="flex flex-col">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border-subtle bg-card text-accent-foreground">
+                      <Icon size={18} aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 text-base font-semibold tracking-tight text-foreground">
                       {item.title}
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
@@ -780,13 +1144,13 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
       </main>
 
       <footer id="self-host" className="scroll-mt-16 bg-card">
-        <div className="mx-auto max-w-[1400px] px-4 py-14 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-6 rounded-xl border border-border-subtle bg-background p-6 sm:p-8 lg:flex-row lg:items-center">
+        <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-6 rounded-2xl border border-border-subtle bg-background p-6 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-2xl">
-              <h2 className="font-mono text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                Open source, MIT licensed, and ready to self-host
+              <h2 className="font-[family-name:var(--font-display)] text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">
+                Open source, MIT licensed, and ready to self-host.
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
                 Deploy the static bundle anywhere with no COOP/COEP headers required. Override every
                 TeX Live 2026 bundle, WASM binary, and CTAN proxy URL via environment variables.
               </p>
@@ -797,10 +1161,9 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 to="/editor"
                 onPointerEnter={triggerPrefetch}
                 onFocus={triggerPrefetch}
-                className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+                className={`texys-press-btn inline-flex h-10 cursor-pointer items-center justify-center rounded-lg bg-accent px-5 text-sm font-semibold text-on-accent hover:opacity-95 ${focusRingClass}`}
               >
-                <span>Launch Editor</span>
-                <ArrowRight size={15} weight="bold" aria-hidden="true" />
+                Launch Editor
               </Link>
 
               {selfHostGuideUrl ? (
@@ -808,48 +1171,49 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                   href={selfHostGuideUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+                  className={`texys-press-btn inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-primary ${focusRingClass}`}
                 >
                   <BookOpen size={15} aria-hidden="true" />
                   <span>Self-Hosting Guide</span>
-                  <ArrowSquareOut size={14} className="text-muted-foreground" aria-hidden="true" />
+                  <ArrowSquareOut size={13} aria-hidden="true" />
                 </a>
               ) : (
                 <span className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-card px-4 text-xs text-muted-foreground">
                   <BookOpen size={15} aria-hidden="true" />
                   <span>
-                    Guide: <code className="font-mono text-foreground">docs/self-hosting.md</code>
+                    Self-hosting guide in{' '}
+                    <code className="font-mono text-foreground">docs/self-hosting.md</code>
                   </span>
                 </span>
               )}
             </div>
           </div>
 
-          <div className="mt-8 flex flex-col gap-4 border-t border-border-subtle pt-6 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
+          <div className="mt-8 flex flex-col gap-3 border-t border-border-subtle pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p className="leading-relaxed">
-              <strong className="font-semibold text-foreground">texys</strong> is released under the
-              MIT License. Runtime and bundle primitives attributed to{' '}
+              <strong className="font-semibold text-foreground">TeXys</strong> is released under the
+              MIT License. Built on open-source MIT TeX Live WASM primitives from{' '}
               <a
                 href="https://github.com/SiglumProject/siglum"
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`underline underline-offset-2 transition-colors duration-150 hover:text-foreground ${focusRingClass}`}
+                className={`font-mono text-foreground underline decoration-border underline-offset-4 hover:text-accent-foreground ${focusRingClass}`}
               >
                 SiglumProject/siglum
               </a>{' '}
-              (MIT) and{' '}
+              and{' '}
               <a
                 href="https://github.com/busytex/busytex"
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`underline underline-offset-2 transition-colors duration-150 hover:text-foreground ${focusRingClass}`}
+                className={`font-mono text-foreground underline decoration-border underline-offset-4 hover:text-accent-foreground ${focusRingClass}`}
               >
                 busytex/busytex
-              </a>{' '}
-              (MIT).
+              </a>
+              .
             </p>
-            <p className="leading-relaxed md:text-right">
-              Roadmap: optional OAuth cloud sync and a native Turbo daemon for instant local builds.
+            <p className="shrink-0 leading-relaxed">
+              Roadmap: OAuth cloud sync and optional native Turbo daemon in Milestone 2.
             </p>
           </div>
         </div>

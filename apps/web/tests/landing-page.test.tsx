@@ -166,20 +166,31 @@ describe('router', () => {
 });
 
 describe('LandingPage', () => {
-  it('renders hero, comparison matrix, how-its-fast cards, features, and self-host footer with zero emojis and strict heading hierarchy', () => {
+  it('renders TeXys slogan hero, interactive stage tabs, speed comparison, and self-host footer with zero emojis and strict heading hierarchy', async () => {
+    const user = userEvent.setup();
     const { container } = render(
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent(
-      'Write LaTeX anywhere. Compile in milliseconds. Never hit a timeout paywall.',
-    );
+    expect(h1).toHaveTextContent('TeXys — sexy, blindingly fast LaTeX in your browser.');
 
     expect(
-      screen.getByText(/Open Source\s*·\s*MIT\s*·\s*TeX Live 2026 in WebAssembly/),
+      screen.getByText(/TeXys is a sexy, fast LaTeX editor powered by local WebAssembly/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/180 ms\s*·\s*\.fmt/)).toBeInTheDocument();
+    expect(screen.getByText('180 ms')).toBeInTheDocument();
+    expect(screen.getByText('cached .fmt')).toBeInTheDocument();
+
+    // Interactive workspace stage switches cleanly between scenarios
+    await user.click(screen.getByRole('tab', { name: 'XeLaTeX Fonts' }));
+    expect(screen.getByRole('tab', { name: 'XeLaTeX Fonts' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByText(/Unicode Typography with Project Fonts/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'SyncTeX Jump' }));
+    expect(screen.getByText(/Overleaf Archive Imported in One Drop/)).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: /Start Writing/i })).toHaveAttribute('href', '/editor');
     expect(screen.getByRole('button', { name: /Import Overleaf \.zip/i })).toBeInTheDocument();
@@ -188,7 +199,7 @@ describe('LandingPage', () => {
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent?.trim() ?? '');
-    expect(headers.some((h) => /texys/i.test(h))).toBe(true);
+    expect(headers.some((h) => /TeXys/.test(h))).toBe(true);
     expect(headers.some((h) => /Overleaf Free/i.test(h))).toBe(true);
     expect(headers.some((h) => /Local TeX Live/i.test(h))).toBe(true);
 
@@ -370,6 +381,7 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"]@codemirror\//,
       /from\s+['"]pdfjs-dist/,
       /from\s+['"]@texys\/engine-wasm/,
+      /from\s+['"]@siglum\/engine/,
       /from\s+['"][^'"]*starters/,
       /from\s+['"][^'"]*zip-io/,
       /from\s+['"][^'"]*project-db/,

@@ -321,13 +321,13 @@ export function Toolbar({
             onClick={onBrandClick}
             className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
           >
-            <Lightning size={16} weight="fill" className="text-accent" aria-hidden="true" />
-            <span>texys</span>
+            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <span>TeXys</span>
           </button>
         ) : (
           <span className="inline-flex shrink-0 items-center gap-1.5 px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground">
-            <Lightning size={16} weight="fill" className="text-accent" aria-hidden="true" />
-            <span>texys</span>
+            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <span>TeXys</span>
           </span>
         )}
 

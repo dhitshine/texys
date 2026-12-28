@@ -1,8 +1,8 @@
-# texys
+# TeXys
 
-Open-source (MIT), zero-server-cost browser LaTeX IDE built with WebAssembly (TeX Live 2026), React, CodeMirror 6, and PDF.js. Write multi-file papers and theses with **`pdfLaTeX`** and **`XeLaTeX`** switching, local IndexedDB storage, Overleaf `.zip` import/export, and bidirectional SyncTeX—with no compile server queues or timeout paywalls.
+**TeXys** is a sexy, fast, open-source (MIT) browser LaTeX editor built with WebAssembly (TeX Live 2026), React, CodeMirror 6, and PDF.js. Write multi-file papers and theses with **`pdfLaTeX`** and **`XeLaTeX`** switching, local IndexedDB storage, Overleaf `.zip` import/export, and bidirectional SyncTeX—with no compile server queues or timeout paywalls.
 
-## Why texys Is Fast
+## Why TeXys Is Fast
 
 - **Multi-file `pdfLaTeX` `.fmt` caching:** Transitively hashes `preamble.tex`, `\input` chains, and local `.cls`/`.sty` files into reusable `.fmt` snapshots cached in worker **L1 RAM** (max 2 LRU entries) and worker-side **OPFS L2** with IndexedDB fallback (250 MB LRU cap). Stripped preamble lines are replaced with an equal count of `%\n` comment newlines so TeX error diagnostics and SyncTeX lines match the editor 1-to-1.
 - **Warm VFS & `fontconfig` acceleration (`XeLaTeX`):** Skips `.fmt` dumping (avoiding `TU` OpenType dump aborts) and accelerates `XeLaTeX` via persistent worker VFS/`fontconfig`, warm `.aux`/`.bbl` reuse, and skipping `xdvipdfmx` on non-final passes.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EditorView } from '@codemirror/view';
 import { forEachDiagnostic } from '@codemirror/lint';
@@ -341,5 +341,74 @@ describe('EditorPane', () => {
     expect(combined).toMatch(/\.cm-lint-marker-error[^}]*content:\s*none/i);
     expect(combined).toMatch(/\.cm-lint-marker-warning[^}]*content:\s*none/i);
     expect(combined).toMatch(/\.cm-lint-marker-info[^}]*content:\s*none/i);
+  });
+
+  it('supports isolated editor zoom via Ctrl/Cmd +/-/0, Ctrl+wheel, and toolbar controls without zooming the browser page', async () => {
+    const user = userEvent.setup();
+    const { container } = renderEditor();
+    const view = getEditorView(container);
+
+    const fontReadout = screen.getByTestId('editor-font-size');
+    expect(fontReadout).toHaveTextContent('13px');
+
+    // Focus CodeMirror and zoom in with Ctrl+=
+    view.contentDOM.focus();
+    const keyPlus = new KeyboardEvent('keydown', {
+      key: '=',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(keyPlus);
+    });
+    expect(keyPlus.defaultPrevented).toBe(true);
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('14px');
+
+    // Ctrl + wheel up increases font size and prevents page zoom
+    const host = screen.getByTestId('codemirror-host');
+    const wheelIn = new WheelEvent('wheel', {
+      deltaY: -120,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      host.dispatchEvent(wheelIn);
+    });
+    expect(wheelIn.defaultPrevented).toBe(true);
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('15px');
+
+    // Ctrl + wheel down decreases font size
+    const wheelOut = new WheelEvent('wheel', {
+      deltaY: 120,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      host.dispatchEvent(wheelOut);
+    });
+    expect(wheelOut.defaultPrevented).toBe(true);
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('14px');
+
+    // Ctrl+0 resets font size to 13px
+    const keyReset = new KeyboardEvent('keydown', {
+      key: '0',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(keyReset);
+    });
+    expect(keyReset.defaultPrevented).toBe(true);
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('13px');
+
+    // Button controls also work cleanly
+    await user.click(screen.getByRole('button', { name: 'Zoom in editor' }));
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('14px');
+    await user.click(screen.getByRole('button', { name: 'Zoom out editor' }));
+    expect(screen.getByTestId('editor-font-size')).toHaveTextContent('13px');
   });
 });

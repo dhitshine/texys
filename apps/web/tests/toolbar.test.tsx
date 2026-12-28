@@ -308,13 +308,13 @@ describe('Toolbar', () => {
     const onBrandClick = vi.fn();
     const { rerender, props } = renderToolbar({ onBrandClick });
 
-    const brandBtn = screen.getByRole('button', { name: 'texys' });
+    const brandBtn = screen.getByRole('button', { name: 'TeXys' });
     await user.click(brandBtn);
     expect(onBrandClick).toHaveBeenCalledTimes(1);
 
     rerender(<Toolbar {...props} onBrandClick={undefined} />);
-    expect(screen.queryByRole('button', { name: 'texys' })).not.toBeInTheDocument();
-    expect(screen.getByText('texys')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'TeXys' })).not.toBeInTheDocument();
+    expect(screen.getByText('TeXys')).toBeInTheDocument();
   });
 
   it('gives every icon-only button an explicit aria-label', async () => {

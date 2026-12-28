@@ -396,6 +396,10 @@ describe('PdfPreviewPane', () => {
     await user.click(screen.getByRole('button', { name: /zoom in/i }));
     expect(zoomReadout).toHaveTextContent('125%');
 
+    // Anchored zoom scales scrollTop proportionally (420 * 1.25 = 525) so the same document point stays in view
+    const scrollTopBeforeRecompile = scrollContainer.scrollTop;
+    expect(scrollTopBeforeRecompile).toBe(525);
+
     // Recompile preserves zoom and scrollTop
     const v2Doc = createMockDoc(3);
     const v2Task = queueLoadingTask();
@@ -418,7 +422,7 @@ describe('PdfPreviewPane', () => {
     });
     expect(v2Doc.renderCalls[0]!.scale).toBeCloseTo(1.25, 2);
     expect(screen.getByTestId('pdf-zoom-percent')).toHaveTextContent('125%');
-    expect(scrollContainer.scrollTop).toBe(420);
+    expect(scrollContainer.scrollTop).toBe(scrollTopBeforeRecompile);
 
     await user.click(screen.getByRole('button', { name: /download pdf/i }));
     expect(onDownloadPdf).toHaveBeenCalledTimes(1);
@@ -791,5 +795,106 @@ describe('PdfPreviewPane', () => {
         delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
       }
     }
+  });
+
+  it('supersamples canvas backing store at >= 2x without border-box shrinking and supports Ctrl+wheel and Ctrl+/-/0 zoom', async () => {
+    const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const zoomReadout = await screen.findByTestId('pdf-zoom-percent');
+    const pageEl = screen.getByTestId('pdf-page-1');
+    const canvas = pageEl.querySelector('canvas') as HTMLCanvasElement;
+    await waitFor(() => {
+      expect(doc.renderCalls).toHaveLength(1);
+    });
+
+    // Supersampled >= 2x even when devicePixelRatio is 1, and wrapper uses ring-1 (no border squish).
+    expect(doc.renderCalls[0]!.canvas.width).toBe(1200);
+    expect(doc.renderCalls[0]!.canvas.height).toBe(1600);
+    expect(pageEl.className).toContain('ring-1');
+    expect(pageEl.className.split(/\s+/)).not.toContain('border');
+    expect(canvas.style.width).toBe('600px');
+    expect(canvas.style.height).toBe('800px');
+
+    // Ctrl + wheel up zooms in and prevents browser page zoom
+    const scrollContainer = screen.getByTestId('pdf-scroll-container');
+    const wheelIn = new WheelEvent('wheel', {
+      deltaY: -120,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      scrollContainer.dispatchEvent(wheelIn);
+    });
+    expect(wheelIn.defaultPrevented).toBe(true);
+    expect(zoomReadout).toHaveTextContent('110%');
+
+    // Ctrl + wheel down zooms out
+    const wheelOut = new WheelEvent('wheel', {
+      deltaY: 120,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      scrollContainer.dispatchEvent(wheelOut);
+    });
+    expect(wheelOut.defaultPrevented).toBe(true);
+    expect(zoomReadout).toHaveTextContent('100%');
+
+    // Clicking/focusing PDF pane enables Ctrl/Cmd +, -, and 0 (Fit Width)
+    const section = screen.getByRole('region', { name: 'PDF preview' });
+    fireEvent.mouseDown(section);
+
+    const keyPlus = new KeyboardEvent('keydown', {
+      key: '=',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(keyPlus);
+    });
+    expect(keyPlus.defaultPrevented).toBe(true);
+    expect(zoomReadout).toHaveTextContent('110%');
+
+    const keyMinus = new KeyboardEvent('keydown', {
+      key: '-',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(keyMinus);
+    });
+    expect(keyMinus.defaultPrevented).toBe(true);
+    expect(zoomReadout).toHaveTextContent('100%');
+
+    const keyReset = new KeyboardEvent('keydown', {
+      key: '0',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(keyReset);
+    });
+    expect(keyReset.defaultPrevented).toBe(true);
+    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
