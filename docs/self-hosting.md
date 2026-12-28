@@ -82,6 +82,19 @@ Production builds emit `/sw.js` at the site root. It precaches the landing shell
 - Serve `/sw.js` with `Cache-Control: no-cache` so deploy updates are discovered promptly.
 - A newly deployed worker waits for existing tabs to close before activating and deleting old shell caches.
 
+## Optional WebDAV Sync (BYOS)
+
+TeXys includes optional bring-your-own-storage WebDAV sync (compatible with Nextcloud and standard WebDAV servers) with no TeXys backend service. Sync is off by default and connects directly from the user's browser to their configured WebDAV folder (`texys-sync/index.json` and `texys-sync/<projectId>/...`).
+
+Requirements for the WebDAV server:
+
+- **HTTPS:** Serve the WebDAV endpoint over HTTPS so Basic Auth headers are protected in transit.
+- **CORS & WebDAV methods:** Because requests originate directly from the TeXys browser origin, the WebDAV server (or its reverse proxy) must respond to CORS preflight (`OPTIONS`) and allow the TeXys origin with:
+  - `Access-Control-Allow-Origin`: your TeXys origin
+  - `Access-Control-Allow-Headers`: `Authorization, Content-Type`
+  - `Access-Control-Allow-Methods`: `OPTIONS, GET, PUT, DELETE, MKCOL, PROPFIND`
+- **Dedicated app password:** TeXys stores WebDAV credentials in browser `localStorage` (`texys-webdav-config-v1`) on the user's device. Users should generate a revocable Nextcloud/WebDAV app password rather than entering their main account password.
+
 ## Deploying `apps/web/dist` (SPA Fallback)
 
 **texys** serves two client-side routes: `/` (landing page) and `/editor` (IDE). Configure your static host to fall back to `/index.html` with HTTP `200` for unknown paths. No COOP/COEP headers are required.
