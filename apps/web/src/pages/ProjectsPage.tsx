@@ -192,7 +192,12 @@ function ProjectsDashboard({
   const mountedRef = useRef(true);
   const syncEngineRef = useRef<WebDavSyncEngine | null>(null);
   const syncSchedulerRef = useRef<DebouncedSyncScheduler | null>(null);
-  const syncRunRef = useRef<{ engine: WebDavSyncEngine; promise: Promise<void> } | null>(null);
+  const syncRunRef = useRef<{
+    engine: WebDavSyncEngine;
+    promise: Promise<void>;
+    rerunRequested: boolean;
+  } | null>(null);
+  const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const zipInputRef = useRef<HTMLInputElement>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
@@ -262,33 +267,47 @@ function ProjectsDashboard({
     if (!engine) return;
     const existing = syncRunRef.current;
     if (existing && existing.engine === engine) {
+      existing.rerunRequested = true;
       await existing.promise;
       return;
     }
 
-    let promise!: Promise<void>;
-    promise = (async () => {
+    const runState = {
+      engine,
+      promise: Promise.resolve(),
+      rerunRequested: false,
+    };
+
+    runState.promise = (async () => {
       try {
-        const summary = await engine.syncAll();
-        if (!mountedRef.current || syncEngineRef.current !== engine) return;
+        while (mountedRef.current && syncEngineRef.current === engine) {
+          runState.rerunRequested = false;
+          const summary = await engine.syncAll();
+          if (!mountedRef.current || syncEngineRef.current !== engine) return;
 
-        const nextErrors: Record<string, string> = {};
-        for (const err of summary.errors) {
-          nextErrors[err.projectId] = err.message;
-        }
-        setProjectErrors(nextErrors);
-        await refreshWorkspace(false);
-        if (!mountedRef.current || syncEngineRef.current !== engine) return;
+          const nextErrors: Record<string, string> = {};
+          for (const err of summary.errors) {
+            nextErrors[err.projectId] = err.message;
+          }
+          setProjectErrors(nextErrors);
+          await refreshWorkspace(false);
+          if (!mountedRef.current || syncEngineRef.current !== engine) return;
 
-        if (summary.errors.length > 0) {
-          showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
-        } else {
-          const conflictText =
-            summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
-          showToast({
-            message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
-            variant: 'success',
-          });
+          if (runState.rerunRequested) {
+            continue;
+          }
+
+          if (summary.errors.length > 0) {
+            showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+          } else {
+            const conflictText =
+              summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+            showToast({
+              message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
+              variant: 'success',
+            });
+          }
+          return;
         }
       } catch (err) {
         if (!mountedRef.current || syncEngineRef.current !== engine) return;
@@ -297,12 +316,12 @@ function ProjectsDashboard({
           variant: 'error',
         });
       } finally {
-        if (syncRunRef.current?.promise === promise) syncRunRef.current = null;
+        if (syncRunRef.current === runState) syncRunRef.current = null;
       }
     })();
 
-    syncRunRef.current = { engine, promise };
-    await promise;
+    syncRunRef.current = runState;
+    await runState.promise;
   }, [refreshWorkspace, showToast]);
 
   useEffect(() => {
@@ -346,16 +365,20 @@ function ProjectsDashboard({
 
   useEffect(() => {
     if (!createDialogOpen) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     newNameInputRef.current?.focus();
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !creating) {
         event.preventDefault();
         setCreateDialogOpen(false);
       }
     }
     document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [createDialogOpen]);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [createDialogOpen, creating]);
 
   useEffect(() => {
     if (renamingId) {
@@ -366,6 +389,7 @@ function ProjectsDashboard({
 
   useEffect(() => {
     if (!deleteTarget) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     cancelDeleteBtnRef.current?.focus();
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
@@ -374,7 +398,10 @@ function ProjectsDashboard({
       }
     }
     document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      if (previous?.isConnected) previous.focus();
+    };
   }, [deleteTarget]);
 
   const account = useMemo(() => deriveSyncAccount(syncConfig), [syncConfig]);
@@ -584,7 +611,24 @@ function ProjectsDashboard({
     const store = storeRef.current;
     if (!store) return;
     try {
-      await store.deleteFile(projectId, conflictPath);
+      const loaded = await store.getProject(projectId);
+      if (!loaded || !loaded.files[conflictPath]) return;
+
+      if (loaded.meta.mainFile === conflictPath) {
+        const nextFiles = { ...loaded.files };
+        delete nextFiles[conflictPath];
+        const remaining = Object.keys(nextFiles).sort((a, b) => a.localeCompare(b));
+        const nextMainFile =
+          remaining.find((path) => path.toLowerCase().endsWith('.tex')) ??
+          remaining[0] ??
+          loaded.meta.mainFile;
+        await store.saveProject({
+          meta: { ...loaded.meta, mainFile: nextMainFile, updatedAt: Date.now() },
+          files: nextFiles,
+        });
+      } else {
+        await store.deleteFile(projectId, conflictPath);
+      }
       await refreshWorkspace(false);
       scheduleAutoSyncIfEnabled();
       showToast({ message: `Removed conflict copy "${conflictPath}".`, variant: 'info' });
@@ -599,26 +643,40 @@ function ProjectsDashboard({
   const isSyncing = syncSnapshot.state === 'syncing';
   const canDeleteProjects = projects.length > 1;
 
-  const filterButtons: ReadonlyArray<{ id: DashboardFilter; label: string; count: number }> = [
-    { id: 'all', label: 'All', count: summaryCounts.total },
-    ...(account
-      ? [
-          { id: 'synced' as const, label: 'Synced', count: summaryCounts.synced },
-          { id: 'unsynced' as const, label: 'Unsynced', count: summaryCounts.unsynced },
-        ]
-      : [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]),
-    { id: 'conflict', label: 'Conflicts', count: summaryCounts.conflicts },
-    {
-      id: 'pdflatex',
-      label: 'pdfLaTeX',
-      count: dashboardItems.filter((i) => i.meta.engine === 'pdflatex').length,
-    },
-    {
-      id: 'xelatex',
-      label: 'XeLaTeX',
-      count: dashboardItems.filter((i) => i.meta.engine === 'xelatex').length,
-    },
-  ];
+  const filterButtons = useMemo<
+    ReadonlyArray<{ id: DashboardFilter; label: string; count: number }>
+  >(
+    () => [
+      { id: 'all', label: 'All', count: summaryCounts.total },
+      ...(account
+        ? [
+            { id: 'synced' as const, label: 'Synced', count: summaryCounts.synced },
+            { id: 'unsynced' as const, label: 'Unsynced', count: summaryCounts.unsynced },
+          ]
+        : [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]),
+      { id: 'conflict', label: 'Conflicts', count: summaryCounts.conflicts },
+      ...(summaryCounts.errors > 0
+        ? [{ id: 'error' as const, label: 'Errors', count: summaryCounts.errors }]
+        : []),
+      {
+        id: 'pdflatex',
+        label: 'pdfLaTeX',
+        count: dashboardItems.filter((i) => i.meta.engine === 'pdflatex').length,
+      },
+      {
+        id: 'xelatex',
+        label: 'XeLaTeX',
+        count: dashboardItems.filter((i) => i.meta.engine === 'xelatex').length,
+      },
+    ],
+    [account, dashboardItems, summaryCounts],
+  );
+
+  useEffect(() => {
+    if (!filterButtons.some((btn) => btn.id === activeFilter)) {
+      setActiveFilter('all');
+    }
+  }, [activeFilter, filterButtons]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -802,7 +860,7 @@ function ProjectsDashboard({
                   <span>{btn.label}</span>
                   <span
                     className={`font-mono text-[11px] ${
-                      selected ? 'text-on-accent/85' : 'text-muted-foreground'
+                      selected ? 'text-on-accent' : 'text-muted-foreground'
                     }`}
                   >
                     {btn.count}
@@ -868,6 +926,39 @@ function ProjectsDashboard({
               Retry
             </button>
           </div>
+        ) : projects.length === 0 ? (
+          <div className="rounded-xl border border-border-subtle bg-card p-10 text-center shadow-[var(--shadow-sm)]">
+            <FolderOpen size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
+            <h2 className="mt-3 text-sm font-semibold text-foreground">No projects yet</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Create a new LaTeX project, import a .zip archive, or sync from WebDAV to get started.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNewProjectName('');
+                  setNewProjectEngine('pdflatex');
+                  setCreateDialogOpen(true);
+                }}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+              >
+                <Plus size={14} weight="bold" aria-hidden="true" />
+                <span>New project</span>
+              </button>
+              {account && (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncNow()}
+                  disabled={isSyncing}
+                  className={secondaryButtonClass}
+                >
+                  <ArrowClockwise size={14} aria-hidden="true" />
+                  <span>Sync now</span>
+                </button>
+              )}
+            </div>
+          </div>
         ) : visibleItems.length === 0 ? (
           <div className="rounded-xl border border-border-subtle bg-card p-10 text-center shadow-[var(--shadow-sm)]">
             <FolderOpen size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
@@ -915,6 +1006,16 @@ function ProjectsDashboard({
                             aria-label="Rename project"
                             value={renameDraft}
                             onChange={(event) => setRenameDraft(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') {
+                                event.preventDefault();
+                                setRenamingId(null);
+                                const trigger = renameTriggerRef.current;
+                                queueMicrotask(() => {
+                                  if (trigger?.isConnected) trigger.focus();
+                                });
+                              }
+                            }}
                             className={`h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground ${focusRingClass}`}
                           />
                           <button
@@ -928,7 +1029,13 @@ function ProjectsDashboard({
                           <button
                             type="button"
                             aria-label="Cancel rename"
-                            onClick={() => setRenamingId(null)}
+                            onClick={() => {
+                              setRenamingId(null);
+                              const trigger = renameTriggerRef.current;
+                              queueMicrotask(() => {
+                                if (trigger?.isConnected) trigger.focus();
+                              });
+                            }}
                             className={iconButtonClass}
                           >
                             <X size={14} aria-hidden="true" />
@@ -1027,7 +1134,8 @@ function ProjectsDashboard({
                         type="button"
                         aria-label={`Rename ${item.meta.name}`}
                         title="Rename project"
-                        onClick={() => {
+                        onClick={(event) => {
+                          renameTriggerRef.current = event.currentTarget;
                           setRenamingId(item.meta.id);
                           setRenameDraft(item.meta.name);
                         }}
@@ -1079,7 +1187,9 @@ function ProjectsDashboard({
       {createDialogOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-          onClick={() => setCreateDialogOpen(false)}
+          onClick={() => {
+            if (!creating) setCreateDialogOpen(false);
+          }}
         >
           <div
             role="dialog"
@@ -1125,6 +1235,7 @@ function ProjectsDashboard({
               <div className="mt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
+                  disabled={creating}
                   onClick={() => setCreateDialogOpen(false)}
                   className={secondaryButtonClass}
                 >

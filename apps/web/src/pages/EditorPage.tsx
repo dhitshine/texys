@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Desktop, Lightning, SpinnerGap } from '@phosphor-icons/react';
 import {
   parseSyncTex,
-  sha256Hex,
   syncTexForward,
   type CacheStats,
   type CompileResult,
@@ -32,8 +31,15 @@ import {
   type DebouncedSyncScheduler,
   type WebDavSyncEngine,
 } from '../services/webdav-sync';
+import {
+  createBlankProject,
+  downloadBlob,
+  exportProjectAsZip,
+  importZipAsProject,
+  readFileBytes,
+  slugifyProjectName,
+} from '../services/project-actions';
 import { cacheRuntimeAssets } from '../services/service-worker';
-import { exportProjectZip, importProjectZip } from '../services/zip-io';
 import {
   createProjectStore,
   type ProjectData,
@@ -114,14 +120,6 @@ function isTexFile(path: string): boolean {
   return getExtension(path) === '.tex';
 }
 
-function slugifyName(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || 'texys-project';
-}
-
 function pickInitialFile(project: ProjectData): string | null {
   if (project.files[project.meta.mainFile]) {
     return project.meta.mainFile;
@@ -151,44 +149,6 @@ function resolveMatchingPath(
   return suffixMatch ?? null;
 }
 
-function createProjectId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `project-${crypto.randomUUID()}`;
-  }
-  return `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-async function readFileBytes(file: File): Promise<Uint8Array> {
-  if (typeof file.arrayBuffer === 'function') {
-    return new Uint8Array(await file.arrayBuffer());
-  }
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (reader.result instanceof ArrayBuffer) {
-        resolve(new Uint8Array(reader.result));
-      } else {
-        reject(new Error('Could not read file bytes.'));
-      }
-    };
-    reader.onerror = () => reject(reader.error ?? new Error('Could not read file bytes.'));
-    reader.readAsArrayBuffer(file);
-  });
-}
-
-function downloadBlob(bytes: Uint8Array, filename: string, mimeType: string): void {
-  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
-  const blob = new Blob([new Uint8Array(bytes)], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function decodeUploadedFile(
   path: string,
   bytes: Uint8Array,
@@ -202,43 +162,6 @@ function decodeUploadedFile(
   } catch {
     return { isBinary: true, content: bytes };
   }
-}
-
-async function createBlankProject(count: number): Promise<ProjectData> {
-  const now = Date.now();
-  const mainSource = `\\documentclass[11pt]{article}
-\\usepackage[margin=1in]{geometry}
-\\usepackage{amsmath}
-
-\\title{Untitled Document ${count}}
-\\author{}
-\\date{\\today}
-
-\\begin{document}
-\\maketitle
-
-Start writing your document here.
-
-\\end{document}
-`;
-  return {
-    meta: {
-      id: createProjectId(),
-      name: `Untitled Document ${count}`,
-      engine: 'pdflatex',
-      mainFile: 'main.tex',
-      autoCompile: true,
-      createdAt: now,
-      updatedAt: now,
-    },
-    files: {
-      'main.tex': {
-        content: mainSource,
-        hash: await sha256Hex(mainSource),
-        isBinary: false,
-      },
-    },
-  };
 }
 
 function readIsNarrowViewport(): boolean {
@@ -833,21 +756,7 @@ function EditorWorkspace({
       const store = storeRef.current;
       if (!store) return;
       try {
-        const bytes = await readFileBytes(file);
-        const imported = await importProjectZip(bytes, file.name);
-        const now = Date.now();
-        const project: ProjectData = {
-          meta: {
-            id: createProjectId(),
-            name: imported.name,
-            engine: imported.engine,
-            mainFile: imported.mainFile,
-            autoCompile: true,
-            createdAt: now,
-            updatedAt: now,
-          },
-          files: imported.files,
-        };
+        const project = await importZipAsProject(file);
         await schedulerRef.current?.cancel();
         await store.saveProject(project);
         const list = await store.listProjects();
@@ -871,8 +780,7 @@ function EditorWorkspace({
     const current = activeProjectRef.current;
     if (!current) return;
     try {
-      const zipBytes = exportProjectZip(current);
-      downloadBlob(zipBytes, `${slugifyName(current.meta.name)}.zip`, 'application/zip');
+      exportProjectAsZip(current);
       showToast({ message: 'Exported project .zip archive.', variant: 'success' });
     } catch (err) {
       showToast({
@@ -886,7 +794,7 @@ function EditorWorkspace({
     const current = activeProjectRef.current;
     const pdf = schedulerSnapshot.intermediatePdf ?? lastValidPdf;
     if (!current || !pdf) return;
-    downloadBlob(pdf, `${slugifyName(current.meta.name)}.pdf`, 'application/pdf');
+    downloadBlob(pdf, `${slugifyProjectName(current.meta.name)}.pdf`, 'application/pdf');
   }, [lastValidPdf, schedulerSnapshot.intermediatePdf]);
 
   const handleSelectFile = useCallback((path: string) => {

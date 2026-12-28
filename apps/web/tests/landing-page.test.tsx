@@ -248,19 +248,33 @@ describe('LandingPage', () => {
 
   it('prefetches EditorPage on hover and focus of primary CTAs', async () => {
     const onPrefetchEditor = vi.fn();
+    const onPrefetchProjects = vi.fn();
     render(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={onPrefetchEditor} />,
+      <LandingPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onPrefetchEditor={onPrefetchEditor}
+        onPrefetchProjects={onPrefetchProjects}
+      />,
     );
 
     const navCta = screen.getByRole('link', { name: 'Open Editor' });
     const heroCta = screen.getByRole('link', { name: /Start Writing/i });
     const footerCta = screen.getByRole('link', { name: 'Launch Editor' });
+    const projectsLinks = screen.getAllByRole('link', { name: 'Projects' });
+
+    expect(projectsLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of projectsLinks) {
+      expect(link).toHaveAttribute('href', '/projects');
+    }
 
     fireEvent.pointerEnter(navCta);
     fireEvent.focus(heroCta);
     fireEvent.pointerEnter(footerCta);
+    fireEvent.pointerEnter(projectsLinks[0]!);
 
     expect(onPrefetchEditor).toHaveBeenCalledTimes(3);
+    expect(onPrefetchProjects).toHaveBeenCalledTimes(1);
   });
 
   it('toggles dark/light theme via App, updates documentElement data-theme, and persists to localStorage', async () => {
@@ -411,6 +425,9 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"][^'"]*starters/,
       /from\s+['"][^'"]*zip-io/,
       /from\s+['"][^'"]*project-db/,
+      /from\s+['"][^'"]*project-actions/,
+      /from\s+['"][^'"]*project-sync-status/,
+      /from\s+['"][^'"]*sync-state/,
       /from\s+['"][^'"]*webdav-sync/,
       /from\s+['"][^'"]*sync-config/,
     ];

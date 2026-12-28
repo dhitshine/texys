@@ -489,4 +489,161 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Local workspace')).toBeInTheDocument();
     });
   });
+
+  it('resets hidden filters on connect/disconnect, repairs mainFile on conflict removal, and manages modal/rename focus', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-password',
+        autoSync: false,
+      }),
+    );
+
+    // Point proj-conflict mainFile directly at its conflict copy
+    const conflicted = storeState.projects.get('proj-conflict')!;
+    conflicted.meta.mainFile = 'main.conflict-20261228140000.tex';
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Synced Paper')).toBeInTheDocument();
+    });
+
+    // Removing conflict copy that was mainFile repairs meta.mainFile back to main.tex
+    await user.click(
+      screen.getByRole('button', { name: /remove conflict copy main\.conflict-20261228140000\.tex/i }),
+    );
+    await waitFor(() => {
+      expect(storeState.projects.get('proj-conflict')!.meta.mainFile).toBe('main.tex');
+    });
+
+    // Filter by Synced, then disconnect -> filter resets to All instead of stranding on empty state
+    const filterGroup = screen.getByRole('group', { name: 'Project filters' });
+    await user.click(within(filterGroup).getByRole('button', { name: /^synced/i }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: /sync settings/i }));
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => {
+      expect(screen.getAllByRole('article')).toHaveLength(3);
+    });
+
+    // Inline rename Escape cancels and returns focus to Rename trigger
+    const renameTrigger = screen.getByRole('button', { name: 'Rename Synced Paper' });
+    await user.click(renameTrigger);
+    expect(screen.getByLabelText('Rename project')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Rename project')).not.toBeInTheDocument();
+      expect(renameTrigger).toHaveFocus();
+    });
+
+    // New project dialog Escape restores focus to trigger
+    const newProjectBtn = screen.getByRole('button', { name: /new project/i });
+    await user.click(newProjectBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(newProjectBtn).toHaveFocus();
+    });
+
+    // Delete dialog Escape restores focus to Delete trigger
+    const deleteTrigger = screen.getByRole('button', { name: 'Delete Synced Paper' });
+    await user.click(deleteTrigger);
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(deleteTrigger).toHaveFocus();
+    });
+
+    // Deleting a synced project preserves SyncStateStore so remote tombstones fire on next sync
+    await user.click(deleteTrigger);
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }));
+    await waitFor(() => {
+      expect(storeState.projects.has('proj-synced')).toBe(false);
+    });
+    expect(storeState.syncStates.has('proj-synced')).toBe(true);
+
+    // Export button triggers download without error
+    await user.click(screen.getByRole('button', { name: 'Export Diverged Notes as ZIP' }));
+    await waitFor(() => {
+      expect(screen.getByText(/Exported "Diverged Notes\.zip"/i)).toBeInTheDocument();
+    });
+
+    // Deleting down to 1 remaining project disables the final Delete button
+    await user.click(screen.getByRole('button', { name: 'Delete Diverged Notes' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }));
+    await waitFor(() => {
+      expect(screen.getAllByRole('article')).toHaveLength(1);
+    });
+    expect(screen.getByRole('button', { name: 'Delete Unicode Monograph' })).toBeDisabled();
+  });
+
+  it('shows empty workspace state when sync removes all local projects and ignores stale sync after disconnect', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-password',
+        autoSync: false,
+      }),
+    );
+
+    syncMocks.engineSyncAll.mockImplementationOnce(async () => {
+      storeState.projects.clear();
+      storeState.syncStates.clear();
+      return { ...EMPTY_SUMMARY, changedProjectIds: ['proj-synced', 'proj-unsynced', 'proj-conflict'] };
+    });
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Synced Paper')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sync all projects' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeInTheDocument();
+    });
+
+    // Stale in-flight sync after disconnect must not display toasts or errors
+    let resolveSync!: (summary: SyncSummary) => void;
+    syncMocks.engineSyncAll.mockReturnValueOnce(
+      new Promise<SyncSummary>((res) => {
+        resolveSync = res;
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sync all projects' }));
+    await user.click(screen.getByRole('button', { name: /sync settings/i }));
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+
+    await act(async () => {
+      resolveSync({ ...EMPTY_SUMMARY, errors: [{ projectId: 'p1', message: 'Stale error' }] });
+    });
+    expect(screen.queryByText('Stale error')).not.toBeInTheDocument();
+  });
 });

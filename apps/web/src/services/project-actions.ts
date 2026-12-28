@@ -39,6 +39,7 @@ export async function readFileBytes(file: File): Promise<Uint8Array> {
 }
 
 export function downloadBlob(bytes: Uint8Array, filename: string, mimeType: string): void {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy], { type: mimeType });
@@ -48,7 +49,7 @@ export function downloadBlob(bytes: Uint8Array, filename: string, mimeType: stri
   link.download = filename;
   document.body.appendChild(link);
   link.click();
-  document.body.removeChild(link);
+  link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

@@ -84,6 +84,18 @@ function filesMatchSyncedHashes(
   return true;
 }
 
+function metaMatchesSyncRecord(meta: ProjectMeta, syncRecord: ProjectSyncState): boolean {
+  if (syncRecord.syncedMeta) {
+    return (
+      meta.name === syncRecord.syncedMeta.name &&
+      meta.engine === syncRecord.syncedMeta.engine &&
+      meta.mainFile === syncRecord.syncedMeta.mainFile &&
+      meta.autoCompile === syncRecord.syncedMeta.autoCompile
+    );
+  }
+  return meta.updatedAt <= syncRecord.lastSyncedAt;
+}
+
 export function deriveProjectSyncStatus(input: {
   project: ProjectData;
   syncConfig: WebDavConfig | null;
@@ -104,7 +116,10 @@ export function deriveProjectSyncStatus(input: {
     syncState = 'local-only';
   } else if (!syncRecord) {
     syncState = 'unsynced';
-  } else if (filesMatchSyncedHashes(project.files, syncRecord.syncedHashes)) {
+  } else if (
+    filesMatchSyncedHashes(project.files, syncRecord.syncedHashes) &&
+    metaMatchesSyncRecord(project.meta, syncRecord)
+  ) {
     syncState = 'synced';
   } else {
     syncState = 'unsynced';

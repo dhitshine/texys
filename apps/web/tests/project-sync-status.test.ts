@@ -124,6 +124,54 @@ describe('project-sync-status', () => {
     });
     expect(errored.syncState).toBe('error');
     expect(errored.syncError).toBe('HTTP 401 Unauthorized');
+
+    // Metadata-only edits (rename or engine change) mark project unsynced
+    const recordWithMeta: ProjectSyncState = {
+      ...matchingRecord,
+      syncedMeta: {
+        name: 'Paper',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+      },
+    };
+    const renamed = makeProject('p1', 'Renamed Paper', { 'main.tex': 'h1', 'refs.bib': 'h2' });
+    expect(
+      deriveProjectSyncStatus({
+        project: renamed,
+        syncConfig: SYNC_CONFIG,
+        syncRecord: recordWithMeta,
+      }).syncState,
+    ).toBe('unsynced');
+
+    const engineChanged = makeProject(
+      'p1',
+      'Paper',
+      { 'main.tex': 'h1', 'refs.bib': 'h2' },
+      { engine: 'xelatex' },
+    );
+    expect(
+      deriveProjectSyncStatus({
+        project: engineChanged,
+        syncConfig: SYNC_CONFIG,
+        syncRecord: recordWithMeta,
+      }).syncState,
+    ).toBe('unsynced');
+
+    // Legacy syncRecord without syncedMeta falls back to updatedAt > lastSyncedAt
+    const touchedLater = makeProject(
+      'p1',
+      'Paper',
+      { 'main.tex': 'h1', 'refs.bib': 'h2' },
+      { updatedAt: 6000 },
+    );
+    expect(
+      deriveProjectSyncStatus({
+        project: touchedLater,
+        syncConfig: SYNC_CONFIG,
+        syncRecord: matchingRecord,
+      }).syncState,
+    ).toBe('unsynced');
   });
 
   it('summarizes, filters, and sorts dashboard project items', () => {

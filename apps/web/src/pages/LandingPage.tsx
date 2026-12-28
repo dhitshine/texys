@@ -872,6 +872,15 @@ export function LandingPage({
             </button>
 
             <Link
+              to="/projects"
+              onPointerEnter={() => onPrefetchProjects?.()}
+              onFocus={() => onPrefetchProjects?.()}
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border border-border-subtle bg-card px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-primary md:hidden ${focusRingClass}`}
+            >
+              Projects
+            </Link>
+
+            <Link
               to="/editor"
               onPointerEnter={triggerPrefetch}
               onFocus={triggerPrefetch}

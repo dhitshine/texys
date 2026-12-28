@@ -103,32 +103,34 @@ function ProjectsLoadingSkeleton() {
   );
 }
 
-interface EditorRouteErrorBoundaryProps {
+interface RouteErrorBoundaryProps {
+  routeName: 'Editor' | 'Projects';
   children: ReactNode;
   onNavigateHome: () => void;
 }
 
-interface EditorRouteErrorBoundaryState {
+interface RouteErrorBoundaryState {
   failed: boolean;
 }
 
-class EditorRouteErrorBoundary extends Component<
-  EditorRouteErrorBoundaryProps,
-  EditorRouteErrorBoundaryState
+class RouteErrorBoundary extends Component<
+  RouteErrorBoundaryProps,
+  RouteErrorBoundaryState
 > {
-  state: EditorRouteErrorBoundaryState = { failed: false };
+  state: RouteErrorBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(): EditorRouteErrorBoundaryState {
+  static getDerivedStateFromError(): RouteErrorBoundaryState {
     return { failed: true };
   }
 
   render() {
     if (!this.state.failed) return this.props.children;
+    const lowerName = this.props.routeName.toLowerCase();
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
-        <h1 className="font-mono text-xl font-bold">Editor unavailable offline</h1>
+        <h1 className="font-mono text-xl font-bold">{this.props.routeName} unavailable offline</h1>
         <p className="max-w-md text-sm text-muted-foreground">
-          The editor bundle is not cached yet. Open TeXys online once, then try again offline.
+          The {lowerName} bundle is not cached yet. Open TeXys online once, then try again offline.
         </p>
         <button
           type="button"
@@ -192,7 +194,7 @@ export function App() {
 
   if (route.path === '/projects') {
     return (
-      <EditorRouteErrorBoundary key={route.path} onNavigateHome={handleNavigateHome}>
+      <RouteErrorBoundary key={route.path} routeName="Projects" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<ProjectsLoadingSkeleton />}>
           <ProjectsPage
             theme={theme}
@@ -201,13 +203,13 @@ export function App() {
             onNavigateHome={handleNavigateHome}
           />
         </Suspense>
-      </EditorRouteErrorBoundary>
+      </RouteErrorBoundary>
     );
   }
 
   if (route.path === '/editor') {
     return (
-      <EditorRouteErrorBoundary key={route.path} onNavigateHome={handleNavigateHome}>
+      <RouteErrorBoundary key={route.path} routeName="Editor" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<EditorLoadingSkeleton />}>
           <EditorPage
             theme={theme}
@@ -217,7 +219,7 @@ export function App() {
             onOpenProjects={handleOpenProjects}
           />
         </Suspense>
-      </EditorRouteErrorBoundary>
+      </RouteErrorBoundary>
     );
   }
 

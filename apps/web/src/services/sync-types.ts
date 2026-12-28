@@ -29,10 +29,16 @@ export interface RemoteIndex {
   projects: Record<string, RemoteIndexEntry>;
 }
 
+export type SyncedProjectMeta = Pick<
+  ProjectMeta,
+  'name' | 'engine' | 'mainFile' | 'autoCompile'
+>;
+
 export interface ProjectSyncState {
   projectId: string;
   syncedHashes: Record<string, string>;
   lastSyncedAt: number;
+  syncedMeta?: SyncedProjectMeta;
 }
 
 export type SyncEngineState = 'disabled' | 'idle' | 'syncing' | 'synced' | 'error';
