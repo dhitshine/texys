@@ -550,8 +550,8 @@ function contrastRatio(fg: [number, number, number], bg: [number, number, number
 describe('Design tokens WCAG AA contrast', () => {
   it('meets >= 4.5:1 contrast for all dark and light button, pill, menu, and toast pairs', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
-    const dark = parseTokenBlock(css, ':root');
-    const light = parseTokenBlock(css, "[data-theme='light']");
+    const light = parseTokenBlock(css, ':root');
+    const dark = parseTokenBlock(css, "[data-theme='dark']");
 
     const requiredTokens = [
       '--color-background',

@@ -526,12 +526,12 @@ function LiveTypesettingStage() {
     >
       <div
         aria-hidden="true"
-        className="texys-anim-glow pointer-events-none absolute -inset-x-6 -top-10 bottom-6 -z-10 rounded-[2rem] bg-accent/15 blur-3xl"
+        className="texys-anim-glow pointer-events-none absolute -inset-x-6 -top-8 bottom-8 -z-10 rounded-[2rem] bg-accent/10 blur-3xl"
       />
 
       <figure
         aria-label="Interactive preview of the TeXys three-pane LaTeX studio demonstrating fast cached format compilation, XeLaTeX custom fonts, and bidirectional SyncTeX."
-        className="texys-anim-stage min-w-0 overflow-hidden rounded-2xl border border-border-subtle bg-card shadow-[var(--shadow-lg)]"
+        className="texys-anim-stage min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-lg)]"
       >
         <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-primary/90 px-3.5 py-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -696,6 +696,33 @@ function LiveTypesettingStage() {
           custom XeLaTeX fonts, and synchronized PDF preview.
         </figcaption>
       </figure>
+
+      <div className="texys-anim-cta mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-border-subtle bg-card px-4 py-3.5 shadow-[var(--shadow-sm)]">
+          <div className="font-mono text-base font-semibold text-warning-foreground tabular-nums">
+            0.6 s
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            Warm .fmt body edit (21× faster than cold)
+          </div>
+        </div>
+        <div className="rounded-xl border border-border-subtle bg-card px-4 py-3.5 shadow-[var(--shadow-sm)]">
+          <div className="font-mono text-base font-semibold text-warning-foreground tabular-nums">
+            2× crisp
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            Supersampled PDF with isolated pane zoom
+          </div>
+        </div>
+        <div className="rounded-xl border border-border-subtle bg-card px-4 py-3.5 shadow-[var(--shadow-sm)]">
+          <div className="font-mono text-base font-semibold text-warning-foreground tabular-nums">
+            0 timeouts
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            Local WebAssembly engine, no cloud paywall
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

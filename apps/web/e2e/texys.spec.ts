@@ -142,11 +142,11 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       'true',
     );
 
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.getByRole('button', { name: 'Switch to dark theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 
     await page.setViewportSize({ width: 768, height: 1024 });
     await assertNoHorizontalOverflow(page, '/ @ 768x1024');

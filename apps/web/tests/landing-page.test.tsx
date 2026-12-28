@@ -258,16 +258,16 @@ describe('LandingPage', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(window.localStorage.getItem('texys-theme')).toBe('dark');
-
-    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(window.localStorage.getItem('texys-theme')).toBe('light');
 
     await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem('texys-theme')).toBe('light');
   });
 
   it('imports a valid Overleaf .zip from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {

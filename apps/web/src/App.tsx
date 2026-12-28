@@ -6,16 +6,23 @@ import { navigate, useRoute } from './router';
 export type AppThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'texys-theme';
+const THEME_VERSION_KEY = 'texys-theme-v';
+const CURRENT_THEME_VERSION = '2';
 
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
 
 function readInitialTheme(): AppThemeMode {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'light';
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+    if (window.localStorage.getItem(THEME_VERSION_KEY) !== CURRENT_THEME_VERSION) {
+      window.localStorage.setItem(THEME_VERSION_KEY, CURRENT_THEME_VERSION);
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+      return 'light';
+    }
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
