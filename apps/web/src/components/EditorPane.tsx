@@ -17,6 +17,10 @@ import {
   X,
   XCircle,
 } from '@phosphor-icons/react';
+import {
+  acceptCompletion,
+  autocompletion,
+} from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import {
   HighlightStyle,
@@ -51,6 +55,8 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import type { Diagnostic } from '@texys/compiler-core';
+import type { ProjectFileEntry } from '../store/project-db';
+import { createLatexCompletionSource } from './latex-completion';
 import { latexLanguage } from './latex-language';
 import type { ThemeMode } from './Toolbar';
 
@@ -64,6 +70,7 @@ export interface EditorPaneProps {
   openTabs: string[];
   activePath: string | null;
   content: string;
+  projectFiles?: Record<string, ProjectFileEntry>;
   diagnostics: Diagnostic[];
   theme: ThemeMode;
   jumpTarget?: EditorJumpTarget;
@@ -279,6 +286,57 @@ function createEditorTheme(mode: ThemeMode) {
       '.cm-tooltip-lint': {
         padding: '0',
       },
+      '.cm-tooltip.cm-tooltip-autocomplete': {
+        backgroundColor: 'var(--color-card)',
+        color: 'var(--color-foreground)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)',
+        boxShadow: 'var(--shadow-md)',
+        overflow: 'hidden',
+      },
+      '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+        fontFamily: 'var(--font-mono)',
+        fontSize: '12px',
+        maxHeight: '240px',
+        minWidth: '220px',
+      },
+      '.cm-tooltip-autocomplete ul li': {
+        display: 'flex',
+        alignItems: 'baseline',
+        justifyContent: 'space-between',
+        gap: '12px',
+        padding: '4px 10px',
+        color: 'var(--color-foreground)',
+      },
+      '.cm-tooltip-autocomplete ul li[aria-selected]': {
+        backgroundColor: 'var(--color-secondary)',
+        color: 'var(--color-foreground)',
+      },
+      '.cm-completionMatchedText': {
+        color: 'var(--color-accent-foreground)',
+        fontWeight: '600',
+        textDecoration: 'none',
+      },
+      '.cm-completionDetail': {
+        color: 'var(--color-muted-foreground)',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '11px',
+        fontStyle: 'normal',
+        marginLeft: 'auto',
+        maxWidth: '240px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+      },
+      '.cm-completionInfo': {
+        backgroundColor: 'var(--color-card)',
+        color: 'var(--color-muted-foreground)',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-md)',
+        padding: '6px 10px',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '11px',
+      },
       '.cm-diagnostic': {
         padding: '6px 10px',
         borderLeftWidth: '3px',
@@ -406,6 +464,7 @@ export function EditorPane({
   openTabs,
   activePath,
   content,
+  projectFiles,
   diagnostics,
   theme,
   jumpTarget,
@@ -449,6 +508,7 @@ export function EditorPane({
 
   const activePathRef = useRef<string | null>(activePath);
   const contentRef = useRef<string>(content);
+  const projectFilesRef = useRef<Record<string, ProjectFileEntry>>(projectFiles ?? {});
   const diagnosticsRef = useRef<Diagnostic[]>(diagnostics);
   const themeRef = useRef<ThemeMode>(theme);
   const lastMountedPathRef = useRef<string | null>(null);
@@ -460,11 +520,21 @@ export function EditorPane({
 
   activePathRef.current = activePath;
   contentRef.current = content;
+  projectFilesRef.current = projectFiles ?? {};
   diagnosticsRef.current = diagnostics;
   themeRef.current = theme;
   onChangeRef.current = onChange;
   onCompileShortcutRef.current = onCompileShortcut;
   onSyncTexForwardRef.current = onSyncTexForward;
+
+  const latexCompletionSource = useMemo(
+    () =>
+      createLatexCompletionSource({
+        getProjectFiles: () => projectFilesRef.current,
+        getActivePath: () => activePathRef.current,
+      }),
+    [],
+  );
 
   const duplicateBasenames = useMemo(() => {
     const counts = new Map<string, number>();
@@ -509,12 +579,23 @@ export function EditorPane({
         highlightSelectionMatches(),
         search({ top: true }),
         lintGutter(),
+        autocompletion({
+          override: [latexCompletionSource],
+          activateOnTyping: true,
+          closeOnBlur: true,
+          defaultKeymap: true,
+          icons: false,
+        }),
         EditorView.lineWrapping,
         latexLanguage,
         syntaxHighlighting(texHighlightStyle),
         themeCompartmentRef.current.of(createEditorTheme(mode)),
         Prec.highest(
           keymap.of([
+            {
+              key: 'Tab',
+              run: acceptCompletion,
+            },
             {
               key: 'Mod-Enter',
               run: () => {
@@ -541,7 +622,12 @@ export function EditorPane({
             },
           ]),
         ),
-        keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap]),
+        keymap.of([
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...foldKeymap,
+          ...searchKeymap,
+        ]),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return;
           const isExternal = update.transactions.some((tr) =>

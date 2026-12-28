@@ -3,6 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {
+  acceptCompletion,
+  completionStatus,
+  currentCompletions,
+  startCompletion,
+} from '@codemirror/autocomplete';
 import { EditorView } from '@codemirror/view';
 import { forEachDiagnostic } from '@codemirror/lint';
 import type { Diagnostic } from '@texys/compiler-core';
@@ -410,5 +416,180 @@ describe('EditorPane', () => {
     expect(screen.getByTestId('editor-font-size')).toHaveTextContent('14px');
     await user.click(screen.getByRole('button', { name: 'Zoom out editor' }));
     expect(screen.getByTestId('editor-font-size')).toHaveTextContent('13px');
+  });
+
+  it('provides LaTeX command and project-aware label completion inside CodeMirror without remounting on projectFiles updates', async () => {
+    const initialFiles = {
+      'main.tex': { content: '\\ref{', hash: 'h1', isBinary: false },
+      'chapters/intro.tex': {
+        content: '\\section{Intro}\n\\label{sec:intro}\n',
+        hash: 'h2',
+        isBinary: false,
+      },
+    };
+    const { container, props, rerender } = renderEditor({
+      activePath: 'main.tex',
+      content: '\\ref{',
+      projectFiles: initialFiles,
+    });
+    const view = getEditorView(container);
+
+    act(() => {
+      view.dispatch({ selection: { anchor: 5 } });
+      startCompletion(view);
+    });
+
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    expect(currentCompletions(view.state).map((c) => c.label)).toEqual(['sec:intro']);
+
+    await vi.waitFor(() => {
+      let accepted = false;
+      act(() => {
+        accepted = acceptCompletion(view);
+      });
+      expect(accepted).toBe(true);
+    });
+    expect(view.state.doc.toString()).toBe('\\ref{sec:intro');
+    expect(props.onChange).toHaveBeenLastCalledWith('main.tex', '\\ref{sec:intro');
+
+    // Updating projectFiles refreshes available symbols without recreating EditorView
+    const updatedFiles = {
+      ...initialFiles,
+      'chapters/method.tex': {
+        content: '\\label{sec:method}\n',
+        hash: 'h3',
+        isBinary: false,
+      },
+    };
+    rerender(
+      <EditorPane
+        {...props}
+        activePath="main.tex"
+        content={'\\ref{'}
+        projectFiles={updatedFiles}
+      />,
+    );
+    expect(getEditorView(container)).toBe(view);
+
+    act(() => {
+      view.dispatch({ selection: { anchor: 5 } });
+      startCompletion(view);
+    });
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    expect(currentCompletions(view.state).map((c) => c.label)).toEqual(['sec:intro', 'sec:method']);
+  });
+
+  it('lets Tab accept nested completions inside active snippets and expands \\begin cleanly without orphaned \\end', async () => {
+    const projectFiles = {
+      'main.tex': { content: '\\ref', hash: 'h1', isBinary: false },
+      'chapters/intro.tex': {
+        content: '\\label{sec:intro}\n',
+        hash: 'h2',
+        isBinary: false,
+      },
+    };
+    const { container, props, rerender } = renderEditor({
+      activePath: 'main.tex',
+      content: '\\ref',
+      projectFiles,
+    });
+    const view = getEditorView(container);
+
+    // 1. Accept \ref snippet -> cursor selects `key` inside \ref{key}
+    act(() => {
+      view.dispatch({ selection: { anchor: 4 } });
+      startCompletion(view);
+    });
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    await vi.waitFor(() => {
+      let accepted = false;
+      act(() => {
+        accepted = acceptCompletion(view);
+      });
+      expect(accepted).toBe(true);
+    });
+    expect(view.state.doc.toString()).toBe('\\ref{key}');
+
+    // 2. Replace selected placeholder with `sec` and open label completion while snippet is still active
+    act(() => {
+      const sel = view.state.selection.main;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: 'sec' },
+        selection: { anchor: sel.from + 3 },
+      });
+      startCompletion(view);
+    });
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    expect(currentCompletions(view.state).map((c) => c.label)).toEqual(['sec:intro']);
+
+    // Wait for interactionDelay, then press Tab via real keydown event
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    act(() => {
+      view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      );
+    });
+    expect(view.state.doc.toString()).toBe('\\ref{sec:intro}');
+
+    // 3. Second Tab (no popup open) advances to ${0} after the closing brace
+    act(() => {
+      view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
+      );
+    });
+    expect(view.state.selection.main.head).toBe('\\ref{sec:intro}'.length);
+
+    // 4. \begin snippet -> type `align` -> accept produces single matched \begin{align}...\end{align}
+    rerender(
+      <EditorPane
+        {...props}
+        activePath="main.tex"
+        content={'\\beg'}
+        projectFiles={projectFiles}
+      />,
+    );
+    act(() => {
+      view.dispatch({ selection: { anchor: 4 } });
+      startCompletion(view);
+    });
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    await vi.waitFor(() => {
+      let accepted = false;
+      act(() => {
+        accepted = acceptCompletion(view);
+      });
+      expect(accepted).toBe(true);
+    });
+    expect(view.state.doc.toString()).toBe('\\begin{env}');
+
+    act(() => {
+      const sel = view.state.selection.main;
+      view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: 'ali' },
+        selection: { anchor: sel.from + 3 },
+      });
+      startCompletion(view);
+    });
+    await vi.waitFor(() => {
+      expect(completionStatus(view.state)).toBe('active');
+    });
+    await vi.waitFor(() => {
+      let accepted = false;
+      act(() => {
+        accepted = acceptCompletion(view);
+      });
+      expect(accepted).toBe(true);
+    });
+    expect(view.state.doc.toString()).toBe('\\begin{align}\n  \n\\end{align}');
   });
 });
