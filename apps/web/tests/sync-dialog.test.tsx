@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SyncDialog, type SyncDialogProps } from '../src/components/SyncDialog';
@@ -100,6 +101,59 @@ describe('SyncDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Unauthorized'));
+  });
+
+  it('moves focus into dialog on open and restores focus on close', async () => {
+    const user = userEvent.setup();
+
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open sync
+          </button>
+          <SyncDialog
+            open={open}
+            config={savedConfig}
+            snapshot={snapshot}
+            onClose={() => setOpen(false)}
+            onSave={vi.fn()}
+            onTestConnection={vi.fn()}
+            onSyncNow={vi.fn()}
+            onDisconnect={vi.fn()}
+          />
+        </>
+      );
+    }
+
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Open sync' });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(screen.getByLabelText('WebDAV URL')).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it('keeps edited draft and status when re-rendering with a new config object', async () => {
+    const user = userEvent.setup();
+    const { rerender, props } = renderDialog();
+
+    const urlInput = screen.getByLabelText('WebDAV URL');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'https://edited.example/dav');
+    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(screen.getByText('Connection OK')).toBeInTheDocument());
+
+    rerender(<SyncDialog {...props} config={{ ...savedConfig }} />);
+
+    expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://edited.example/dav');
+    expect(screen.getByText('Connection OK')).toBeInTheDocument();
   });
 
   it('calls onSyncNow and onDisconnect', async () => {

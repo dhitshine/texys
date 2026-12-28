@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactElement } from 'react';
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import {
   ArrowClockwise,
   Check,
@@ -51,6 +51,9 @@ export function SyncDialog({
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
 
+  const urlInputRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
+
   const titleId = useId();
   const urlId = useId();
   const usernameId = useId();
@@ -58,11 +61,22 @@ export function SyncDialog({
   const autoSyncId = useId();
 
   useEffect(() => {
-    if (!open) return;
-    setDraft(config ? { ...config } : EMPTY_DRAFT);
-    setAlert(null);
-    setStatus(null);
+    if (open && !wasOpenRef.current) {
+      setDraft(config ? { ...config } : EMPTY_DRAFT);
+      setAlert(null);
+      setStatus(null);
+    }
+    wasOpenRef.current = open;
   }, [open, config]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    urlInputRef.current?.focus();
+    return () => {
+      previous?.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -164,6 +178,7 @@ export function SyncDialog({
               WebDAV URL
             </label>
             <input
+              ref={urlInputRef}
               id={urlId}
               type="url"
               value={draft.url}
