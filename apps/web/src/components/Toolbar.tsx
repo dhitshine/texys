@@ -4,6 +4,7 @@ import {
   CaretDown,
   Check,
   CheckCircle,
+  CloudArrowUp,
   DotsThreeVertical,
   Export,
   FileZip,
@@ -22,6 +23,7 @@ import {
 } from '@phosphor-icons/react';
 import type { CompileStats, TexEngine } from '@texys/compiler-core';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
+import type { SyncSnapshot } from '../services/sync-types';
 import type { ProjectMeta } from '../store/project-db';
 import { resolveTeXysLinks } from '../config/links';
 
@@ -49,6 +51,8 @@ export interface ToolbarProps {
   onCompile: (forceFullRebuild?: boolean) => void;
   onCancel: () => void;
   onToggleTheme: () => void;
+  syncSnapshot?: SyncSnapshot;
+  onOpenSync?: () => void;
 }
 
 interface TelemetrySummary {
@@ -182,6 +186,8 @@ export function Toolbar({
   onCompile,
   onCancel,
   onToggleTheme,
+  syncSnapshot,
+  onOpenSync,
 }: ToolbarProps) {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [compileMenuOpen, setCompileMenuOpen] = useState(false);
@@ -650,6 +656,18 @@ export function Toolbar({
           >
             <GithubLogo size={16} aria-hidden="true" />
           </a>
+        )}
+
+        {onOpenSync && (
+          <button
+            type="button"
+            aria-label="Cloud sync"
+            title={`Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`}
+            onClick={onOpenSync}
+            className={iconButtonClass}
+          >
+            <CloudArrowUp size={16} aria-hidden="true" />
+          </button>
         )}
 
         <button

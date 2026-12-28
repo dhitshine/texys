@@ -71,8 +71,8 @@ flowchart TB
 texys/
 ├── apps/web/                   # Vite 6 + React 19 + Tailwind v4 SPA
 │   ├── src/pages/              # LandingPage (/) and lazy EditorPage (/editor)
-│   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, ToastProvider
-│   ├── src/services/           # CompileScheduler, fflate ZIP archive I/O
+│   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, SyncDialog, ToastProvider
+│   ├── src/services/           # CompileScheduler, fflate ZIP archive I/O, optional BYOS WebDAV sync
 │   ├── src/store/              # IndexedDB multi-project store (idb)
 │   ├── src/templates/          # Multi-file pdfLaTeX & XeLaTeX starter projects + bundled DejaVuSans.ttf subset
 │   └── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
@@ -209,6 +209,13 @@ sequenceDiagram
   - Prioritizes visible pages plus ±1 buffer pages via `IntersectionObserver`, cancelling stale render tasks on zoom or document updates.
   - Supports non-passive `Ctrl/Cmd + scroll` / trackpad pinch with cursor-anchored scroll preservation (`useLayoutEffect`) and `Ctrl/Cmd +/-/0` (Fit Width) scoped to focus/hover.
 
+### 6.5 Optional WebDAV Sync (`services/sync-*.ts`, `webdav-*.ts`, `SyncDialog.tsx`)
+
+- **Local-first & opt-in:** Disabled by default; IndexedDB (`texys-projects-v1`) remains the primary source of truth. All sync modules are imported only from the lazy `EditorPage` chunk so `/` landing-page bundle isolation stays intact.
+- **Configuration & state:** `sync-config.ts` validates HTTP(S) WebDAV URLs (rejecting embedded credentials, queries, and fragments) and stores settings in `localStorage` (`texys-webdav-config-v1`, with a UI warning to use a dedicated app password rather than a main account password). `sync-state.ts` persists last-synced per-file base hashes in IndexedDB (`texys-sync-state-v1`).
+- **Client & three-way planner:** `webdav-client.ts` performs UTF-8 Basic Auth over `fetch` (`MKCOL`, `GET`, `PUT`, `DELETE`), URI-encoding path segments and rejecting invalid or traversal segments before any network call. `sync-planner.ts` runs a pure three-way comparison across local hashes, last-synced base hashes, and remote manifests, preserving diverged edits as `<stem>.conflict-<YYYYMMDDHHmmss><ext>` copies while downloading the remote original.
+- **Sync engine & UI:** `webdav-sync.ts` coordinates project-level sync against `texys-sync/index.json` (with deletion tombstones to prevent resurrecting deleted projects), verifies SHA-256 hashes of downloaded files before saving locally, and provides a `1500 ms` debounced auto-sync scheduler. `SyncDialog.tsx` and the `Toolbar` cloud sync button surface status, connection testing, manual sync, and disconnect controls.
+
 ---
 
 ## 7. Security, Sandboxing & Resource Limits
@@ -217,6 +224,7 @@ sequenceDiagram
 |----------|-------------|
 | **TeX Execution Flags** | `--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1` inside isolated Web Worker MEMFS. |
 | **Path Safety** | `project-db.ts`, `zip-io.ts`, `FileTree.tsx`, and `worker-vfs.ts` reject leading `/`, Windows drive prefixes, `..` traversal segments, and NUL bytes. |
+| **WebDAV Sync Safety** | `sync-config.ts`, `webdav-client.ts`, and `webdav-sync.ts` restrict URLs to `http:`/`https:` without embedded credentials/query/hash, validate project IDs and path segments before `fetch`, and verify downloaded file SHA-256 hashes against the remote manifest before writing locally. |
 | **External Link Hygiene** | `resolveLandingLinks()` validates `VITE_TEXYS_REPO_URL` / `VITE_TEXYS_SELF_HOST_URL` strictly to `http:` / `https:` URLs (blocking `javascript:` / `data:`). |
 | **L1 `.fmt` RAM Cap** | Max **2** LRU entries (`DEFAULT_MAX_RAM_ENTRIES`). |
 | **L2 `.fmt` Disk Cap** | Max **250 MB** LRU in OPFS / IDB (`DEFAULT_MAX_DISK_BYTES`). |
