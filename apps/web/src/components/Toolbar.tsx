@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowClockwise,
   CaretDown,
@@ -152,7 +152,11 @@ const selectClass = `h-8 cursor-pointer rounded-md border border-border-subtle b
 
 const iconButtonClass = `inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
 
-const menuItemClass = `flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
+const menuItemBaseClass = `flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
+
+const menuItemDefaultClass = `${menuItemBaseClass} text-foreground hover:bg-secondary`;
+
+const menuItemDestructiveClass = `${menuItemBaseClass} text-destructive-foreground hover:bg-destructive/10`;
 
 export function Toolbar({
   projects,
@@ -181,11 +185,17 @@ export function Toolbar({
   const [compileMenuOpen, setCompileMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState(activeProject.name);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const projectMenuRef = useRef<HTMLDivElement>(null);
+  const projectMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const compileMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const cancelDeleteBtnRef = useRef<HTMLButtonElement>(null);
+
+  const deleteTitleId = useId();
+  const deleteDescId = useId();
 
   const isCompiling = compileStatus === 'warming' || compileStatus === 'compiling';
   const canDeleteProject = projects.length > 1;
@@ -209,6 +219,26 @@ export function Toolbar({
       renameInputRef.current?.select();
     }
   }, [renaming]);
+
+  useEffect(() => {
+    setDeleteDialogOpen(false);
+  }, [activeProject.id]);
+
+  useEffect(() => {
+    if (!deleteDialogOpen) return;
+    cancelDeleteBtnRef.current?.focus();
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setDeleteDialogOpen(false);
+        projectMenuTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [deleteDialogOpen]);
 
   useEffect(() => {
     if (!projectMenuOpen && !compileMenuOpen) return;
@@ -262,6 +292,17 @@ export function Toolbar({
     setProjectMenuOpen(false);
   }
 
+  function closeDeleteDialog() {
+    setDeleteDialogOpen(false);
+    projectMenuTriggerRef.current?.focus();
+  }
+
+  function confirmDeleteProject() {
+    if (!canDeleteProject) return;
+    setDeleteDialogOpen(false);
+    onDeleteProject(activeProject.id);
+  }
+
   const telemetryColorClass =
     telemetry.tone === 'error'
       ? 'border-destructive/40 bg-destructive/10 text-destructive-foreground'
@@ -308,6 +349,7 @@ export function Toolbar({
 
           <div ref={projectMenuRef} className="relative">
             <button
+              ref={projectMenuTriggerRef}
               type="button"
               aria-label="Project actions"
               aria-haspopup="menu"
@@ -362,7 +404,7 @@ export function Toolbar({
                     <button
                       type="button"
                       role="menuitem"
-                      className={menuItemClass}
+                      className={menuItemDefaultClass}
                       onClick={() => {
                         setProjectMenuOpen(false);
                         onCreateProject();
@@ -374,7 +416,7 @@ export function Toolbar({
                     <button
                       type="button"
                       role="menuitem"
-                      className={menuItemClass}
+                      className={menuItemDefaultClass}
                       onClick={handleStartRename}
                     >
                       <PencilSimple size={14} aria-hidden="true" />
@@ -384,7 +426,7 @@ export function Toolbar({
                     <button
                       type="button"
                       role="menuitem"
-                      className={menuItemClass}
+                      className={menuItemDefaultClass}
                       onClick={() => {
                         setProjectMenuOpen(false);
                         fileInputRef.current?.click();
@@ -396,7 +438,7 @@ export function Toolbar({
                     <button
                       type="button"
                       role="menuitem"
-                      className={menuItemClass}
+                      className={menuItemDefaultClass}
                       onClick={() => {
                         setProjectMenuOpen(false);
                         onExportZip();
@@ -410,10 +452,10 @@ export function Toolbar({
                       type="button"
                       role="menuitem"
                       disabled={!canDeleteProject}
-                      className={`${menuItemClass} text-destructive-foreground hover:bg-destructive/10`}
+                      className={menuItemDestructiveClass}
                       onClick={() => {
                         setProjectMenuOpen(false);
-                        onDeleteProject(activeProject.id);
+                        setDeleteDialogOpen(true);
                       }}
                     >
                       <Trash size={14} aria-hidden="true" />
@@ -567,7 +609,7 @@ export function Toolbar({
                 <button
                   type="button"
                   role="menuitem"
-                  className={menuItemClass}
+                  className={menuItemDefaultClass}
                   onClick={() => {
                     setCompileMenuOpen(false);
                     onCompile(false);
@@ -579,7 +621,7 @@ export function Toolbar({
                 <button
                   type="button"
                   role="menuitem"
-                  className={menuItemClass}
+                  className={menuItemDefaultClass}
                   onClick={() => {
                     setCompileMenuOpen(false);
                     onCompile(true);
@@ -606,6 +648,60 @@ export function Toolbar({
           )}
         </button>
       </div>
+
+      {deleteDialogOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
+          onClick={closeDeleteDialog}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={deleteTitleId}
+            aria-describedby={deleteDescId}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
+          >
+            <div className="flex items-start gap-2.5">
+              <WarningCircle
+                size={20}
+                weight="fill"
+                className="mt-0.5 shrink-0 text-destructive-foreground"
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <h2 id={deleteTitleId} className="text-sm font-semibold text-foreground">
+                  Delete project?
+                </h2>
+                <p id={deleteDescId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  All files in{' '}
+                  <span className="font-mono text-foreground">{activeProject.name}</span> will be
+                  permanently removed from this browser.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                ref={cancelDeleteBtnRef}
+                type="button"
+                onClick={closeDeleteDialog}
+                className={`inline-flex h-8 cursor-pointer items-center rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteProject}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-destructive px-3 text-xs font-semibold text-on-destructive transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+              >
+                <Trash size={14} aria-hidden="true" />
+                <span>Delete project</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

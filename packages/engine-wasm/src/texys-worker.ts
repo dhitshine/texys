@@ -70,10 +70,253 @@ import {
 const DEFAULT_MAX_RETRIES = 15;
 const DEFAULT_MAX_PASSES = 3;
 const MAX_MERKLE_PDF_ENTRIES = 8;
+export const DEFAULT_MAX_BUNDLE_DISK_BYTES = 250 * 1024 * 1024;
+const BUNDLE_CACHE_DIR = 'bundle-cache';
+const BUNDLE_FILES_DIR = 'bundles';
+const BUNDLE_INDEX_FILE = 'index.json';
 const BUNDLE_FETCH_TIMEOUT_MS = 60_000;
 export const BUNDLE_NETWORK_TIMEOUT_MS = 12_000;
 const RANGE_FETCH_TIMEOUT_MS = 30_000;
 const CTAN_FETCH_TIMEOUT_MS = 60_000;
+
+export interface BundleDiskIndexEntry {
+  fileName: string;
+  byteSize: number;
+  lastUsedAt: number;
+}
+
+export interface OpfsFileHandleLike {
+  getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; text(): Promise<string> }>;
+  createWritable(): Promise<{
+    write(data: BufferSource | string): Promise<void>;
+    close(): Promise<void>;
+  }>;
+}
+
+export interface OpfsDirectoryHandleLike {
+  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<OpfsDirectoryHandleLike>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<OpfsFileHandleLike>;
+  removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
+  keys?(): AsyncIterable<string>;
+}
+
+function shortHashHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function sanitizeCachePrefix(runtimeKey: string, bundlesUrl: string): string {
+  const trimmedKey = runtimeKey.trim();
+  if (trimmedKey) {
+    const slug = trimmedKey
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^[-._]+|[-._]+$/g, '')
+      .slice(0, 48);
+    if (slug && slug === trimmedKey) {
+      return `${slug}-`;
+    }
+    return `${slug || 'runtime'}-${shortHashHex(trimmedKey)}-`;
+  }
+
+  const releaseMatch = bundlesUrl.match(/\/releases\/(tl2026-[a-f0-9]{16})(?:\/|$)/)?.[1];
+  if (releaseMatch) {
+    return `${releaseMatch}-`;
+  }
+
+  const trimmedUrl = bundlesUrl.trim();
+  if (trimmedUrl) {
+    return `custom-${shortHashHex(trimmedUrl)}-`;
+  }
+
+  return 'default-';
+}
+
+export async function maybeGunzipArrayBuffer(raw: ArrayBuffer): Promise<ArrayBuffer> {
+  const u8 = new Uint8Array(raw);
+  if (u8.byteLength >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
+    return new Response(
+      new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip')),
+    ).arrayBuffer();
+  }
+  return raw;
+}
+
+export class OpfsBundleDiskCache {
+  private readonly getRootDirectory: () => Promise<OpfsDirectoryHandleLike>;
+  private readonly maxBytes: number;
+  private readonly now: () => number;
+  private lastTimestamp = 0;
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(options: {
+    getRootDirectory: () => Promise<OpfsDirectoryHandleLike>;
+    maxBytes?: number;
+    now?: () => number;
+  }) {
+    this.getRootDirectory = options.getRootDirectory;
+    this.maxBytes = options.maxBytes ?? DEFAULT_MAX_BUNDLE_DISK_BYTES;
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  private nextTimestamp(): number {
+    const current = this.now();
+    this.lastTimestamp = Math.max(this.lastTimestamp + 1, current);
+    return this.lastTimestamp;
+  }
+
+  private enqueue<T>(task: () => Promise<T>, fallback: T): Promise<T> {
+    const next = this.queue.then(task, task).catch(() => fallback);
+    this.queue = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  private async readIndex(cacheDir: OpfsDirectoryHandleLike): Promise<BundleDiskIndexEntry[]> {
+    try {
+      const handle = await cacheDir.getFileHandle(BUNDLE_INDEX_FILE, { create: false });
+      const file = await handle.getFile();
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (entry): entry is BundleDiskIndexEntry =>
+          Boolean(entry) &&
+          typeof entry === 'object' &&
+          typeof (entry as BundleDiskIndexEntry).fileName === 'string' &&
+          typeof (entry as BundleDiskIndexEntry).byteSize === 'number' &&
+          Number.isFinite((entry as BundleDiskIndexEntry).byteSize) &&
+          (entry as BundleDiskIndexEntry).byteSize >= 0 &&
+          typeof (entry as BundleDiskIndexEntry).lastUsedAt === 'number' &&
+          Number.isFinite((entry as BundleDiskIndexEntry).lastUsedAt),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  private async writeIndex(
+    cacheDir: OpfsDirectoryHandleLike,
+    entries: BundleDiskIndexEntry[],
+  ): Promise<void> {
+    const handle = await cacheDir.getFileHandle(BUNDLE_INDEX_FILE, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(JSON.stringify(entries));
+    await writable.close();
+  }
+
+  get(fileName: string): Promise<ArrayBuffer | null> {
+    return this.enqueue(async () => {
+      const root = await this.getRootDirectory();
+      const cacheDir = await root.getDirectoryHandle(BUNDLE_CACHE_DIR, { create: false });
+      const bundlesDir = await cacheDir.getDirectoryHandle(BUNDLE_FILES_DIR, { create: false });
+      const handle = await bundlesDir.getFileHandle(fileName, { create: false });
+      const file = await handle.getFile();
+      const data = await file.arrayBuffer();
+      if (data.byteLength === 0) return null;
+
+      try {
+        const entries = await this.readIndex(cacheDir);
+        const now = this.nextTimestamp();
+        const existing = entries.find((entry) => entry.fileName === fileName);
+        if (existing) {
+          existing.byteSize = data.byteLength;
+          existing.lastUsedAt = now;
+        } else {
+          entries.push({ fileName, byteSize: data.byteLength, lastUsedAt: now });
+        }
+        await this.writeIndex(cacheDir, entries);
+      } catch {
+        // Best-effort LRU metadata update.
+      }
+      return data;
+    }, null);
+  }
+
+  put(fileName: string, data: ArrayBuffer): Promise<void> {
+    return this.enqueue(async () => {
+      if (data.byteLength === 0 || data.byteLength > this.maxBytes) return;
+      const root = await this.getRootDirectory();
+      const cacheDir = await root.getDirectoryHandle(BUNDLE_CACHE_DIR, { create: true });
+      const bundlesDir = await cacheDir.getDirectoryHandle(BUNDLE_FILES_DIR, { create: true });
+
+      const entries = (await this.readIndex(cacheDir)).filter((e) => e.fileName !== fileName);
+      let totalBytes = entries.reduce((sum, entry) => sum + entry.byteSize, 0);
+
+      if (totalBytes + data.byteLength > this.maxBytes) {
+        entries.sort((a, b) => a.lastUsedAt - b.lastUsedAt);
+        while (entries.length > 0 && totalBytes + data.byteLength > this.maxBytes) {
+          const evicted = entries.shift()!;
+          totalBytes -= evicted.byteSize;
+          try {
+            await bundlesDir.removeEntry(evicted.fileName);
+          } catch {
+            // Entry may already be gone.
+          }
+        }
+      }
+
+      const handle = await bundlesDir.getFileHandle(fileName, { create: true });
+      const writable = await handle.createWritable();
+      await writable.write(new Uint8Array(data));
+      await writable.close();
+
+      entries.push({
+        fileName,
+        byteSize: data.byteLength,
+        lastUsedAt: this.nextTimestamp(),
+      });
+      await this.writeIndex(cacheDir, entries);
+    }, undefined);
+  }
+
+  clear(): Promise<void> {
+    return this.enqueue(async () => {
+      const root = await this.getRootDirectory();
+      try {
+        await root.removeEntry(BUNDLE_CACHE_DIR, { recursive: true });
+        return;
+      } catch {
+        // Fall back to removing tracked/present entries directly.
+      }
+
+      try {
+        const cacheDir = await root.getDirectoryHandle(BUNDLE_CACHE_DIR, { create: false });
+        try {
+          const bundlesDir = await cacheDir.getDirectoryHandle(BUNDLE_FILES_DIR, { create: false });
+          const names = new Set<string>(
+            (await this.readIndex(cacheDir)).map((entry) => entry.fileName),
+          );
+          if (typeof bundlesDir.keys === 'function') {
+            for await (const key of bundlesDir.keys()) {
+              names.add(key);
+            }
+          }
+          for (const name of names) {
+            try {
+              await bundlesDir.removeEntry(name);
+            } catch {
+              // Ignore missing files.
+            }
+          }
+        } catch {
+          // Bundles dir missing.
+        }
+        try {
+          await cacheDir.removeEntry(BUNDLE_INDEX_FILE);
+        } catch {
+          // Index missing.
+        }
+      } catch {
+        // Cache directory absent or OPFS unavailable.
+      }
+    }, undefined);
+  }
+}
 
 const FORMAT_FAILURE_PATTERNS = [
   /fatal format file error/i,
@@ -229,6 +472,7 @@ export interface TexysWorkerDeps {
   destroyModule?: (module: BusyTeXModule | null) => void;
   formatCache?: FormatCacheStore;
   loadBundle?: (bundleName: string, bundlesUrl: string) => Promise<ArrayBuffer>;
+  clearBundleDiskCache?: () => Promise<void>;
   requestBundleFetch: (bundleName: string) => Promise<BundleFetchResult>;
   requestRangeFetch: (bundleName: string, start: number, end: number) => Promise<RangeFetchResult>;
   requestCtanFetch: (
@@ -407,6 +651,7 @@ export class TexysWorkerController {
       this.bundleCache.clear();
       this.fetchedFilesCache.clear();
       this.finalizeCache.clear();
+      await this.deps.clearBundleDiskCache?.();
       if (this.activeModule) {
         this.destroyMod(this.activeModule);
         this.activeModule = null;
@@ -914,7 +1159,15 @@ export class TexysWorkerController {
 
       ensureDirectoryPath(fs, workingDirectory);
       fs.chdir(workingDirectory);
-      restoreAuxFiles(fs, docBase, passAuxFiles);
+      const filteredAuxFiles: Record<string, string> = {};
+      for (const [key, content] of Object.entries(passAuxFiles)) {
+        const targetPath = key.startsWith('@/')
+          ? key.slice(2)
+          : (docBase + key).replace(/^\/+/, '');
+        if (filesMap.has(targetPath)) continue;
+        filteredAuxFiles[key] = content;
+      }
+      restoreAuxFiles(fs, docBase, filteredAuxFiles);
       this.finalizeVfs(vfs, computeFinalizeSig());
 
       return { mod, vfs };
@@ -1764,6 +2017,7 @@ function bootstrapWorker(): void {
 
   let cachedWasmModule: WebAssembly.Module | null = null;
   let busytexJsUrl = '';
+  let currentRuntimeKey = '';
   let cachedBusyTeXFactory: BusyTeXFactory | null = null;
   let verboseLogging = false;
   let canUseOpfs = false;
@@ -1851,50 +2105,32 @@ function bootstrapWorker(): void {
       emit({ type: 'ctan-fetch-request', requestId, packageName, fileName, tlYear });
     });
 
-  const releasePrefix = (baseUrl: string): string =>
-    `${baseUrl.match(/\/releases\/(tl2026-[a-f0-9]{16})(?:\/|$)/)?.[1] ?? 'tl2026-r1'}-`;
+  const bundleDiskCache = new OpfsBundleDiskCache({
+    getRootDirectory: async () => {
+      if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') {
+        throw new Error('OPFS unavailable');
+      }
+      return (await navigator.storage.getDirectory()) as unknown as OpfsDirectoryHandleLike;
+    },
+  });
 
   const loadBundleFromOpfsOrNetwork = async (
     bundleName: string,
     bundlesUrl: string,
   ): Promise<ArrayBuffer> => {
-    const fileName = `${releasePrefix(bundlesUrl)}${bundleName}.data`;
-    if (canUseOpfs && typeof navigator !== 'undefined' && navigator.storage?.getDirectory) {
-      try {
-        const root = await navigator.storage.getDirectory();
-        const cacheDir = await root.getDirectoryHandle('bundle-cache', { create: false });
-        const bundlesDir = await cacheDir.getDirectoryHandle('bundles', { create: false });
-        const handle = await bundlesDir.getFileHandle(fileName, { create: false });
-        const file = await handle.getFile();
-        const data = await file.arrayBuffer();
-        if (data.byteLength > 0) return data;
-      } catch {
-        // Not cached in OPFS yet.
-      }
+    const fileName = `${sanitizeCachePrefix(currentRuntimeKey, bundlesUrl)}${bundleName}.data`;
+    if (canUseOpfs) {
+      const cached = await bundleDiskCache.get(fileName);
+      if (cached && cached.byteLength > 0) return cached;
     }
 
     const { raw, contentEncoding: encoding } = await fetchBundleWithTimeout(
       `${bundlesUrl}/${bundleName}.data.gz`,
     );
-    const decompressed =
-      encoding === 'br'
-        ? raw
-        : await new Response(
-            new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip')),
-          ).arrayBuffer();
+    const decompressed = encoding === 'br' ? raw : await maybeGunzipArrayBuffer(raw);
 
-    if (canUseOpfs && typeof navigator !== 'undefined' && navigator.storage?.getDirectory) {
-      navigator.storage
-        .getDirectory()
-        .then(async (root) => {
-          const cacheDir = await root.getDirectoryHandle('bundle-cache', { create: true });
-          const bundlesDir = await cacheDir.getDirectoryHandle('bundles', { create: true });
-          const handle = await bundlesDir.getFileHandle(fileName, { create: true });
-          const writable = await handle.createWritable();
-          await writable.write(new Uint8Array(decompressed));
-          await writable.close();
-        })
-        .catch(() => undefined);
+    if (canUseOpfs) {
+      void bundleDiskCache.put(fileName, decompressed);
     }
 
     return decompressed;
@@ -1921,6 +2157,7 @@ function bootstrapWorker(): void {
   const controller = new TexysWorkerController({
     createModule: initBusyTeX,
     loadBundle: loadBundleFromOpfsOrNetwork,
+    clearBundleDiskCache: () => bundleDiskCache.clear(),
     requestBundleFetch,
     requestRangeFetch,
     requestCtanFetch,
@@ -1937,6 +2174,7 @@ function bootstrapWorker(): void {
       case 'init': {
         cachedWasmModule = msg.wasmModule;
         busytexJsUrl = msg.busytexJsUrl;
+        currentRuntimeKey = msg.runtimeKey;
         verboseLogging = msg.verbose ?? false;
 
         if (typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function') {

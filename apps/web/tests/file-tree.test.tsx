@@ -410,6 +410,28 @@ describe('FileTree', () => {
       }
     }
   });
+
+  it('keeps destructive and accent row action buttons free of conflicting default Tailwind v4 tone classes', () => {
+    renderFileTree();
+
+    const folderRename = screen.getByRole('button', { name: 'Rename chapters' });
+    expect(folderRename).toHaveClass('hover:bg-secondary', 'hover:text-foreground');
+
+    const folderDelete = screen.getByRole('button', { name: 'Delete chapters' });
+    expect(folderDelete).toHaveClass('hover:bg-destructive/10', 'hover:text-destructive-foreground');
+    expect(folderDelete).not.toHaveClass('hover:bg-secondary');
+    expect(folderDelete).not.toHaveClass('hover:text-foreground');
+
+    const fileStar = screen.getByRole('button', { name: 'Set chapters/intro.tex as main file' });
+    expect(fileStar).toHaveClass('hover:bg-accent/15', 'hover:text-accent-foreground');
+    expect(fileStar).not.toHaveClass('hover:bg-secondary');
+    expect(fileStar).not.toHaveClass('hover:text-foreground');
+
+    const fileDelete = screen.getByRole('button', { name: 'Delete figures/plot.png' });
+    expect(fileDelete).toHaveClass('hover:bg-destructive/10', 'hover:text-destructive-foreground');
+    expect(fileDelete).not.toHaveClass('hover:bg-secondary');
+    expect(fileDelete).not.toHaveClass('hover:text-foreground');
+  });
 });
 
 describe('AssetPreview', () => {

@@ -66,7 +66,7 @@ vi.mock('@texys/engine-wasm', () => ({
 
 import { App } from '../src/App';
 import { EditorPage } from '../src/pages/EditorPage';
-import { LandingPage } from '../src/pages/LandingPage';
+import { LandingPage, resolveLandingLinks } from '../src/pages/LandingPage';
 import { Link, navigate, useRoute } from '../src/router';
 import { createProjectStore } from '../src/store/project-db';
 
@@ -134,6 +134,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -306,6 +307,54 @@ describe('LandingPage', () => {
       expect(alert).not.toHaveTextContent(/arrayBuffer/);
     });
     expect(window.location.pathname).toBe('/');
+  });
+
+  it('omits placeholder github.com/texys/texys links when repo env vars are unset', () => {
+    vi.stubEnv('VITE_TEXYS_REPO_URL', '');
+    vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
+
+    const { container } = render(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
+
+    expect(screen.queryByRole('link', { name: 'GitHub repository' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Self-Hosting Guide/i })).not.toBeInTheDocument();
+    expect(container.querySelector('a[href*="github.com/texys/texys"]')).toBeNull();
+    expect(screen.getByText('docs/self-hosting.md')).toBeInTheDocument();
+  });
+
+  it('renders normalized http(s) repository and self-hosting links when env vars are configured', () => {
+    vi.stubEnv('VITE_TEXYS_REPO_URL', 'https://github.com/acme/my-texys///');
+    vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
+
+    const { unmount } = render(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
+
+    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
+      'href',
+      'https://github.com/acme/my-texys',
+    );
+    expect(screen.getByRole('link', { name: /Self-Hosting Guide/i })).toHaveAttribute(
+      'href',
+      'https://github.com/acme/my-texys/blob/main/docs/self-hosting.md',
+    );
+
+    unmount();
+
+    vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', 'https://docs.acme.example/texys/');
+    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+    expect(screen.getByRole('link', { name: /Self-Hosting Guide/i })).toHaveAttribute(
+      'href',
+      'https://docs.acme.example/texys',
+    );
+
+    expect(
+      resolveLandingLinks({
+        VITE_TEXYS_REPO_URL: 'javascript:alert(1)',
+        VITE_TEXYS_SELF_HOST_URL: 'data:text/html,hi',
+      }),
+    ).toEqual({ repoUrl: null, selfHostGuideUrl: null });
   });
 });
 

@@ -39,8 +39,44 @@ interface ComparisonRow {
   local: { text: string; tone: CellTone };
 }
 
-const GITHUB_REPO_URL = 'https://github.com/texys/texys';
-const SELF_HOST_GUIDE_URL = 'https://github.com/texys/texys/blob/main/docs/self-hosting.md';
+export interface LandingLinks {
+  repoUrl: string | null;
+  selfHostGuideUrl: string | null;
+}
+
+function normalizeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return trimmed.replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
+export function resolveLandingLinks(env?: Record<string, unknown>): LandingLinks {
+  const procEnv = (globalThis as { process?: { env?: Record<string, unknown> } }).process?.env;
+  const repoRaw =
+    env !== undefined
+      ? env.VITE_TEXYS_REPO_URL
+      : (procEnv?.VITE_TEXYS_REPO_URL ?? import.meta.env.VITE_TEXYS_REPO_URL);
+  const selfHostRaw =
+    env !== undefined
+      ? env.VITE_TEXYS_SELF_HOST_URL
+      : (procEnv?.VITE_TEXYS_SELF_HOST_URL ?? import.meta.env.VITE_TEXYS_SELF_HOST_URL);
+  const repoUrl = normalizeHttpUrl(repoRaw);
+  const explicitSelfHostUrl = normalizeHttpUrl(selfHostRaw);
+  return {
+    repoUrl,
+    selfHostGuideUrl:
+      explicitSelfHostUrl ?? (repoUrl ? `${repoUrl}/blob/main/docs/self-hosting.md` : null),
+  };
+}
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -347,6 +383,7 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const { repoUrl, selfHostGuideUrl } = resolveLandingLinks();
 
   function triggerPrefetch() {
     onPrefetchEditor?.();
@@ -438,15 +475,17 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
           </nav>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <a
-              href={GITHUB_REPO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="GitHub repository"
-              className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
-            >
-              <GithubLogo size={16} aria-hidden="true" />
-            </a>
+            {repoUrl && (
+              <a
+                href={repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub repository"
+                className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+              >
+                <GithubLogo size={16} aria-hidden="true" />
+              </a>
+            )}
 
             <button
               type="button"
@@ -764,16 +803,25 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 <ArrowRight size={15} weight="bold" aria-hidden="true" />
               </Link>
 
-              <a
-                href={SELF_HOST_GUIDE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
-              >
-                <BookOpen size={15} aria-hidden="true" />
-                <span>Self-Hosting Guide</span>
-                <ArrowSquareOut size={14} className="text-muted-foreground" aria-hidden="true" />
-              </a>
+              {selfHostGuideUrl ? (
+                <a
+                  href={selfHostGuideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+                >
+                  <BookOpen size={15} aria-hidden="true" />
+                  <span>Self-Hosting Guide</span>
+                  <ArrowSquareOut size={14} className="text-muted-foreground" aria-hidden="true" />
+                </a>
+              ) : (
+                <span className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border-subtle bg-card px-4 text-xs text-muted-foreground">
+                  <BookOpen size={15} aria-hidden="true" />
+                  <span>
+                    Guide: <code className="font-mono text-foreground">docs/self-hosting.md</code>
+                  </span>
+                </span>
+              )}
             </div>
           </div>
 

@@ -228,7 +228,13 @@ describe('Toolbar', () => {
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
     await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    expect(props.onDeleteProject).not.toHaveBeenCalled();
+
+    const confirmDialog = screen.getByRole('alertdialog');
+    expect(confirmDialog).toHaveTextContent('Quantum Notes');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete project' }));
     expect(props.onDeleteProject).toHaveBeenCalledWith('proj-1');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput).not.toBeNull();
@@ -237,6 +243,64 @@ describe('Toolbar', () => {
     });
     await user.upload(fileInput, zipFile);
     expect(props.onImportZip).toHaveBeenCalledWith(zipFile);
+  });
+
+  it('guards Delete project behind an accessible alertdialog supporting Cancel and Escape without deleting', async () => {
+    const user = userEvent.setup();
+    const { props } = renderToolbar();
+
+    const menuTrigger = screen.getByRole('button', { name: 'Project actions' });
+    await user.click(menuTrigger);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+
+    expect(props.onDeleteProject).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const labelledBy = dialog.getAttribute('aria-labelledby');
+    const describedBy = dialog.getAttribute('aria-describedby');
+    expect(labelledBy).toBeTruthy();
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(labelledBy as string)).toHaveTextContent(/Delete project/i);
+    expect(document.getElementById(describedBy as string)).toHaveTextContent('Quantum Notes');
+    expect(document.getElementById(describedBy as string)).toHaveTextContent(/permanently removed/i);
+
+    const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
+    expect(cancelBtn).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(props.onDeleteProject).not.toHaveBeenCalled();
+    expect(menuTrigger).toHaveFocus();
+
+    await user.click(menuTrigger);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(props.onDeleteProject).not.toHaveBeenCalled();
+    expect(menuTrigger).toHaveFocus();
+
+    await user.click(menuTrigger);
+    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    const confirmBtn = within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Delete project',
+    });
+    expect(confirmBtn).toHaveClass('bg-destructive', 'text-on-destructive', 'focus-visible:ring-2');
+    await user.click(confirmBtn);
+    expect(props.onDeleteProject).toHaveBeenCalledTimes(1);
+    expect(props.onDeleteProject).toHaveBeenCalledWith('proj-1');
+  });
+
+  it('keeps destructive menu item free of conflicting default Tailwind v4 tone classes', async () => {
+    const user = userEvent.setup();
+    renderToolbar();
+
+    await user.click(screen.getByRole('button', { name: 'Project actions' }));
+    const defaultItem = screen.getByRole('menuitem', { name: 'New project' });
+    expect(defaultItem).toHaveClass('text-foreground', 'hover:bg-secondary');
+
+    const deleteItem = screen.getByRole('menuitem', { name: 'Delete project' });
+    expect(deleteItem).toHaveClass('text-destructive-foreground', 'hover:bg-destructive/10');
+    expect(deleteItem).not.toHaveClass('text-foreground');
+    expect(deleteItem).not.toHaveClass('hover:bg-secondary');
   });
 
   it('renders brand wordmark as clickable button only when onBrandClick is provided', async () => {

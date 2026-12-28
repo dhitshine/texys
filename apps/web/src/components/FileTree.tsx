@@ -131,7 +131,13 @@ const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb', '.woff', '.woff
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
 
-const rowActionButtonClass = `inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`;
+const rowActionBaseClass = `inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 ${focusRingClass}`;
+
+const rowActionDefaultClass = `${rowActionBaseClass} hover:bg-secondary hover:text-foreground`;
+
+const rowActionAccentClass = `${rowActionBaseClass} hover:bg-accent/15 hover:text-accent-foreground`;
+
+const rowActionDestructiveClass = `${rowActionBaseClass} hover:bg-destructive/10 hover:text-destructive-foreground`;
 
 function getExtension(path: string): string {
   const slashIdx = path.lastIndexOf('/');
@@ -985,7 +991,7 @@ export function FileTree({
                   type="button"
                   aria-label={`New file in ${node.path}`}
                   onClick={() => openCreateFile(node.path)}
-                  className={rowActionButtonClass}
+                  className={rowActionDefaultClass}
                 >
                   <FilePlus size={13} aria-hidden="true" />
                 </button>
@@ -993,7 +999,7 @@ export function FileTree({
                   type="button"
                   aria-label={`Rename ${node.path}`}
                   onClick={() => openRename(node.path, 'folder')}
-                  className={rowActionButtonClass}
+                  className={rowActionDefaultClass}
                 >
                   <PencilSimple size={13} aria-hidden="true" />
                 </button>
@@ -1001,7 +1007,7 @@ export function FileTree({
                   type="button"
                   aria-label={`Delete ${node.path}`}
                   onClick={() => requestDelete(node.path, 'folder')}
-                  className={`${rowActionButtonClass} hover:bg-destructive/10 hover:text-destructive-foreground`}
+                  className={rowActionDestructiveClass}
                 >
                   <Trash size={13} aria-hidden="true" />
                 </button>
@@ -1057,7 +1063,7 @@ export function FileTree({
                   type="button"
                   aria-label={`Set ${node.path} as main file`}
                   onClick={() => void onSetMainFile(node.path)}
-                  className={`${rowActionButtonClass} hover:text-accent-foreground`}
+                  className={rowActionAccentClass}
                 >
                   <Star size={13} aria-hidden="true" />
                 </button>
@@ -1066,7 +1072,7 @@ export function FileTree({
                 type="button"
                 aria-label={`Rename ${node.path}`}
                 onClick={() => openRename(node.path, 'file')}
-                className={rowActionButtonClass}
+                className={rowActionDefaultClass}
               >
                 <PencilSimple size={13} aria-hidden="true" />
               </button>
@@ -1074,7 +1080,7 @@ export function FileTree({
                 type="button"
                 aria-label={`Delete ${node.path}`}
                 onClick={() => requestDelete(node.path, 'file')}
-                className={`${rowActionButtonClass} hover:bg-destructive/10 hover:text-destructive-foreground`}
+                className={rowActionDestructiveClass}
               >
                 <Trash size={13} aria-hidden="true" />
               </button>
@@ -1108,7 +1114,7 @@ export function FileTree({
             type="button"
             aria-label="New file"
             onClick={() => openCreateFile()}
-            className={rowActionButtonClass}
+            className={rowActionDefaultClass}
           >
             <FilePlus size={15} aria-hidden="true" />
           </button>
@@ -1116,7 +1122,7 @@ export function FileTree({
             type="button"
             aria-label="New folder"
             onClick={() => openCreateFolder()}
-            className={rowActionButtonClass}
+            className={rowActionDefaultClass}
           >
             <FolderPlus size={15} aria-hidden="true" />
           </button>

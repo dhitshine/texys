@@ -29,6 +29,11 @@ const schedulerMocks = vi.hoisted(() => ({
 
 const storeState = vi.hoisted(() => ({
   projects: new Map<string, ProjectData>(),
+  saveProjectSpy: vi.fn(),
+  upsertFileSpy: vi.fn(),
+  renamePathSpy: vi.fn(),
+  deleteFileSpy: vi.fn(),
+  events: [] as string[],
   upsertHandler: null as
     | ((
         projectId: string,
@@ -126,14 +131,20 @@ vi.mock('../src/store/project-db', () => ({
       return { meta: { ...found.meta }, files: { ...found.files } };
     },
     async saveProject(project: ProjectData): Promise<void> {
+      storeState.saveProjectSpy(project);
+      storeState.events.push(`saveProject:${project.meta.id}`);
       storeState.projects.set(project.meta.id, {
         meta: { ...project.meta },
         files: { ...project.files },
       });
     },
     async upsertFile(projectId, path, content, isBinary = false): Promise<ProjectFileEntry> {
+      storeState.upsertFileSpy(projectId, path, content, isBinary);
+      storeState.events.push(`upsertFile:start:${path}`);
       if (storeState.upsertHandler) {
-        return storeState.upsertHandler(projectId, path, content, isBinary);
+        const res = await storeState.upsertHandler(projectId, path, content, isBinary);
+        storeState.events.push(`upsertFile:end:${path}`);
+        return res;
       }
       const entry: ProjectFileEntry = {
         content,
@@ -144,15 +155,30 @@ vi.mock('../src/store/project-db', () => ({
       if (proj) {
         proj.files[path] = entry;
       }
+      storeState.events.push(`upsertFile:end:${path}`);
       return entry;
     },
     async deleteFile(projectId, path): Promise<void> {
+      storeState.deleteFileSpy(projectId, path);
+      storeState.events.push(`deleteFile:${path}`);
       const proj = storeState.projects.get(projectId);
       if (proj) {
         delete proj.files[path];
       }
     },
-    async renamePath(): Promise<void> {},
+    async renamePath(projectId, oldPath, newPath): Promise<void> {
+      storeState.renamePathSpy(projectId, oldPath, newPath);
+      storeState.events.push(`renamePath:${oldPath}->${newPath}`);
+      const proj = storeState.projects.get(projectId);
+      if (!proj) return;
+      const next: Record<string, ProjectFileEntry> = {};
+      for (const [k, v] of Object.entries(proj.files)) {
+        if (k === oldPath) next[newPath] = v;
+        else if (k.startsWith(`${oldPath}/`)) next[`${newPath}/${k.slice(oldPath.length + 1)}`] = v;
+        else next[k] = v;
+      }
+      proj.files = next;
+    },
     async deleteProject(id): Promise<void> {
       storeState.projects.delete(id);
     },
@@ -246,6 +272,7 @@ async function seedProjects() {
 beforeEach(async () => {
   vi.clearAllMocks();
   storeState.upsertHandler = null;
+  storeState.events.length = 0;
   await seedProjects();
 });
 
@@ -407,5 +434,169 @@ describe('EditorPage regressions', () => {
     });
 
     expect(schedulerMocks.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes pending upsertFile before renamePath and deletePath so old keys are not resurrected', async () => {
+    const slowWrite = createDeferred<ProjectFileEntry>();
+    const editedHash = await sha256Hex(EDITED_TEX);
+    storeState.upsertHandler = async (projectId, path) => {
+      const entry = await slowWrite.promise;
+      const proj = storeState.projects.get(projectId);
+      if (proj) proj.files[path] = entry;
+      return entry;
+    };
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+    });
+
+    storeState.events.length = 0;
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+
+    // Trigger rename while upsertFile for main.tex is still pending.
+    fireEvent.click(screen.getByRole('button', { name: 'Rename main.tex' }));
+    const renameInput = screen.getByRole('textbox', { name: 'Rename path' });
+    fireEvent.change(renameInput, { target: { value: 'paper.tex' } });
+    fireEvent.submit(renameInput.closest('form') as HTMLFormElement);
+
+    expect(storeState.renamePathSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      slowWrite.resolve({ content: EDITED_TEX, hash: editedHash, isBinary: false });
+      await slowWrite.promise;
+    });
+
+    await waitFor(() => {
+      expect(storeState.renamePathSpy).toHaveBeenCalledWith('proj-a', 'main.tex', 'paper.tex');
+    });
+    expect(storeState.events.indexOf('upsertFile:end:main.tex')).toBeLessThan(
+      storeState.events.indexOf('renamePath:main.tex->paper.tex'),
+    );
+    expect(storeState.projects.get('proj-a')?.files['main.tex']).toBeUndefined();
+    expect(storeState.projects.get('proj-a')?.files['paper.tex']?.content).toBe(EDITED_TEX);
+
+    // Now test deletePath waits for pending upsertFile too.
+    const slowDeleteWrite = createDeferred<ProjectFileEntry>();
+    const edited2 = `${EDITED_TEX}% more\n`;
+    const edited2Hash = await sha256Hex(edited2);
+    storeState.upsertHandler = async (projectId, path) => {
+      const entry = await slowDeleteWrite.promise;
+      const proj = storeState.projects.get(projectId);
+      if (proj) proj.files[path] = entry;
+      return entry;
+    };
+
+    storeState.events.length = 0;
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: edited2 },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete paper.tex' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+    expect(storeState.deleteFileSpy).not.toHaveBeenCalled();
+
+    await act(async () => {
+      slowDeleteWrite.resolve({ content: edited2, hash: edited2Hash, isBinary: false });
+      await slowDeleteWrite.promise;
+    });
+
+    await waitFor(() => {
+      expect(storeState.deleteFileSpy).toHaveBeenCalledWith('proj-a', 'paper.tex');
+    });
+    expect(storeState.events.indexOf('upsertFile:end:paper.tex')).toBeLessThan(
+      storeState.events.indexOf('deleteFile:paper.tex'),
+    );
+    expect(storeState.projects.get('proj-a')?.files['paper.tex']).toBeUndefined();
+  });
+
+  it('restores deleted file via a single saveProject call and preserves a user mainFile change on Undo', async () => {
+    storeState.projects.get('proj-a')!.files['alt.tex'] = {
+      content: '\\documentclass{article}\\begin{document}Alt\\end{document}\n',
+      hash: await sha256Hex('\\documentclass{article}\\begin{document}Alt\\end{document}\n'),
+      isBinary: false,
+    };
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Main TeX file')).toHaveValue('main.tex');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    // After deleting main.tex, fallback mainFile becomes alt.tex (alphabetically before intro.tex).
+    expect(screen.getByLabelText('Main TeX file')).toHaveValue('alt.tex');
+
+    // User manually picks intro.tex before clicking Undo.
+    fireEvent.change(screen.getByLabelText('Main TeX file'), { target: { value: 'intro.tex' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Main TeX file')).toHaveValue('intro.tex');
+    });
+
+    storeState.upsertFileSpy.mockClear();
+    storeState.saveProjectSpy.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Main TeX file')).toHaveValue('intro.tex');
+      expect(within(screen.getByRole('tree')).getByText('main.tex')).toBeInTheDocument();
+    });
+
+    expect(storeState.upsertFileSpy).not.toHaveBeenCalled();
+    expect(storeState.saveProjectSpy).toHaveBeenCalledTimes(1);
+    const saved = storeState.saveProjectSpy.mock.calls[0]![0] as ProjectData;
+    expect(saved.meta.mainFile).toBe('intro.tex');
+    expect(saved.files['main.tex']).toBeDefined();
+  });
+
+  it('reverts optimistic content and surfaces an error toast when upsertFile rejects', async () => {
+    storeState.upsertHandler = () => Promise.reject(new Error('Quota exceeded'));
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+    });
+
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Failed to save main\.tex/i)).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
   });
 });

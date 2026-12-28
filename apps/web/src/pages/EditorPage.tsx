@@ -720,11 +720,31 @@ function EditorWorkspace({
             schedulerRef.current?.scheduleAutoCompile(nextProject);
           }
         })
-        .catch((err) => {
+        .catch(async (err) => {
           showToast({
             message: `Failed to save ${path}: ${err instanceof Error ? err.message : String(err)}`,
             variant: 'error',
           });
+          if (editSeqRef.current.get(seqKey) !== seq) return;
+          const persistedProject = await store.getProject(projectId).catch(() => null);
+          const authoritativeEntry = persistedProject?.files[path] ?? existing;
+          if (
+            editSeqRef.current.get(seqKey) !== seq ||
+            !authoritativeEntry ||
+            activeProjectRef.current?.meta.id !== projectId ||
+            !activeProjectRef.current.files[path]
+          ) {
+            return;
+          }
+          const revertedProject: ProjectData = {
+            meta: activeProjectRef.current.meta,
+            files: {
+              ...activeProjectRef.current.files,
+              [path]: authoritativeEntry,
+            },
+          };
+          activeProjectRef.current = revertedProject;
+          setActiveProject(revertedProject);
         })
         .finally(() => {
           if (pendingWritesRef.current.get(seqKey) === writePromise) {
@@ -778,7 +798,14 @@ function EditorWorkspace({
       const store = storeRef.current;
       if (!current || !store) return;
 
-      const hasMatchingFile = Object.keys(current.files).some(
+      const projectId = current.meta.id;
+      if (hasPendingWrites(projectId)) {
+        await flushPendingWrites(projectId);
+      }
+      const latestBefore = activeProjectRef.current;
+      if (!latestBefore || latestBefore.meta.id !== projectId) return;
+
+      const hasMatchingFile = Object.keys(latestBefore.files).some(
         (key) => key === oldPath || key.startsWith(`${oldPath}/`),
       );
       if (!hasMatchingFile) {
@@ -786,9 +813,9 @@ function EditorWorkspace({
       }
 
       try {
-        await store.renamePath(current.meta.id, oldPath, newPath);
+        await store.renamePath(projectId, oldPath, newPath);
         const latest = activeProjectRef.current;
-        if (!latest || latest.meta.id !== current.meta.id) return;
+        if (!latest || latest.meta.id !== projectId) return;
 
         const nextFiles: Record<string, ProjectFileEntry> = {};
         for (const [key, entry] of Object.entries(latest.files)) {
@@ -816,7 +843,7 @@ function EditorWorkspace({
         });
       }
     },
-    [hasPendingWrites, showToast],
+    [flushPendingWrites, hasPendingWrites, showToast],
   );
 
   const handleDeletePath = useCallback(
@@ -825,7 +852,14 @@ function EditorWorkspace({
       const store = storeRef.current;
       if (!current || !store) return;
 
-      const affectedPaths = Object.keys(current.files).filter(
+      const projectId = current.meta.id;
+      if (hasPendingWrites(projectId)) {
+        await flushPendingWrites(projectId);
+      }
+      const latestBefore = activeProjectRef.current;
+      if (!latestBefore || latestBefore.meta.id !== projectId) return;
+
+      const affectedPaths = Object.keys(latestBefore.files).filter(
         (key) => key === targetPath || key.startsWith(`${targetPath}/`),
       );
       if (affectedPaths.length === 0) {
@@ -834,17 +868,17 @@ function EditorWorkspace({
 
       const backupEntries: Array<[string, ProjectFileEntry]> = affectedPaths.map((path) => [
         path,
-        current.files[path],
+        latestBefore.files[path],
       ]);
-      const previousMainFile = current.meta.mainFile;
+      const previousMainFile = latestBefore.meta.mainFile;
 
       try {
         for (const path of affectedPaths) {
-          await store.deleteFile(current.meta.id, path);
+          await store.deleteFile(projectId, path);
         }
 
         const latest = activeProjectRef.current;
-        if (!latest || latest.meta.id !== current.meta.id) return;
+        if (!latest || latest.meta.id !== projectId) return;
 
         const nextFiles = { ...latest.files };
         for (const path of affectedPaths) {
@@ -880,7 +914,6 @@ function EditorWorkspace({
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
 
-        const projectId = current.meta.id;
         showToast({
           message: `Deleted "${targetPath}".`,
           variant: 'info',
@@ -893,11 +926,16 @@ function EditorWorkspace({
                 if (!latestNow || latestNow.meta.id !== projectId) return;
                 const restoredFiles = { ...latestNow.files };
                 for (const [restoredPath, entry] of backupEntries) {
-                  await store.upsertFile(projectId, restoredPath, entry.content, entry.isBinary);
                   restoredFiles[restoredPath] = entry;
                 }
+                const shouldRestoreMainFile =
+                  (previousMainFile !== nextMainFile && latestNow.meta.mainFile === nextMainFile) ||
+                  !restoredFiles[latestNow.meta.mainFile];
+                const restoredMainFile = shouldRestoreMainFile
+                  ? previousMainFile
+                  : latestNow.meta.mainFile;
                 const restoredProject: ProjectData = {
-                  meta: { ...latestNow.meta, mainFile: previousMainFile, updatedAt: Date.now() },
+                  meta: { ...latestNow.meta, mainFile: restoredMainFile, updatedAt: Date.now() },
                   files: restoredFiles,
                 };
                 await store.saveProject(restoredProject);
@@ -917,7 +955,7 @@ function EditorWorkspace({
         });
       }
     },
-    [hasPendingWrites, showToast],
+    [flushPendingWrites, hasPendingWrites, showToast],
   );
 
   const handleUploadFiles = useCallback(
