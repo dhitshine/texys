@@ -166,7 +166,7 @@ const BUILTIN_COMMANDS: readonly CommandSpec[] = [
   { label: '\\documentclass', detail: 'Document class', template: '\\documentclass{${1:article}}${0}', type: 'keyword', boost: 5 },
   { label: '\\usepackage', detail: 'Load package', template: '\\usepackage{${1:package}}${0}', type: 'keyword', boost: 5 },
   { label: '\\RequirePackage', detail: 'Require package (.sty/.cls)', template: '\\RequirePackage{${1:package}}${0}', type: 'keyword' },
-  { label: '\\begin', detail: 'Begin environment', template: '\\begin{${1:env}}\n\t${0}\n\\end{${1:env}}', type: 'keyword', boost: 8 },
+  { label: '\\begin', detail: 'Begin environment', template: '\\begin{${1:env}}', type: 'keyword', boost: 8 },
   { label: '\\end', detail: 'End environment', template: '\\end{${1:env}}${0}', type: 'keyword', boost: 4 },
   { label: '\\input', detail: 'Include TeX file', template: '\\input{${1:file}}${0}', type: 'keyword', boost: 4 },
   { label: '\\include', detail: 'Include chapter with page break', template: '\\include{${1:file}}${0}', type: 'keyword' },
@@ -420,29 +420,41 @@ function stripLineComments(text: string): string {
     .join('\n');
 }
 
-function scanTexSourceSymbols(
-  filePath: string,
-  source: string,
-  labels: Map<string, LatexLabelSymbol>,
-  citations: Map<string, LatexCitationSymbol>,
-  customCommands: Map<string, LatexCustomCommandSymbol>,
-  customEnvironments: Map<string, LatexCustomEnvSymbol>,
-): void {
+interface ParsedFileSymbols {
+  labels: string[];
+  citations: Array<{ key: string; entryType: string; title?: string }>;
+  customCommands: Array<{ name: string; argCount: number }>;
+  customEnvironments: string[];
+}
+
+const parsedFileCache = new WeakMap<ProjectFileEntry, ParsedFileSymbols>();
+
+function parseTexSource(source: string): ParsedFileSymbols {
   const clean = stripLineComments(source);
+  const labels: string[] = [];
+  const labelSeen = new Set<string>();
+  const citations: Array<{ key: string; entryType: string; title?: string }> = [];
+  const citationSeen = new Set<string>();
+  const customCommands: Array<{ name: string; argCount: number }> = [];
+  const cmdSeen = new Set<string>();
+  const customEnvironments: string[] = [];
+  const envSeen = new Set<string>();
 
   const labelRe = /\\label\{([^}\s]+)\}/g;
   for (const match of clean.matchAll(labelRe)) {
     const name = match[1]?.trim();
-    if (name && !labels.has(name)) {
-      labels.set(name, { name, file: filePath });
+    if (name && !labelSeen.has(name)) {
+      labelSeen.add(name);
+      labels.push(name);
     }
   }
 
   const bibitemRe = /\\bibitem(?:\[[^\]]*\])?\{([^}\s]+)\}/g;
   for (const match of clean.matchAll(bibitemRe)) {
     const key = match[1]?.trim();
-    if (key && !citations.has(key)) {
-      citations.set(key, { key, entryType: 'bibitem', file: filePath });
+    if (key && !citationSeen.has(key)) {
+      citationSeen.add(key);
+      citations.push({ key, entryType: 'bibitem' });
     }
   }
 
@@ -453,8 +465,9 @@ function scanTexSourceSymbols(
     if (!rawName) continue;
     const name = `\\${rawName}`;
     const argCount = match[3] ? Math.min(9, Number.parseInt(match[3], 10)) : 0;
-    if (!customCommands.has(name)) {
-      customCommands.set(name, { name, argCount, file: filePath });
+    if (!cmdSeen.has(name)) {
+      cmdSeen.add(name);
+      customCommands.push({ name, argCount });
     }
   }
 
@@ -463,36 +476,40 @@ function scanTexSourceSymbols(
     const rawName = match[1];
     if (!rawName) continue;
     const name = `\\${rawName}`;
-    if (!customCommands.has(name)) {
-      customCommands.set(name, { name, argCount: 0, file: filePath });
+    if (!cmdSeen.has(name)) {
+      cmdSeen.add(name);
+      customCommands.push({ name, argCount: 0 });
     }
   }
 
   const envRe = /\\(?:newenvironment|renewenvironment)\*?\s*\{([A-Za-z0-9*._-]+)\}/g;
   for (const match of clean.matchAll(envRe)) {
     const name = match[1]?.trim();
-    if (name && !customEnvironments.has(name)) {
-      customEnvironments.set(name, { name, file: filePath });
+    if (name && !envSeen.has(name)) {
+      envSeen.add(name);
+      customEnvironments.push(name);
     }
   }
+
+  return { labels, citations, customCommands, customEnvironments };
 }
 
-function scanBibSourceSymbols(
-  filePath: string,
-  source: string,
-  citations: Map<string, LatexCitationSymbol>,
-): void {
+function parseBibSource(source: string): ParsedFileSymbols {
+  const citations: Array<{ key: string; entryType: string; title?: string }> = [];
+  const citationSeen = new Set<string>();
   const entryRe = /@([a-zA-Z]+)\s*[{(]\s*([^,\s{}()]+)\s*,/g;
   for (const match of source.matchAll(entryRe)) {
     const entryType = (match[1] ?? '').toLowerCase();
     const key = (match[2] ?? '').trim();
-    if (!key || BIB_IGNORE_TYPES.has(entryType) || citations.has(key)) continue;
+    if (!key || BIB_IGNORE_TYPES.has(entryType) || citationSeen.has(key)) continue;
 
     const startIdx = (match.index ?? 0) + match[0].length;
     const nextEntryIdx = source.indexOf('\n@', startIdx);
     const body = source.slice(
       startIdx,
-      nextEntryIdx === -1 ? Math.min(source.length, startIdx + 800) : Math.min(nextEntryIdx, startIdx + 800),
+      nextEntryIdx === -1
+        ? Math.min(source.length, startIdx + 800)
+        : Math.min(nextEntryIdx, startIdx + 800),
     );
     const titleMatch = /\btitle\s*=\s*(?:\{((?:[^{}]|\{[^{}]*\})*)\}|"([^"]*)")/i.exec(body);
     const rawTitle = (titleMatch?.[1] ?? titleMatch?.[2] ?? '')
@@ -500,18 +517,68 @@ function scanBibSourceSymbols(
       .replace(/\s+/g, ' ')
       .trim();
 
-    citations.set(key, {
+    citationSeen.add(key);
+    citations.push({
       key,
       entryType,
-      file: filePath,
       title: rawTitle || undefined,
     });
+  }
+  return { labels: [], citations, customCommands: [], customEnvironments: [] };
+}
+
+function getCachedEntrySymbols(path: string, entry: ProjectFileEntry): ParsedFileSymbols | null {
+  if (entry.isBinary || typeof entry.content !== 'string') return null;
+  const cached = parsedFileCache.get(entry);
+  if (cached) return cached;
+  let parsed: ParsedFileSymbols | null = null;
+  if (TEX_SOURCE_EXT.test(path)) {
+    parsed = parseTexSource(entry.content);
+  } else if (/\.bib$/i.test(path)) {
+    parsed = parseBibSource(entry.content);
+  }
+  if (parsed) {
+    parsedFileCache.set(entry, parsed);
+  }
+  return parsed;
+}
+
+function mergeParsedSymbols(
+  filePath: string,
+  parsed: ParsedFileSymbols,
+  labels: Map<string, LatexLabelSymbol>,
+  citations: Map<string, LatexCitationSymbol>,
+  customCommands: Map<string, LatexCustomCommandSymbol>,
+  customEnvironments: Map<string, LatexCustomEnvSymbol>,
+): void {
+  for (const name of parsed.labels) {
+    if (!labels.has(name)) labels.set(name, { name, file: filePath });
+  }
+  for (const cit of parsed.citations) {
+    if (!citations.has(cit.key)) {
+      citations.set(cit.key, {
+        key: cit.key,
+        entryType: cit.entryType,
+        file: filePath,
+        ...(cit.title ? { title: cit.title } : {}),
+      });
+    }
+  }
+  for (const cmd of parsed.customCommands) {
+    if (!customCommands.has(cmd.name)) {
+      customCommands.set(cmd.name, { name: cmd.name, argCount: cmd.argCount, file: filePath });
+    }
+  }
+  for (const env of parsed.customEnvironments) {
+    if (!customEnvironments.has(env)) {
+      customEnvironments.set(env, { name: env, file: filePath });
+    }
   }
 }
 
 export function extractLatexProjectSymbols(
   files: Record<string, ProjectFileEntry>,
-  liveOverlay?: { path: string; content: string } | null,
+  liveOverlay?: { path: string | null; content: string } | null,
 ): LatexProjectSymbols {
   const labels = new Map<string, LatexLabelSymbol>();
   const citations = new Map<string, LatexCitationSymbol>();
@@ -523,23 +590,22 @@ export function extractLatexProjectSymbols(
   const styFiles: string[] = [];
   const clsFiles: string[] = [];
 
-  const normalizedOverlayPath = liveOverlay ? normalizeFilePath(liveOverlay.path) : null;
-  const allEntries = new Map<string, { content: string | Uint8Array; isBinary: boolean }>();
+  const normalizedOverlayPath =
+    liveOverlay && liveOverlay.path ? normalizeFilePath(liveOverlay.path) : null;
+  const projectEntries = new Map<string, ProjectFileEntry>();
 
   for (const [rawPath, entry] of Object.entries(files)) {
-    const normalized = normalizeFilePath(rawPath);
-    allEntries.set(normalized, { content: entry.content, isBinary: entry.isBinary });
+    projectEntries.set(normalizeFilePath(rawPath), entry);
   }
 
-  if (normalizedOverlayPath && liveOverlay) {
-    allEntries.set(normalizedOverlayPath, { content: liveOverlay.content, isBinary: false });
+  const allPaths = new Set(projectEntries.keys());
+  if (normalizedOverlayPath) {
+    allPaths.add(normalizedOverlayPath);
   }
 
-  const sortedPaths = Array.from(allEntries.keys()).sort((a, b) => a.localeCompare(b));
+  const sortedPaths = Array.from(allPaths).sort((a, b) => a.localeCompare(b));
 
   for (const path of sortedPaths) {
-    const entry = allEntries.get(path)!;
-
     if (/\.tex$/i.test(path)) {
       texFiles.push(path);
     } else if (/\.bib$/i.test(path)) {
@@ -554,20 +620,48 @@ export function extractLatexProjectSymbols(
       imageFiles.push(path);
     }
 
-    if (entry.isBinary || typeof entry.content !== 'string') continue;
-
-    if (TEX_SOURCE_EXT.test(path)) {
-      scanTexSourceSymbols(
-        path,
-        entry.content,
-        labels,
-        citations,
-        customCommands,
-        customEnvironments,
-      );
-    } else if (/\.bib$/i.test(path)) {
-      scanBibSourceSymbols(path, entry.content, citations);
+    if (normalizedOverlayPath === path && liveOverlay) {
+      if (TEX_SOURCE_EXT.test(path)) {
+        mergeParsedSymbols(
+          path,
+          parseTexSource(liveOverlay.content),
+          labels,
+          citations,
+          customCommands,
+          customEnvironments,
+        );
+      } else if (/\.bib$/i.test(path)) {
+        mergeParsedSymbols(
+          path,
+          parseBibSource(liveOverlay.content),
+          labels,
+          citations,
+          customCommands,
+          customEnvironments,
+        );
+      }
+      continue;
     }
+
+    const entry = projectEntries.get(path);
+    if (!entry) continue;
+    const parsed = getCachedEntrySymbols(path, entry);
+    if (parsed) {
+      mergeParsedSymbols(path, parsed, labels, citations, customCommands, customEnvironments);
+    }
+  }
+
+  // If liveOverlay has no path (direct callers/tests with activePath: null), scan its symbols
+  // without injecting a synthetic filename into texFiles.
+  if (liveOverlay && !normalizedOverlayPath) {
+    mergeParsedSymbols(
+      'current.tex',
+      parseTexSource(liveOverlay.content),
+      labels,
+      citations,
+      customCommands,
+      customEnvironments,
+    );
   }
 
   return {
@@ -610,6 +704,27 @@ export function findNearestUnclosedEnvironment(docBeforeCursor: string): string 
   return stack.length > 0 ? stack[stack.length - 1] : null;
 }
 
+function computeEnvReplaceTo(docSliceAfterTo: string, to: number): number {
+  const trailingMatch = /^[A-Za-z0-9*._-]*\}?/.exec(docSliceAfterTo);
+  return to + (trailingMatch ? trailingMatch[0].length : 0);
+}
+
+function hasMatchingEndAhead(docAfterBegin: string, envName: string): boolean {
+  const clean = stripLineComments(docAfterBegin);
+  const escaped = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\\\(begin|end)\\{${escaped}\\}`, 'g');
+  let depth = 0;
+  for (const match of clean.matchAll(re)) {
+    if (match[1] === 'begin') {
+      depth += 1;
+    } else {
+      if (depth === 0) return true;
+      depth -= 1;
+    }
+  }
+  return false;
+}
+
 function buildBeginEnvCompletion(envName: string, detail: string, boost?: number): Completion {
   return {
     label: envName,
@@ -617,14 +732,11 @@ function buildBeginEnvCompletion(envName: string, detail: string, boost?: number
     type: 'class',
     boost,
     apply(view, completion, from, to) {
-      const hasClosingBrace = view.state.sliceDoc(to, to + 1) === '}';
-      const replaceTo = hasClosingBrace ? to + 1 : to;
-      const tail = view.state.sliceDoc(replaceTo, Math.min(view.state.doc.length, replaceTo + 80));
-      const alreadyHasEnd = new RegExp(`^\\s*\\\\end\\{${envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}`).test(
-        tail,
-      );
+      const afterTo = view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 64));
+      const replaceTo = computeEnvReplaceTo(afterTo, to);
+      const tail = view.state.sliceDoc(replaceTo, Math.min(view.state.doc.length, replaceTo + 4096));
 
-      if (alreadyHasEnd) {
+      if (hasMatchingEndAhead(tail, envName)) {
         snippet(`${envName}}\${0}`)(view, completion, from, replaceTo);
         return;
       }
@@ -656,8 +768,8 @@ function buildEndEnvCompletion(envName: string, detail: string, boost?: number):
     type: 'class',
     boost,
     apply(view, completion, from, to) {
-      const hasClosingBrace = view.state.sliceDoc(to, to + 1) === '}';
-      const replaceTo = hasClosingBrace ? to + 1 : to;
+      const afterTo = view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 64));
+      const replaceTo = computeEnvReplaceTo(afterTo, to);
       snippet(`${envName}}\${0}`)(view, completion, from, replaceTo);
     },
   };
@@ -685,6 +797,18 @@ function stripExtension(filePath: string, ext: string): string {
   return filePath.toLowerCase().endsWith(ext) ? filePath.slice(0, -ext.length) : filePath;
 }
 
+/**
+ * Returns true when the backslash at `matchIndex` starts a real LaTeX command
+ * (even number of contiguous preceding backslashes, so `\\` line breaks do not trigger).
+ */
+function isUnescapedCommandStart(text: string, matchIndex: number): boolean {
+  let precedingBackslashes = 0;
+  for (let i = matchIndex - 1; i >= 0 && text[i] === '\\'; i -= 1) {
+    precedingBackslashes += 1;
+  }
+  return precedingBackslashes % 2 === 0;
+}
+
 export function createLatexCompletionSource(
   options: LatexCompletionSourceOptions,
 ): (context: CompletionContext) => CompletionResult | null {
@@ -697,22 +821,26 @@ export function createLatexCompletionSource(
     if (isInsideLatexComment(line.text, offsetInLine)) return null;
 
     const lineBefore = line.text.slice(0, offsetInLine);
-    const liveOverlay = activePath
-      ? { path: activePath, content: context.state.doc.toString() }
-      : { path: 'current.tex', content: context.state.doc.toString() };
-
-    const getSymbols = () => extractLatexProjectSymbols(options.getProjectFiles(), liveOverlay);
+    const getSymbols = () =>
+      extractLatexProjectSymbols(options.getProjectFiles(), {
+        path: activePath,
+        content: context.state.doc.toString(),
+      });
 
     // 1. \begin{...} and \end{...}
     const envMatch = /\\(begin|end)\{([A-Za-z0-9*._-]*)$/.exec(lineBefore);
-    if (envMatch) {
+    if (envMatch && isUnescapedCommandStart(lineBefore, envMatch.index)) {
       const kind = envMatch[1];
       const typed = envMatch[2] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
       const seen = new Set<string>();
       const nearestUnclosed =
-        kind === 'end' ? findNearestUnclosedEnvironment(context.state.sliceDoc(0, context.pos - envMatch[0].length)) : null;
+        kind === 'end'
+          ? findNearestUnclosedEnvironment(
+              context.state.sliceDoc(0, context.pos - envMatch[0].length),
+            )
+          : null;
 
       const completions: Completion[] = [];
 
@@ -750,10 +878,10 @@ export function createLatexCompletionSource(
 
     // 2. \ref{...}, \eqref{...}, \pageref{...}, \autoref{...}, \cref{...}, \Cref{...}, \nameref{...}
     const refMatch =
-      /\\(?:ref|eqref|pageref|autoref|cref|Cref|nameref)\{(?:[^},]*,\s*)*([^},]*)$/.exec(
+      /\\(?:ref|eqref|pageref|autoref|cref|Cref|nameref)\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
         lineBefore,
       );
-    if (refMatch) {
+    if (refMatch && isUnescapedCommandStart(lineBefore, refMatch.index)) {
       const typed = refMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -765,16 +893,16 @@ export function createLatexCompletionSource(
           detail: label.file,
           type: 'variable',
         })),
-        validFor: /^[^},]*$/,
+        validFor: /^[^},\s]*$/,
       };
     }
 
     // 3. \cite[...]{...}, \citep, \citet, \autocite, \textcite, \parencite, \footcite, \citeauthor, \citeyear
     const citeMatch =
-      /\\(?:cite|citep|citet|citeauthor|citeyear|autocite|textcite|parencite|footcite)\*?(?:\[[^\]]*\])*\{(?:[^},]*,\s*)*([^},]*)$/.exec(
+      /\\(?:cite|citep|citet|citeauthor|citeyear|autocite|textcite|parencite|footcite)\*?(?:\[[^\]]*\])*\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
         lineBefore,
       );
-    if (citeMatch) {
+    if (citeMatch && isUnescapedCommandStart(lineBefore, citeMatch.index)) {
       const typed = citeMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -787,13 +915,13 @@ export function createLatexCompletionSource(
           info: cit.title ? `@${cit.entryType} in ${cit.file}` : undefined,
           type: 'constant',
         })),
-        validFor: /^[^},]*$/,
+        validFor: /^[^},\s]*$/,
       };
     }
 
     // 4. \input{...}, \include{...}, \subfile{...}
     const inputMatch = /\\(?:input|include|subfile)\{([^}]*)$/.exec(lineBefore);
-    if (inputMatch) {
+    if (inputMatch && isUnescapedCommandStart(lineBefore, inputMatch.index)) {
       const typed = inputMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -813,7 +941,7 @@ export function createLatexCompletionSource(
 
     // 5. \includegraphics[...]{...}
     const graphicsMatch = /\\includegraphics\*?(?:\[[^\]]*\])?\{([^}]*)$/.exec(lineBefore);
-    if (graphicsMatch) {
+    if (graphicsMatch && isUnescapedCommandStart(lineBefore, graphicsMatch.index)) {
       const typed = graphicsMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -830,8 +958,10 @@ export function createLatexCompletionSource(
     }
 
     // 6. \bibliography{...} / \addbibresource{...}
-    const bibMatch = /\\(bibliography|addbibresource)\{(?:[^},]*,\s*)*([^},]*)$/.exec(lineBefore);
-    if (bibMatch) {
+    const bibMatch = /\\(bibliography|addbibresource)\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
+      lineBefore,
+    );
+    if (bibMatch && isUnescapedCommandStart(lineBefore, bibMatch.index)) {
       const command = bibMatch[1];
       const typed = bibMatch[2] ?? '';
       const from = context.pos - typed.length;
@@ -844,14 +974,16 @@ export function createLatexCompletionSource(
           detail: filePath,
           type: 'text',
         })),
-        validFor: /^[^},]*$/,
+        validFor: /^[^},\s]*$/,
       };
     }
 
     // 7. \usepackage[...]{...} / \RequirePackage[...]{...}
     const pkgMatch =
-      /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{(?:[^},]*,\s*)*([^},]*)$/.exec(lineBefore);
-    if (pkgMatch) {
+      /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
+        lineBefore,
+      );
+    if (pkgMatch && isUnescapedCommandStart(lineBefore, pkgMatch.index)) {
       const typed = pkgMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -883,13 +1015,13 @@ export function createLatexCompletionSource(
       return {
         from,
         options: completions,
-        validFor: /^[^},]*$/,
+        validFor: /^[^},\s]*$/,
       };
     }
 
     // 8. \documentclass[...]{...}
     const clsMatch = /\\documentclass(?:\[[^\]]*\])?\{([^}]*)$/.exec(lineBefore);
-    if (clsMatch) {
+    if (clsMatch && isUnescapedCommandStart(lineBefore, clsMatch.index)) {
       const typed = clsMatch[1] ?? '';
       const from = context.pos - typed.length;
       const symbols = getSymbols();
@@ -927,7 +1059,7 @@ export function createLatexCompletionSource(
 
     // 9. General backslash commands (\sec, \frac, \custom...)
     const cmdMatch = /\\[a-zA-Z*]*$/.exec(lineBefore);
-    if (cmdMatch) {
+    if (cmdMatch && isUnescapedCommandStart(lineBefore, cmdMatch.index)) {
       const token = cmdMatch[0];
       // Require at least 1 character after `\` unless explicitly triggered (Ctrl+Space)
       if (token.length < 2 && !context.explicit) return null;

@@ -20,7 +20,6 @@ import {
 import {
   acceptCompletion,
   autocompletion,
-  completionKeymap,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import {
@@ -324,6 +323,10 @@ function createEditorTheme(mode: ThemeMode) {
         fontSize: '11px',
         fontStyle: 'normal',
         marginLeft: 'auto',
+        maxWidth: '240px',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
       },
       '.cm-completionInfo': {
         backgroundColor: 'var(--color-card)',
@@ -590,6 +593,10 @@ export function EditorPane({
         Prec.highest(
           keymap.of([
             {
+              key: 'Tab',
+              run: acceptCompletion,
+            },
+            {
               key: 'Mod-Enter',
               run: () => {
                 onCompileShortcutRef.current();
@@ -616,8 +623,6 @@ export function EditorPane({
           ]),
         ),
         keymap.of([
-          { key: 'Tab', run: acceptCompletion },
-          ...completionKeymap,
           ...defaultKeymap,
           ...historyKeymap,
           ...foldKeymap,
