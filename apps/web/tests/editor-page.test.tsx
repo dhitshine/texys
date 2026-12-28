@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -223,6 +224,31 @@ vi.mock('../src/components/EditorPane', () => ({
 
 import { EditorPage } from '../src/pages/EditorPage';
 
+const SYNC_CONFIG_KEY = 'texys-webdav-config-v1';
+
+function installMemoryLocalStorage(): Map<string, string> {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => Array.from(store.keys())[index] ?? null,
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        store.set(key, String(value));
+      },
+    },
+  });
+  return store;
+}
+
 const INITIAL_TEX = '\\documentclass{article}\n\\begin{document}\nOld\n\\end{document}\n';
 const EDITED_TEX = '\\documentclass{article}\n\\begin{document}\nUpdated\n\\end{document}\n';
 const SECOND_TEX = '\\section{Intro}\nSecond file edited.\n';
@@ -274,6 +300,7 @@ async function seedProjects() {
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  installMemoryLocalStorage();
   storeState.upsertHandler = null;
   storeState.events.length = 0;
   await seedProjects();
@@ -644,5 +671,41 @@ describe('EditorPage regressions', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
     });
+  });
+
+  it('loads stored WebDAV config, opens sync dialog, and disconnects', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    expect(screen.getByRole('heading', { name: 'WebDAV sync' })).toBeInTheDocument();
+    expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://cloud.example/dav');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull();
+    });
+    expect(screen.getByText('disabled')).toBeInTheDocument();
   });
 });

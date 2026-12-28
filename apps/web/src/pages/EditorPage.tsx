@@ -16,12 +16,22 @@ import { EditorPane, type EditorJumpTarget } from '../components/EditorPane';
 import { FileTree, type UploadedFileItem } from '../components/FileTree';
 import { PdfPreviewPane, type SyncTexHighlightTarget } from '../components/PdfPreviewPane';
 import { SplitWorkspace } from '../components/SplitWorkspace';
+import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import { Toolbar, type ThemeMode } from '../components/Toolbar';
 import {
   CompileScheduler,
   type CompileSchedulerSnapshot,
 } from '../services/compile-scheduler';
+import { clearSyncConfig, loadSyncConfig, saveSyncConfig } from '../services/sync-config';
+import type { SyncSnapshot, SyncSummary, WebDavConfig } from '../services/sync-types';
+import { createWebDavClient } from '../services/webdav-client';
+import {
+  createConfiguredWebDavSyncEngine,
+  createDebouncedSyncScheduler,
+  type DebouncedSyncScheduler,
+  type WebDavSyncEngine,
+} from '../services/webdav-sync';
 import { cacheRuntimeAssets } from '../services/service-worker';
 import { exportProjectZip, importProjectZip } from '../services/zip-io';
 import {
@@ -260,6 +270,13 @@ const INITIAL_SCHEDULER_SNAPSHOT: CompileSchedulerSnapshot = {
   intermediatePdf: null,
 };
 
+const DISABLED_SYNC_SNAPSHOT: SyncSnapshot = {
+  state: 'disabled',
+  message: '',
+  lastSyncedAt: null,
+  conflictCount: 0,
+};
+
 function EditorWorkspace({
   theme,
   onToggleTheme,
@@ -303,6 +320,12 @@ function EditorWorkspace({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [highlightTarget, setHighlightTarget] = useState<SyncTexHighlightTarget | null>(null);
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
+  const [syncConfig, setSyncConfig] = useState<WebDavConfig | null>(() => loadSyncConfig());
+  const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(DISABLED_SYNC_SNAPSHOT);
+  const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+
+  const syncEngineRef = useRef<WebDavSyncEngine | null>(null);
+  const syncSchedulerRef = useRef<DebouncedSyncScheduler | null>(null);
 
   activeProjectRef.current = activeProject;
 
@@ -373,6 +396,141 @@ function EditorWorkspace({
     },
     [resetProjectRuntimeState],
   );
+
+  const refreshAfterSync = useCallback(
+    async (summary: SyncSummary) => {
+      if (summary.changedProjectIds.length === 0) return;
+      const store = storeRef.current;
+      if (!store) return;
+
+      const list = await store.listProjects();
+      setProjects(list);
+      const activeId = activeProjectRef.current?.meta.id ?? null;
+
+      if (activeId && !list.some((project) => project.id === activeId)) {
+        const nextId = list[0]?.id;
+        if (nextId) {
+          const next = await store.getProject(nextId);
+          if (next) applyLoadedProject(next, false);
+          return;
+        }
+        const fallback = await createBlankProject(1);
+        await store.saveProject(fallback);
+        setProjects([fallback.meta]);
+        applyLoadedProject(fallback, false);
+        return;
+      }
+
+      if (activeId && summary.changedProjectIds.includes(activeId)) {
+        const loaded = await store.getProject(activeId);
+        if (loaded) applyLoadedProject(loaded, false);
+      }
+    },
+    [applyLoadedProject],
+  );
+
+  const runSync = useCallback(async () => {
+    const engine = syncEngineRef.current;
+    if (!engine) return;
+    try {
+      const summary = await engine.syncAll();
+      await refreshAfterSync(summary);
+      if (summary.errors.length > 0) {
+        showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+      } else {
+        const conflictText =
+          summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+        showToast({
+          message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
+          variant: 'success',
+        });
+      }
+    } catch (err) {
+      showToast({
+        message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
+        variant: 'error',
+      });
+    }
+  }, [refreshAfterSync, showToast]);
+
+  // Recreate the sync engine whenever saved config changes; cleanup cancels timers and listeners.
+  useEffect(() => {
+    if (!syncConfig) {
+      syncSchedulerRef.current?.cancel();
+      syncSchedulerRef.current = null;
+      const previous = syncEngineRef.current;
+      syncEngineRef.current = null;
+      previous?.dispose();
+      setSyncSnapshot(DISABLED_SYNC_SNAPSHOT);
+      return;
+    }
+    const store = storeRef.current;
+    if (!store) return;
+
+    const engine = createConfiguredWebDavSyncEngine(store, syncConfig);
+    const scheduler = createDebouncedSyncScheduler(() => {
+      void runSync();
+    }, 1500);
+    syncEngineRef.current = engine;
+    syncSchedulerRef.current = scheduler;
+    setSyncSnapshot(engine.getSnapshot());
+    const unsubscribe = engine.subscribe(() => {
+      setSyncSnapshot(engine.getSnapshot());
+    });
+
+    return () => {
+      scheduler.cancel();
+      unsubscribe();
+      engine.dispose();
+      if (syncEngineRef.current === engine) syncEngineRef.current = null;
+      if (syncSchedulerRef.current === scheduler) syncSchedulerRef.current = null;
+    };
+  }, [runSync, syncConfig]);
+
+  const projectSyncStamp = useMemo(() => {
+    const projectPart = projects
+      .map((project) => `${project.id}:${project.updatedAt}`)
+      .sort()
+      .join('|');
+    const activePart = activeProject
+      ? `${activeProject.meta.id}:${activeProject.meta.updatedAt}`
+      : '';
+    return `${projectPart}#${activePart}`;
+  }, [activeProject, projects]);
+
+  // Syncs on open when autoSync is enabled, then after any project metadata/content change.
+  useEffect(() => {
+    if (!syncConfig?.autoSync || !syncSchedulerRef.current || !activeProject) return;
+    syncSchedulerRef.current.schedule();
+  }, [activeProject, projectSyncStamp, syncConfig]);
+
+  const handleSaveSyncConfig = useCallback(
+    (config: WebDavConfig) => {
+      saveSyncConfig(config);
+      setSyncConfig(config);
+      showToast({ message: 'WebDAV sync settings saved.', variant: 'success' });
+    },
+    [showToast],
+  );
+
+  const handleTestConnection = useCallback(async (config: WebDavConfig) => {
+    const client = createWebDavClient({
+      url: config.url,
+      username: config.username,
+      password: config.password,
+    });
+    await client.testConnection();
+  }, []);
+
+  const handleSyncNow = useCallback(async () => {
+    await runSync();
+  }, [runSync]);
+
+  const handleDisconnect = useCallback(() => {
+    clearSyncConfig();
+    setSyncConfig(null);
+    showToast({ message: 'WebDAV sync disconnected.', variant: 'success' });
+  }, [showToast]);
 
   // Instantiate WasmCompilerAdapter and CompileScheduler once per workspace mount (StrictMode-safe).
   useEffect(() => {
@@ -1236,6 +1394,8 @@ function EditorWorkspace({
         onCompile={(forceFullRebuild) => handleCompile(forceFullRebuild)}
         onCancel={handleCancelCompile}
         onToggleTheme={onToggleTheme}
+        syncSnapshot={syncSnapshot}
+        onOpenSync={() => setSyncDialogOpen(true)}
       />
 
       <SplitWorkspace
@@ -1267,6 +1427,17 @@ function EditorWorkspace({
             onDownloadPdf={handleDownloadPdf}
           />
         }
+      />
+
+      <SyncDialog
+        open={syncDialogOpen}
+        config={syncConfig}
+        snapshot={syncSnapshot}
+        onClose={() => setSyncDialogOpen(false)}
+        onSave={handleSaveSyncConfig}
+        onTestConnection={handleTestConnection}
+        onSyncNow={handleSyncNow}
+        onDisconnect={handleDisconnect}
       />
     </div>
   );
