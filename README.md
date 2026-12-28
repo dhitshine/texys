@@ -18,7 +18,7 @@
 - **Per-project engine & font support:** Switch between `pdfLaTeX` and `XeLaTeX`, pick the main `.tex` file, toggle auto-compile (`350 ms` debounce, coalesced latest-edit-wins, `20 s` cancel safeguard), and bundle `.ttf`/`.otf`/`.ttc`/`.pfb` fonts with actionable missing-font diagnostics.
 - **Overleaf `.zip` compatibility:** Client-side import unwraps single root folders, strips `__MACOSX/` and unsafe `../` paths, preserves binary assets, and auto-detects the main `.tex` file and `XeLaTeX` (`fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, `\setmainfont`). Export clean `.zip` archives or compiled PDFs anytime.
 - **Diagnostics, Raw Log & Cache drawer:** Inline CodeMirror lint markers, clickable Problems list (with missing-font and Biber hints), `requestAnimationFrame`-batched raw TeX logs (5,000-line cap), and Engine Cache controls.
-- **Bidirectional SyncTeX, isolated zoom & theming:** Jump editor → PDF (`Ctrl/Cmd+J` or **Jump to PDF**) and PDF → editor (double-click any page), zoom the LaTeX editor (`10–28px`) or `2×` supersampled PDF preview independently via `Ctrl/Cmd + scroll` or `Ctrl/Cmd +/-/0`, and switch between the default light **Warm Editorial Paper** theme and lifted warm charcoal dark mode. See [docs/design-system/MASTER.md](./docs/design-system/MASTER.md).
+- **Bidirectional SyncTeX, isolated zoom & theming:** Jump editor → PDF (`Ctrl/Cmd+J` or **Jump to PDF**) and PDF → editor (double-click any page), zoom the LaTeX editor (`10–28px`) or `2×` supersampled PDF preview independently via `Ctrl/Cmd + scroll` or `Ctrl/Cmd +/-/0`, and switch between the default light **Warm Editorial Paper** theme and lifted warm charcoal dark mode. See [docs/design-system.md](./docs/design-system.md).
 
 ## Architecture
 
