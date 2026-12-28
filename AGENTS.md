@@ -1,0 +1,42 @@
+# AGENTS.md
+
+Working instructions for coding agents in **TeXys**.
+
+## Reference Pointers
+
+Read the target document before modifying anything in its branch:
+
+- **Architecture** ([`docs/architecture.md`](docs/architecture.md)) — worker protocol, `CompilerAdapter`, `.fmt` caching, pass planning, `CompileScheduler`, IndexedDB/ZIP persistence.
+- **Design system** ([`docs/design-system.md`](docs/design-system.md)) — color tokens, light/dark themes, typography, landing sections, motion choreography, IDE pane chrome.
+- **Self-hosting & runtime config** ([`docs/self-hosting.md`](docs/self-hosting.md)) — `VITE_TEXYS_*` env vars, runtime discovery/overrides, SPA fallbacks, offline/CTAN modes.
+
+## Architectural Invariants
+
+- **Package DAG & adapter seam:** Keep `packages/compiler-core` pure TypeScript (no DOM, no WASM). Route all compiler calls from `apps/web` through `CompilerAdapter` so alternative backends swap in cleanly.
+- **Landing bundle isolation:** Keep `/` (`App.tsx`, `LandingPage.tsx`) isolated to lightweight UI. Lazy-load `/editor` and dynamically import `zip-io` and `project-db` on user action (enforced by static import guards in `apps/web/tests/landing-page.test.tsx`).
+- **Standard Web Worker compatibility:** Execute TeX compilation inside a plain ES module Web Worker so static hosts can deploy `apps/web/dist` without COOP/COEP headers or `SharedArrayBuffer`.
+- **Brand vs. identifier casing:** Display **`TeXys`** in all user-facing copy and docs; keep npm scopes (`@texys/*`), storage keys (`texys-*`), and env prefixes (`VITE_TEXYS_*`) lowercase.
+
+## Engine & Caching Gotchas
+
+- **Preamble line parity (`pdfLaTeX`):** When stripping a cached preamble, pad with an exact count of `%\n` comment lines via `padStrippedPreambleLines()` so `--file-line-error` diagnostics and SyncTeX stay aligned 1-to-1 with editor lines.
+- **`XeLaTeX` acceleration path:** Keep `shouldUseFormatCache()` false for `XeLaTeX` (`xelatex -ini` aborts dumping `TU` OpenType fonts). Accelerate `XeLaTeX` via persistent worker VFS, `fontconfig`, warm `.aux`/`.bbl`, and final-pass-only `xdvipdfmx`. Preserve pure-VFS `extractEmbeddedIcuCnvalias()` in `packages/engine-wasm/src/worker-vfs.ts` for BusyTeX ICU 78 `cnvalias.icu` resolution.
+- **Cache keys & TeX sandboxing:** Key `.fmt` entries with `runtimeKey` so changing `VITE_TEXYS_*` URLs invalidates stale formats automatically. Keep TeX flags sandboxed (`--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1`).
+- **Write-before-compile ordering:** Await pending `ProjectStore` writes before invoking `CompileScheduler` so `FileDelta` hashes always match persisted file contents.
+
+## UI, Preview & Zoom Gotchas
+
+- **Semantic tokens & iconography:** Style components strictly through semantic CSS variables defined in `apps/web/src/styles/tokens.css` (light-first Warm Editorial Paper on `:root`, lifted warm charcoal on `[data-theme='dark']`). Render icons exclusively with `@phosphor-icons/react` and give every icon-only button an explicit `aria-label` (unit tests reject raw hex literals in landing/app code and emojis in rendered UI).
+- **Crisp double-buffered PDF preview:** Keep `PdfPreviewPane` rendering offscreen at `>= 2×` minimum supersampling (`MIN_OUTPUT_SCALE = 2`, capped at `3×` DPR and `16M` pixels), swapping atomically to eliminate white flashes, and framing pages with `ring-1` (a `border-box` `border` shrinks the inner canvas by 2px and blurs serifs). Always pass a copied `new Uint8Array(pdfBytes)` into `pdfjs-dist` because its worker transfers and detaches the backing `ArrayBuffer`.
+- **Isolated pane zoom:** Keep `Ctrl/Cmd + scroll` and `Ctrl/Cmd +/-/0` scoped to `EditorPane` (`--editor-font-size`, `10–28px`, persisted in `localStorage`) and `PdfPreviewPane` (non-passive `wheel` + cursor-anchored `useLayoutEffect`) without zooming `window.visualViewport` or stealing focus between panes.
+- **CodeMirror lint markers:** Preserve the `content: none` CSS overrides on `.cm-lint-marker-*` in `EditorPane.tsx` so token-colored dots replace `@codemirror/lint`'s hardcoded SVG icons.
+- **Repository links:** Route all GitHub and self-hosting URLs through `resolveTeXysLinks()` in `apps/web/src/config/links.ts` so forks and private deployments can override or disable them via `VITE_TEXYS_REPO_URL`.
+
+## Completion Criteria
+
+Every applicable check must pass fresh after the final edit before reporting work complete:
+
+1. `pnpm typecheck` — zero TypeScript errors across all workspaces (including Playwright config and E2E spec).
+2. `pnpm test:run` — all Vitest suites green across `compiler-core`, `engine-wasm`, and `web` (enforces all 34 Light/Dark WCAG AA `>= 4.5:1` token contrast pairs and `/` bundle isolation).
+3. `pnpm build` — clean static production build for any frontend, routing, token, or bundling change.
+4. `pnpm test:e2e` — required for compiler, worker, `.fmt` cache, PDF preview, zoom, routing, or responsive layout changes. Needs Playwright Chromium and outbound network access to `https://packages.siglum.org` (or a configured `VITE_TEXYS_RUNTIME_URL`).
