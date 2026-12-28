@@ -326,6 +326,7 @@ function EditorWorkspace({
 
   const syncEngineRef = useRef<WebDavSyncEngine | null>(null);
   const syncSchedulerRef = useRef<DebouncedSyncScheduler | null>(null);
+  const syncRunRef = useRef<{ engine: WebDavSyncEngine; promise: Promise<void> } | null>(null);
 
   activeProjectRef.current = activeProject;
 
@@ -403,55 +404,86 @@ function EditorWorkspace({
       const store = storeRef.current;
       if (!store) return;
 
-      const list = await store.listProjects();
-      setProjects(list);
       const activeId = activeProjectRef.current?.meta.id ?? null;
+      if (activeId) await flushPendingWrites(activeId);
+      if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
+
+      const list = await store.listProjects();
+      if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
+      setProjects(list);
 
       if (activeId && !list.some((project) => project.id === activeId)) {
         const nextId = list[0]?.id;
         if (nextId) {
           const next = await store.getProject(nextId);
-          if (next) applyLoadedProject(next, false);
+          if (next && (activeProjectRef.current?.meta.id ?? null) === activeId) {
+            applyLoadedProject(next, false);
+          }
           return;
         }
         const fallback = await createBlankProject(1);
         await store.saveProject(fallback);
         setProjects([fallback.meta]);
-        applyLoadedProject(fallback, false);
+        if ((activeProjectRef.current?.meta.id ?? null) === activeId) {
+          applyLoadedProject(fallback, false);
+        }
         return;
       }
 
       if (activeId && summary.changedProjectIds.includes(activeId)) {
+        await flushPendingWrites(activeId);
+        if ((activeProjectRef.current?.meta.id ?? null) !== activeId) return;
         const loaded = await store.getProject(activeId);
-        if (loaded) applyLoadedProject(loaded, false);
+        if (loaded && (activeProjectRef.current?.meta.id ?? null) === activeId) {
+          applyLoadedProject(loaded, false);
+        }
       }
     },
-    [applyLoadedProject],
+    [applyLoadedProject, flushPendingWrites],
   );
 
   const runSync = useCallback(async () => {
     const engine = syncEngineRef.current;
     if (!engine) return;
-    try {
-      const summary = await engine.syncAll();
-      await refreshAfterSync(summary);
-      if (summary.errors.length > 0) {
-        showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
-      } else {
-        const conflictText =
-          summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
-        showToast({
-          message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
-          variant: 'success',
-        });
-      }
-    } catch (err) {
-      showToast({
-        message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
-        variant: 'error',
-      });
+    const existing = syncRunRef.current;
+    if (existing && existing.engine === engine) {
+      await existing.promise;
+      return;
     }
-  }, [refreshAfterSync, showToast]);
+
+    let promise!: Promise<void>;
+    promise = (async () => {
+      try {
+        const activeId = activeProjectRef.current?.meta.id;
+        if (activeId) await flushPendingWrites(activeId);
+        if (syncEngineRef.current !== engine) return;
+        const summary = await engine.syncAll();
+        if (syncEngineRef.current !== engine) return;
+        await refreshAfterSync(summary);
+        if (syncEngineRef.current !== engine) return;
+        if (summary.errors.length > 0) {
+          showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+        } else {
+          const conflictText =
+            summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+          showToast({
+            message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
+            variant: 'success',
+          });
+        }
+      } catch (err) {
+        if (syncEngineRef.current !== engine) return;
+        showToast({
+          message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
+          variant: 'error',
+        });
+      } finally {
+        if (syncRunRef.current?.promise === promise) syncRunRef.current = null;
+      }
+    })();
+    syncRunRef.current = { engine, promise };
+    await promise;
+  }, [flushPendingWrites, refreshAfterSync, showToast]);
 
   // Recreate the sync engine whenever saved config changes; cleanup cancels timers and listeners.
   useEffect(() => {
@@ -468,9 +500,7 @@ function EditorWorkspace({
     if (!store) return;
 
     const engine = createConfiguredWebDavSyncEngine(store, syncConfig);
-    const scheduler = createDebouncedSyncScheduler(() => {
-      void runSync();
-    }, 1500);
+    const scheduler = createDebouncedSyncScheduler(() => runSync(), 1500);
     syncEngineRef.current = engine;
     syncSchedulerRef.current = scheduler;
     setSyncSnapshot(engine.getSnapshot());

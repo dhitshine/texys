@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@texys/compiler-core';
+import type { SyncSummary } from '../src/services/sync-types';
 import type { ProjectData, ProjectFileEntry, ProjectMeta, ProjectStore } from '../src/store/project-db';
 
 interface Deferred<T> {
@@ -28,12 +29,21 @@ const schedulerMocks = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 
+const syncMocks = vi.hoisted(() => ({
+  schedulerCallback: null as (() => void | Promise<void>) | null,
+  schedulerSchedule: vi.fn(),
+  schedulerCancel: vi.fn(),
+  engineSyncAll: vi.fn(),
+  engineDispose: vi.fn(),
+}));
+
 const storeState = vi.hoisted(() => ({
   projects: new Map<string, ProjectData>(),
   saveProjectSpy: vi.fn(),
   upsertFileSpy: vi.fn(),
   renamePathSpy: vi.fn(),
   deleteFileSpy: vi.fn(),
+  listProjectsSpy: vi.fn(),
   events: [] as string[],
   upsertHandler: null as
     | ((
@@ -122,9 +132,26 @@ vi.mock('../src/services/compile-scheduler', () => ({
   },
 }));
 
+vi.mock('../src/services/webdav-sync', () => ({
+  createConfiguredWebDavSyncEngine: vi.fn(() => ({
+    getSnapshot: () => ({ state: 'idle', message: '', lastSyncedAt: null, conflictCount: 0 }),
+    subscribe: () => () => {},
+    syncAll: (...args: unknown[]) => syncMocks.engineSyncAll(...args),
+    dispose: () => syncMocks.engineDispose(),
+  })),
+  createDebouncedSyncScheduler: vi.fn((run: () => void | Promise<void>) => {
+    syncMocks.schedulerCallback = run;
+    return {
+      schedule: () => syncMocks.schedulerSchedule(),
+      cancel: () => syncMocks.schedulerCancel(),
+    };
+  }),
+}));
+
 vi.mock('../src/store/project-db', () => ({
   createProjectStore: (): ProjectStore => ({
     async listProjects(): Promise<ProjectMeta[]> {
+      storeState.listProjectsSpy();
       return Array.from(storeState.projects.values())
         .map((p) => ({ ...p.meta }))
         .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -298,9 +325,21 @@ async function seedProjects() {
   });
 }
 
+const EMPTY_SYNC_SUMMARY: SyncSummary = {
+  pushedProjects: 0,
+  pulledProjects: 0,
+  conflictCount: 0,
+  errors: [],
+  changedProjectIds: [],
+  syncedAt: 1000,
+};
+
 beforeEach(async () => {
   vi.clearAllMocks();
   installMemoryLocalStorage();
+  syncMocks.schedulerCallback = null;
+  syncMocks.engineSyncAll.mockReset();
+  syncMocks.engineSyncAll.mockResolvedValue(EMPTY_SYNC_SUMMARY);
   storeState.upsertHandler = null;
   storeState.events.length = 0;
   await seedProjects();
@@ -707,5 +746,250 @@ describe('EditorPage regressions', () => {
       expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull();
     });
     expect(screen.getByText('disabled')).toBeInTheDocument();
+  });
+
+  it('scheduler callback returns a promise and dedupes overlapping runs', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+    const deferred = createDeferred<SyncSummary>();
+    syncMocks.engineSyncAll.mockReturnValue(deferred.promise);
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+
+    const callback = syncMocks.schedulerCallback!;
+    let firstRun!: void | Promise<void>;
+    act(() => {
+      firstRun = callback();
+    });
+    expect(firstRun).toBeInstanceOf(Promise);
+    await waitFor(() => expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(1));
+
+    // A second trigger while the first run is in flight must not start another syncAll.
+    const secondRun = callback();
+    expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      deferred.resolve(EMPTY_SYNC_SUMMARY);
+      await Promise.all([firstRun, secondRun]);
+    });
+
+    const nextRun = callback();
+    await act(async () => {
+      await nextRun;
+    });
+    expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores an in-flight sync result after the engine is disconnected', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+    const deferred = createDeferred<SyncSummary>();
+    syncMocks.engineSyncAll.mockReturnValue(deferred.promise);
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+
+    let runPromise!: void | Promise<void>;
+    act(() => {
+      runPromise = syncMocks.schedulerCallback!();
+    });
+    await waitFor(() => expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(1));
+
+    storeState.projects.get('proj-a')!.files['main.tex'] = {
+      content: '\\documentclass{article}\nREMOTE\n\\end{document}\n',
+      hash: await sha256Hex('\\documentclass{article}\nREMOTE\n\\end{document}\n'),
+      isBinary: false,
+    };
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull());
+    expect(syncMocks.engineDispose).toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.resolve({
+        ...EMPTY_SYNC_SUMMARY,
+        pushedProjects: 1,
+        pulledProjects: 1,
+        changedProjectIds: ['proj-a'],
+      });
+      await runPromise;
+    });
+
+    expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+    expect(screen.queryByText(/Synced:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/sync error/i)).not.toBeInTheDocument();
+  });
+
+  it('flushes pending file writes before starting a sync', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+    const slowWrite = createDeferred<ProjectFileEntry>();
+    const editedHash = await sha256Hex(EDITED_TEX);
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+
+    storeState.upsertHandler = async (projectId, path) => {
+      const entry = await slowWrite.promise;
+      const proj = storeState.projects.get(projectId);
+      if (proj) proj.files[path] = entry;
+      return entry;
+    };
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+
+    syncMocks.engineSyncAll.mockImplementation(async () => {
+      storeState.events.push('syncAll');
+      return EMPTY_SYNC_SUMMARY;
+    });
+
+    let runPromise!: void | Promise<void>;
+    act(() => {
+      runPromise = syncMocks.schedulerCallback!();
+    });
+
+    expect(syncMocks.engineSyncAll).not.toHaveBeenCalled();
+
+    await act(async () => {
+      slowWrite.resolve({ content: EDITED_TEX, hash: editedHash, isBinary: false });
+      await slowWrite.promise;
+      await runPromise;
+    });
+
+    expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(1);
+    expect(storeState.events.indexOf('upsertFile:end:main.tex')).toBeLessThan(
+      storeState.events.indexOf('syncAll'),
+    );
+  });
+
+  it('flushes pending writes before applying a pulled active project', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+    const syncDeferred = createDeferred<SyncSummary>();
+    syncMocks.engineSyncAll.mockReturnValue(syncDeferred.promise);
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+    storeState.listProjectsSpy.mockClear();
+
+    let runPromise!: void | Promise<void>;
+    act(() => {
+      runPromise = syncMocks.schedulerCallback!();
+    });
+    await waitFor(() => expect(syncMocks.engineSyncAll).toHaveBeenCalledTimes(1));
+
+    const slowWrite = createDeferred<ProjectFileEntry>();
+    const editedHash = await sha256Hex(EDITED_TEX);
+    storeState.upsertHandler = async (projectId, path) => {
+      const entry = await slowWrite.promise;
+      const proj = storeState.projects.get(projectId);
+      if (proj) proj.files[path] = entry;
+      return entry;
+    };
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+
+    storeState.projects.get('proj-a')!.files['main.tex'] = {
+      content: INITIAL_TEX,
+      hash: await sha256Hex(INITIAL_TEX),
+      isBinary: false,
+    };
+
+    await act(async () => {
+      syncDeferred.resolve({
+        ...EMPTY_SYNC_SUMMARY,
+        pulledProjects: 1,
+        changedProjectIds: ['proj-a'],
+      });
+      await syncDeferred.promise;
+    });
+
+    expect(storeState.listProjectsSpy).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(EDITED_TEX);
+
+    await act(async () => {
+      slowWrite.resolve({ content: EDITED_TEX, hash: editedHash, isBinary: false });
+      await slowWrite.promise;
+      await runPromise;
+    });
+
+    expect(storeState.listProjectsSpy).toHaveBeenCalled();
+    expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(EDITED_TEX);
   });
 });
