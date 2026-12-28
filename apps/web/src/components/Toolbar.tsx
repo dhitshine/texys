@@ -15,6 +15,7 @@ import {
   Play,
   Plus,
   SpinnerGap,
+  SquaresFour,
   Stop,
   Sun,
   Trash,
@@ -52,7 +53,9 @@ export interface ToolbarProps {
   onCancel: () => void;
   onToggleTheme: () => void;
   syncSnapshot?: SyncSnapshot;
+  syncUsername?: string;
   onOpenSync?: () => void;
+  onOpenProjects?: () => void;
 }
 
 interface TelemetrySummary {
@@ -187,7 +190,9 @@ export function Toolbar({
   onCancel,
   onToggleTheme,
   syncSnapshot,
+  syncUsername,
   onOpenSync,
+  onOpenProjects,
 }: ToolbarProps) {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [compileMenuOpen, setCompileMenuOpen] = useState(false);
@@ -342,6 +347,18 @@ export function Toolbar({
         )}
 
         <div className="h-5 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
+
+        {onOpenProjects && (
+          <button
+            type="button"
+            aria-label="All projects"
+            title="Project dashboard"
+            onClick={onOpenProjects}
+            className={iconButtonClass}
+          >
+            <SquaresFour size={16} aria-hidden="true" />
+          </button>
+        )}
 
         <div className="flex min-w-0 items-center gap-1">
           <select
@@ -662,7 +679,11 @@ export function Toolbar({
           <button
             type="button"
             aria-label="Cloud sync"
-            title={`Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`}
+            title={
+              syncUsername
+                ? `Cloud sync (${syncUsername}): ${syncSnapshot?.state ?? 'idle'}`
+                : `Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`
+            }
             onClick={onOpenSync}
             className={iconButtonClass}
           >

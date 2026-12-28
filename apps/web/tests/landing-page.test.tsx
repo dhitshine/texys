@@ -160,6 +160,12 @@ describe('router', () => {
     expect(screen.getByTestId('route-project-id')).toHaveTextContent('from-history');
 
     await act(async () => {
+      navigate('/projects');
+    });
+    expect(window.location.pathname).toBe('/projects');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/projects');
+
+    await act(async () => {
       navigate('/');
     });
     expect(window.location.pathname).toBe('/');
@@ -395,6 +401,7 @@ describe('Bundle isolation static guards', () => {
 
     const forbiddenStaticImports = [
       /from\s+['"][^'"]*EditorPage/,
+      /from\s+['"][^'"]*ProjectsPage/,
       /from\s+['"][^'"]*EditorPane/,
       /from\s+['"][^'"]*PdfPreviewPane/,
       /from\s+['"]@codemirror\//,
@@ -404,6 +411,8 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"][^'"]*starters/,
       /from\s+['"][^'"]*zip-io/,
       /from\s+['"][^'"]*project-db/,
+      /from\s+['"][^'"]*webdav-sync/,
+      /from\s+['"][^'"]*sync-config/,
     ];
 
     for (const pattern of forbiddenStaticImports) {

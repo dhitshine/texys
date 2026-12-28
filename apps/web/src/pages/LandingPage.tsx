@@ -25,6 +25,7 @@ export interface LandingPageProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   onPrefetchEditor?: () => void;
+  onPrefetchProjects?: () => void;
 }
 
 type CellTone = 'good' | 'neutral' | 'limited';
@@ -713,7 +714,12 @@ async function readFileBytes(file: File): Promise<Uint8Array> {
   });
 }
 
-export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingPageProps) {
+export function LandingPage({
+  theme,
+  onToggleTheme,
+  onPrefetchEditor,
+  onPrefetchProjects,
+}: LandingPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const benchmarkRef = useRef<HTMLDivElement>(null);
   const [isImporting, setIsImporting] = useState(false);
@@ -827,6 +833,14 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
             >
               Self-Host
             </a>
+            <Link
+              to="/projects"
+              onPointerEnter={() => onPrefetchProjects?.()}
+              onFocus={() => onPrefetchProjects?.()}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+            >
+              Projects
+            </Link>
           </nav>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

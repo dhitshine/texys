@@ -70,7 +70,7 @@ flowchart TB
 ```text
 texys/
 ├── apps/web/                   # Vite 6 + React 19 + Tailwind v4 SPA
-│   ├── src/pages/              # LandingPage (/) and lazy EditorPage (/editor)
+│   ├── src/pages/              # LandingPage (/), lazy ProjectsPage (/projects), and lazy EditorPage (/editor)
 │   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, SyncDialog, ToastProvider
 │   ├── src/services/           # CompileScheduler, fflate ZIP archive I/O, optional BYOS WebDAV sync
 │   ├── src/store/              # IndexedDB multi-project store (idb)
@@ -184,8 +184,8 @@ sequenceDiagram
 
 ### 6.1 Routing & Code Splitting (`router.tsx`, `App.tsx`)
 
-- Lightweight History API router matching `/` (`LandingPage`) and `/editor` (`React.lazy(() => import('./pages/EditorPage.js'))`), with unknown paths falling back cleanly to `/`.
-- Hovering or focusing primary CTAs on `/` opportunistically prefetches `EditorPage`.
+- Lightweight History API router matching `/` (`LandingPage`), `/projects` (`React.lazy(() => import('./pages/ProjectsPage.js'))`), and `/editor` (`React.lazy(() => import('./pages/EditorPage.js'))`), with unknown paths falling back cleanly to `/`.
+- Hovering or focusing primary CTAs on `/` opportunistically prefetches `EditorPage` and `ProjectsPage`.
 - Static test guards (`apps/web/tests/landing-page.test.tsx`) and Playwright E2E network assertions ensure `/` never requests `EditorPage-*`, `busytex.wasm`, or `pdf.worker`.
 
 ### 6.2 Scheduling & Coalescing (`services/compile-scheduler.ts`)
@@ -214,7 +214,7 @@ sequenceDiagram
 - **Local-first & opt-in:** Disabled by default; IndexedDB (`texys-projects-v1`) remains the primary source of truth. All sync modules are imported only from the lazy `EditorPage` chunk so `/` landing-page bundle isolation stays intact.
 - **Configuration & state:** `sync-config.ts` validates HTTP(S) WebDAV URLs (rejecting embedded credentials, queries, and fragments) and stores settings in `localStorage` (`texys-webdav-config-v1`, with a UI warning to use a dedicated app password rather than a main account password). `sync-state.ts` persists last-synced per-file base hashes in IndexedDB (`texys-sync-state-v1`).
 - **Client & three-way planner:** `webdav-client.ts` performs UTF-8 Basic Auth over `fetch` (`MKCOL`, `GET`, `PUT`, `DELETE`), URI-encoding path segments and rejecting invalid or traversal segments before any network call. `sync-planner.ts` runs a pure three-way comparison across local hashes, last-synced base hashes, and remote manifests, preserving diverged edits as `<stem>.conflict-<YYYYMMDDHHmmss><ext>` copies while downloading the remote original.
-- **Sync engine & UI:** `webdav-sync.ts` coordinates project-level sync against `texys-sync/index.json` (with deletion tombstones to prevent resurrecting deleted projects), verifies SHA-256 hashes of downloaded files before saving locally, and provides a `1500 ms` debounced auto-sync scheduler. `SyncDialog.tsx` and the `Toolbar` cloud sync button surface status, connection testing, manual sync, and disconnect controls.
+- **Sync engine & UI:** `webdav-sync.ts` coordinates project-level sync against `texys-sync/index.json` (with deletion tombstones to prevent resurrecting deleted projects), verifies SHA-256 hashes of downloaded files before saving locally, and provides a `1500 ms` debounced auto-sync scheduler. `project-sync-status.ts` derives the connected WebDAV account identity and per-project sync state (`local-only`, `synced`, `unsynced`, `conflict`, `error`) for the lazy `/projects` dashboard (`ProjectsPage.tsx`), while `SyncDialog.tsx` and the `Toolbar` cloud sync / dashboard buttons connect the editor and dashboard views.
 
 ---
 

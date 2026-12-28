@@ -13,6 +13,9 @@ const CURRENT_THEME_VERSION = '2';
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
 
+const loadProjectsPage = () => import('./pages/ProjectsPage.js');
+const ProjectsPage = lazy(loadProjectsPage);
+
 function readInitialTheme(): AppThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
@@ -70,6 +73,31 @@ function EditorLoadingSkeleton() {
         <div className="hidden w-[440px] shrink-0 items-center justify-center border-l border-border-subtle bg-pdf-backdrop p-6 lg:flex">
           <div className="h-80 w-60 animate-pulse rounded-sm border border-border-subtle bg-card" />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ProjectsLoadingSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Loading TeXys projects"
+      className="flex min-h-dvh flex-col bg-background text-foreground"
+    >
+      <div className="flex h-14 items-center justify-between border-b border-border-subtle bg-card px-6">
+        <div className="flex items-center gap-2">
+          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
+          <span className="ml-2 h-5 w-20 animate-pulse rounded-md bg-muted" />
+        </div>
+        <span className="h-8 w-28 animate-pulse rounded-md bg-muted" />
+      </div>
+      <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-4 p-6 md:grid-cols-2 xl:grid-cols-3">
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
       </div>
     </div>
   );
@@ -138,15 +166,44 @@ export function App() {
     });
   }, []);
 
+  const handlePrefetchProjects = useCallback(() => {
+    void loadProjectsPage().catch(() => {
+      // Prefetch is opportunistic; route load will retry if needed.
+    });
+  }, []);
+
   const handleNavigateHome = useCallback(() => {
     navigate('/');
   }, []);
 
+  const handleOpenProjects = useCallback(() => {
+    navigate('/projects');
+  }, []);
+
+  const handleOpenProject = useCallback((projectId: string) => {
+    navigate('/editor', { projectId });
+  }, []);
+
   useEffect(() => {
-    if (route.path === '/editor') {
+    if (route.path === '/editor' || route.path === '/projects') {
       warmEditorServiceWorkerAssets();
     }
   }, [route.path]);
+
+  if (route.path === '/projects') {
+    return (
+      <EditorRouteErrorBoundary key={route.path} onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<ProjectsLoadingSkeleton />}>
+          <ProjectsPage
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onOpenProject={handleOpenProject}
+            onNavigateHome={handleNavigateHome}
+          />
+        </Suspense>
+      </EditorRouteErrorBoundary>
+    );
+  }
 
   if (route.path === '/editor') {
     return (
@@ -157,6 +214,7 @@ export function App() {
             onToggleTheme={handleToggleTheme}
             initialProjectId={route.state.projectId}
             onNavigateHome={handleNavigateHome}
+            onOpenProjects={handleOpenProjects}
           />
         </Suspense>
       </EditorRouteErrorBoundary>
@@ -168,6 +226,7 @@ export function App() {
       theme={theme}
       onToggleTheme={handleToggleTheme}
       onPrefetchEditor={handlePrefetchEditor}
+      onPrefetchProjects={handlePrefetchProjects}
     />
   );
 }

@@ -8,7 +8,7 @@ TeXys is a fast, local-first LaTeX IDE that runs in your browser. It compiles mu
 - **Repeats compiles quickly.** `pdfLaTeX` preambles are cached as `.fmt` snapshots in worker RAM and OPFS. `XeLaTeX` reuses the warm worker VFS, `.aux` and `.bbl` state, and the `fontconfig` cache.
 - **Reloads offline.** A Service Worker caches the app shell and runtime JS/manifests, so a previously visited project reloads and compiles after the network drops.
 - **Handles multi-file projects.** The workspace has a file tree, main file selection, drag-and-drop uploads, and IndexedDB storage across multiple projects.
-- **Optional WebDAV sync.** Connect a Nextcloud/WebDAV folder to mirror projects across devices; sync is off by default and local IndexedDB stays primary.
+- **Optional WebDAV sync & project dashboard.** Connect a Nextcloud/WebDAV folder to mirror projects across devices and manage local or synced projects, statuses, and conflict copies at `/projects`; sync is off by default and local IndexedDB stays primary.
 - **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
 - **Reports diagnostics.** CodeMirror shows inline lint markers. The Problems list links to the failing line and explains missing fonts.
 - **Completes LaTeX as you type.** CodeMirror suggests commands, `\begin`/`\end` snippets, project `\label` references, `.bib` citations, packages, and local file paths.

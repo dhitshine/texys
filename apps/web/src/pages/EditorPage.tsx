@@ -46,6 +46,7 @@ export interface EditorPageProps {
   onToggleTheme: () => void;
   initialProjectId?: string;
   onNavigateHome: () => void;
+  onOpenProjects?: () => void;
 }
 
 const BINARY_UPLOAD_EXTENSIONS = new Set([
@@ -299,6 +300,7 @@ function EditorWorkspace({
   onToggleTheme,
   initialProjectId,
   onNavigateHome,
+  onOpenProjects,
 }: EditorPageProps) {
   const { showToast } = useToast();
 
@@ -1456,7 +1458,9 @@ function EditorWorkspace({
         onCancel={handleCancelCompile}
         onToggleTheme={onToggleTheme}
         syncSnapshot={syncSnapshot}
+        syncUsername={syncConfig?.username}
         onOpenSync={() => setSyncDialogOpen(true)}
+        onOpenProjects={onOpenProjects}
       />
 
       <SplitWorkspace
