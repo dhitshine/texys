@@ -320,17 +320,33 @@ describe('LandingPage', () => {
     expect(window.location.pathname).toBe('/');
   });
 
-  it('omits placeholder github.com/texys/texys links when repo env vars are unset', () => {
+  it('links to the official GitHub repository by default and allows hiding via VITE_TEXYS_REPO_URL=none', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', '');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    const { container } = render(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    const { container, unmount } = render(
+      <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
+
+    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
+      'href',
+      'https://github.com/dhitshine/texys',
+    );
+    expect(screen.getByRole('link', { name: /Self-Hosting Guide/i })).toHaveAttribute(
+      'href',
+      'https://github.com/dhitshine/texys/blob/main/docs/self-hosting.md',
+    );
+    expect(container.querySelector('a[href*="github.com/texys/texys"]')).toBeNull();
+
+    unmount();
+
+    vi.stubEnv('VITE_TEXYS_REPO_URL', 'none');
+    vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
+
+    render(<LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
 
     expect(screen.queryByRole('link', { name: 'GitHub repository' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Self-Hosting Guide/i })).not.toBeInTheDocument();
-    expect(container.querySelector('a[href*="github.com/texys/texys"]')).toBeNull();
     expect(screen.getByText('docs/self-hosting.md')).toBeInTheDocument();
   });
 

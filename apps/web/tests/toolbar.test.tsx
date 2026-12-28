@@ -315,6 +315,10 @@ describe('Toolbar', () => {
     rerender(<Toolbar {...props} onBrandClick={undefined} />);
     expect(screen.queryByRole('button', { name: 'TeXys' })).not.toBeInTheDocument();
     expect(screen.getByText('TeXys')).toBeInTheDocument();
+
+    const githubLink = screen.getByRole('link', { name: 'View source on GitHub' });
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/dhitshine/texys');
+    expect(githubLink).toHaveAttribute('target', '_blank');
   });
 
   it('gives every icon-only button an explicit aria-label', async () => {

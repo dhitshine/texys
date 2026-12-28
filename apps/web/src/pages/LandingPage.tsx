@@ -19,6 +19,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { Link, navigate } from '../router';
+import { resolveTeXysLinks, type TeXysLinks } from '../config/links';
 
 export interface LandingPageProps {
   theme: 'dark' | 'light';
@@ -35,10 +36,7 @@ interface ComparisonRow {
   local: { text: string; tone: CellTone };
 }
 
-export interface LandingLinks {
-  repoUrl: string | null;
-  selfHostGuideUrl: string | null;
-}
+export type LandingLinks = TeXysLinks;
 
 type StageScenarioId = 'fmt' | 'xelatex' | 'synctex';
 
@@ -74,38 +72,8 @@ interface StageScenario {
   paperFooterRight: string;
 }
 
-function normalizeHttpUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return null;
-    }
-    return trimmed.replace(/\/+$/, '');
-  } catch {
-    return null;
-  }
-}
-
 export function resolveLandingLinks(env?: Record<string, unknown>): LandingLinks {
-  const procEnv = (globalThis as { process?: { env?: Record<string, unknown> } }).process?.env;
-  const repoRaw =
-    env !== undefined
-      ? env.VITE_TEXYS_REPO_URL
-      : (procEnv?.VITE_TEXYS_REPO_URL ?? import.meta.env.VITE_TEXYS_REPO_URL);
-  const selfHostRaw =
-    env !== undefined
-      ? env.VITE_TEXYS_SELF_HOST_URL
-      : (procEnv?.VITE_TEXYS_SELF_HOST_URL ?? import.meta.env.VITE_TEXYS_SELF_HOST_URL);
-  const repoUrl = normalizeHttpUrl(repoRaw);
-  const explicitSelfHostUrl = normalizeHttpUrl(selfHostRaw);
-  return {
-    repoUrl,
-    selfHostGuideUrl:
-      explicitSelfHostUrl ?? (repoUrl ? `${repoUrl}/blob/main/docs/self-hosting.md` : null),
-  };
+  return resolveTeXysLinks(env);
 }
 
 const focusRingClass =
@@ -868,9 +836,11 @@ export function LandingPage({ theme, onToggleTheme, onPrefetchEditor }: LandingP
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub repository"
-                className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-card text-foreground transition-colors duration-150 hover:border-border hover:bg-primary ${focusRingClass}`}
+                title="View TeXys source code on GitHub"
+                className={`inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-card px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-primary sm:px-2.5 ${focusRingClass}`}
               >
-                <GithubLogo size={16} aria-hidden="true" />
+                <GithubLogo size={15} aria-hidden="true" />
+                <span className="hidden sm:inline">GitHub</span>
               </a>
             )}
 

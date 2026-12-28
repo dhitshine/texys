@@ -7,6 +7,7 @@ import {
   DotsThreeVertical,
   Export,
   FileZip,
+  GithubLogo,
   Lightning,
   Moon,
   PencilSimple,
@@ -22,6 +23,7 @@ import {
 import type { CompileStats, TexEngine } from '@texys/compiler-core';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
 import type { ProjectMeta } from '../store/project-db';
+import { resolveTeXysLinks } from '../config/links';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -302,6 +304,8 @@ export function Toolbar({
     setDeleteDialogOpen(false);
     onDeleteProject(activeProject.id);
   }
+
+  const { repoUrl } = resolveTeXysLinks();
 
   const telemetryColorClass =
     telemetry.tone === 'error'
@@ -633,6 +637,19 @@ export function Toolbar({
               </div>
             )}
           </div>
+        )}
+
+        {repoUrl && (
+          <a
+            href={repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="View source on GitHub"
+            title="View TeXys source code on GitHub"
+            className={iconButtonClass}
+          >
+            <GithubLogo size={16} aria-hidden="true" />
+          </a>
         )}
 
         <button

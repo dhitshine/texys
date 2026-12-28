@@ -15,8 +15,8 @@ All runtime, bundle, WASM, and CTAN proxy URLs are configured in `packages/engin
 | `VITE_TEXYS_CTAN_PROXY_URL` | URL string | From runtime discovery | Overrides the on-demand CTAN package proxy endpoint. |
 | `VITE_TEXYS_XZWASM_URL` | URL string | From runtime discovery | Overrides the `xz` WASM decompressor URL used for CTAN package extraction. |
 | `VITE_TEXYS_DISABLE_CTAN` | Boolean (`true`/`1` or `false`/`0`) | `false` | Explicitly disables CTAN proxy lookups by setting `ctanProxyUrl` to `null`. |
-| `VITE_TEXYS_REPO_URL` | `http(s)` URL string | Unset (hidden) | Optional repository URL for the landing page header GitHub link and default self-hosting guide link (`<repo>/blob/main/docs/self-hosting.md`). |
-| `VITE_TEXYS_SELF_HOST_URL` | `http(s)` URL string | `<VITE_TEXYS_REPO_URL>/blob/main/docs/self-hosting.md` | Optional override for the landing page footer **Self-Hosting Guide** link. When both URL vars are unset, the landing page displays an inline `docs/self-hosting.md` reference instead of a placeholder link. |
+| `VITE_TEXYS_REPO_URL` | `http(s)` URL string or `none` | `https://github.com/dhitshine/texys` | Repository URL for the landing page and editor toolbar GitHub buttons, plus the default self-hosting guide link (`<repo>/blob/main/docs/self-hosting.md`). Set to `none` or `false` to hide repository links in private deployments. |
+| `VITE_TEXYS_SELF_HOST_URL` | `http(s)` URL string or `none` | `<VITE_TEXYS_REPO_URL>/blob/main/docs/self-hosting.md` | Optional override for the landing page footer **Self-Hosting Guide** link. When disabled (`none`) or when `VITE_TEXYS_REPO_URL=none`, the footer displays an inline `docs/self-hosting.md` reference. |
 
 ### Runtime Resolution Rules
 
