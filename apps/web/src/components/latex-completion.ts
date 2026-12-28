@@ -427,7 +427,12 @@ interface ParsedFileSymbols {
   customEnvironments: string[];
 }
 
-const parsedFileCache = new WeakMap<ProjectFileEntry, ParsedFileSymbols>();
+interface CachedParsedFile {
+  kind: 'tex' | 'bib';
+  symbols: ParsedFileSymbols;
+}
+
+const parsedFileCache = new WeakMap<ProjectFileEntry, CachedParsedFile>();
 
 function parseTexSource(source: string): ParsedFileSymbols {
   const clean = stripLineComments(source);
@@ -529,17 +534,18 @@ function parseBibSource(source: string): ParsedFileSymbols {
 
 function getCachedEntrySymbols(path: string, entry: ProjectFileEntry): ParsedFileSymbols | null {
   if (entry.isBinary || typeof entry.content !== 'string') return null;
+  const kind: 'tex' | 'bib' | null = TEX_SOURCE_EXT.test(path)
+    ? 'tex'
+    : /\.bib$/i.test(path)
+      ? 'bib'
+      : null;
+  if (!kind) return null;
+
   const cached = parsedFileCache.get(entry);
-  if (cached) return cached;
-  let parsed: ParsedFileSymbols | null = null;
-  if (TEX_SOURCE_EXT.test(path)) {
-    parsed = parseTexSource(entry.content);
-  } else if (/\.bib$/i.test(path)) {
-    parsed = parseBibSource(entry.content);
-  }
-  if (parsed) {
-    parsedFileCache.set(entry, parsed);
-  }
+  if (cached && cached.kind === kind) return cached.symbols;
+
+  const parsed = kind === 'tex' ? parseTexSource(entry.content) : parseBibSource(entry.content);
+  parsedFileCache.set(entry, { kind, symbols: parsed });
   return parsed;
 }
 
@@ -709,20 +715,36 @@ function computeEnvReplaceTo(docSliceAfterTo: string, to: number): number {
   return to + (trailingMatch ? trailingMatch[0].length : 0);
 }
 
-function hasMatchingEndAhead(docAfterBegin: string, envName: string): boolean {
-  const clean = stripLineComments(docAfterBegin);
+function hasMatchingEndAhead(
+  docBeforeBegin: string,
+  docAfterBegin: string,
+  envName: string,
+): boolean {
   const escaped = envName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`\\\\(begin|end)\\{${escaped}\\}`, 'g');
-  let depth = 0;
-  for (const match of clean.matchAll(re)) {
+
+  let unclosedBeginsBefore = 0;
+  for (const match of stripLineComments(docBeforeBegin).matchAll(re)) {
     if (match[1] === 'begin') {
-      depth += 1;
+      unclosedBeginsBefore += 1;
     } else {
-      if (depth === 0) return true;
-      depth -= 1;
+      unclosedBeginsBefore = Math.max(0, unclosedBeginsBefore - 1);
     }
   }
-  return false;
+
+  let depth = 0;
+  let unmatchedEndsAfter = 0;
+  for (const match of stripLineComments(docAfterBegin).matchAll(re)) {
+    if (match[1] === 'begin') {
+      depth += 1;
+    } else if (depth > 0) {
+      depth -= 1;
+    } else {
+      unmatchedEndsAfter += 1;
+    }
+  }
+
+  return unmatchedEndsAfter > unclosedBeginsBefore;
 }
 
 function buildBeginEnvCompletion(envName: string, detail: string, boost?: number): Completion {
@@ -734,9 +756,11 @@ function buildBeginEnvCompletion(envName: string, detail: string, boost?: number
     apply(view, completion, from, to) {
       const afterTo = view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 64));
       const replaceTo = computeEnvReplaceTo(afterTo, to);
+      const beginStart = Math.max(0, from - '\\begin{'.length);
+      const before = view.state.sliceDoc(Math.max(0, beginStart - 4096), beginStart);
       const tail = view.state.sliceDoc(replaceTo, Math.min(view.state.doc.length, replaceTo + 4096));
 
-      if (hasMatchingEndAhead(tail, envName)) {
+      if (hasMatchingEndAhead(before, tail, envName)) {
         snippet(`${envName}}\${0}`)(view, completion, from, replaceTo);
         return;
       }

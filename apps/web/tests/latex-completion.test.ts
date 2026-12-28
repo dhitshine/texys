@@ -302,5 +302,22 @@ describe('latex-completion', () => {
     const nullPathSymbols = extractLatexProjectSymbols({}, { path: null, content: '\\label{x}' });
     expect(nullPathSymbols.texFiles).toEqual([]);
     expect(nullPathSymbols.labels).toEqual([{ name: 'x', file: 'current.tex' }]);
+
+    // Nested \begin{itemize} inside an outer \begin{itemize}...\end{itemize} still expands its own block
+    const nestedDoc = '\\begin{itemize}\n  \\item Outer\n  \\begin{item\n\\end{itemize}';
+    const nestedPos = nestedDoc.lastIndexOf('\\begin{item') + '\\begin{item'.length;
+    const nestedRes = queryCompletion(nestedDoc, nestedPos)!;
+    const nestedItemize = nestedRes.options.find((o) => o.label === 'itemize')!;
+    const nestedView = new EditorView({
+      state: EditorState.create({ doc: nestedDoc, selection: { anchor: nestedPos } }),
+      parent: host,
+    });
+    if (typeof nestedItemize.apply === 'function') {
+      nestedItemize.apply(nestedView, nestedItemize, nestedRes.from, nestedPos);
+    }
+    expect(nestedView.state.doc.toString()).toBe(
+      '\\begin{itemize}\n  \\item Outer\n  \\begin{itemize}\n    \\item \n  \\end{itemize}\n\\end{itemize}',
+    );
+    nestedView.destroy();
   });
 });
