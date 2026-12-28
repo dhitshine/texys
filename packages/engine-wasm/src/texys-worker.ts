@@ -46,6 +46,7 @@ import {
   destroyBusyTeXModule,
   ensureDirectoryPath,
   extractAllMissingFiles,
+  extractEmbeddedIcuCnvalias,
   fileExists,
   getPackageFromFile,
   injectKernelCompatShim,
@@ -60,6 +61,7 @@ import {
   type BundleDepsData,
   type BundleMeta,
   type BusyTeXModule,
+  type EmbeddedIcuData,
   type FileManifest,
   type FinalizeOutput,
   type ManifestIndex,
@@ -603,6 +605,7 @@ export class TexysWorkerController {
         lazyEnabled: params.enableLazyFS,
         manifestIndex: this.manifestIndex,
         fetchedFilesCache: this.fetchedFilesCache,
+        icuCnvalias: warmMod.icuCnvalias,
       });
       if (params.enableLazyFS) vfs.patchForLazyLoading();
 
@@ -877,6 +880,7 @@ export class TexysWorkerController {
         lazyEnabled: enableLazyFS,
         manifestIndex: this.manifestIndex,
         fetchedFilesCache: this.fetchedFilesCache,
+        icuCnvalias: mod.icuCnvalias,
       });
       if (enableLazyFS) vfs.patchForLazyLoading();
 
@@ -1591,6 +1595,8 @@ export interface CreateBusyTeXModuleOptions {
   onInitError?: (error: string) => void;
 }
 
+const icuCnvaliasCache = new WeakMap<WebAssembly.Module, EmbeddedIcuData | null>();
+
 export async function createBusyTeXModule(
   options: CreateBusyTeXModuleOptions,
 ): Promise<BusyTeXModule> {
@@ -1611,7 +1617,17 @@ export async function createBusyTeXModule(
     ) => {
       Promise.resolve(instantiateImpl(options.wasmModule, imports))
         .then((instance) => {
-          successCallback(instance as WebAssembly.Instance);
+          const wasmInstance = instance as WebAssembly.Instance;
+          if (!icuCnvaliasCache.has(options.wasmModule)) {
+            const memory = wasmInstance.exports?.memory;
+            if (memory instanceof WebAssembly.Memory) {
+              icuCnvaliasCache.set(
+                options.wasmModule,
+                extractEmbeddedIcuCnvalias(memory.buffer),
+              );
+            }
+          }
+          successCallback(wasmInstance);
         })
         .catch((err: unknown) => {
           const normalized = err instanceof Error ? err : new Error(String(err));
@@ -1652,6 +1668,7 @@ export async function createBusyTeXModule(
   };
 
   const mod = await Promise.race([options.busytexFactory(moduleConfig), instantiateFailed]);
+  mod.icuCnvalias = icuCnvaliasCache.get(options.wasmModule) ?? null;
   try {
     mod.FS.mkdir('/bin');
   } catch {

@@ -10,6 +10,7 @@ import type { ProjectFileValue } from '@texys/compiler-core';
 
 export const TEXLIVE_ROOT = '/texlive';
 export const TEXMF_DIST = '/texlive/texmf-dist';
+export const ICU_DATA_ROOT = '/texlive/icu';
 export const PDFTEX_MAP_PATH = '/texlive/texmf-dist/texmf-var/fonts/map/pdftex/updmap/pdftex.map';
 export const LSR_PATH = '/texlive/texmf-dist/ls-R';
 export const FONTS_CONF_PATH = '/texlive/fonts.conf';
@@ -170,6 +171,99 @@ export interface BusyTeXCallResult {
   stderr: string;
 }
 
+export interface EmbeddedIcuData {
+  prefix: string;
+  bytes: Uint8Array;
+}
+
+const ICU_CNVALIAS_SUFFIX = [
+  0x2f, 0x63, 0x6e, 0x76, 0x61, 0x6c, 0x69, 0x61, 0x73, 0x2e, 0x69, 0x63, 0x75, 0x00,
+]; // "/cnvalias.icu\0"
+const ICU_PREFIX_RE = /^icudt\d+[lb]$/;
+
+function findIcuCnvaliasPrefix(u8: Uint8Array): string | null {
+  for (let i = 0; i <= u8.length - ICU_CNVALIAS_SUFFIX.length; i += 1) {
+    if (u8[i] !== ICU_CNVALIAS_SUFFIX[0]) continue;
+    let matched = true;
+    for (let k = 1; k < ICU_CNVALIAS_SUFFIX.length; k += 1) {
+      if (u8[i + k] !== ICU_CNVALIAS_SUFFIX[k]) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) continue;
+
+    const scanStart = Math.max(0, i - 16);
+    for (let j = i - 5; j >= scanStart; j -= 1) {
+      if (
+        u8[j] === 0x69 && // 'i'
+        u8[j + 1] === 0x63 && // 'c'
+        u8[j + 2] === 0x75 && // 'u'
+        u8[j + 3] === 0x64 && // 'd'
+        u8[j + 4] === 0x74 // 't'
+      ) {
+        const candidate = textDecoder.decode(u8.subarray(j, i));
+        if (ICU_PREFIX_RE.test(candidate)) {
+          return candidate;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Extracts ICU's embedded `cnvalias.icu` (`CvAl` DataHeader) and package prefix
+ * (e.g., `icudt78l`) from BusyTeX WASM linear memory into an independent buffer.
+ */
+export function extractEmbeddedIcuCnvalias(memoryBuffer: ArrayBufferLike): EmbeddedIcuData | null {
+  const u8 = new Uint8Array(memoryBuffer);
+  if (u8.length < 24) return null;
+
+  const prefix = findIcuCnvaliasPrefix(u8);
+  if (!prefix) return null;
+
+  const dv = new DataView(memoryBuffer);
+  for (let off = 0; off + 24 <= u8.length; off += 4) {
+    if (
+      u8[off + 2] !== 0xda ||
+      u8[off + 3] !== 0x27 ||
+      dv.getUint16(off + 4, true) !== 20 ||
+      u8[off + 8] !== 0 ||
+      u8[off + 12] !== 0x43 || // 'C'
+      u8[off + 13] !== 0x76 || // 'v'
+      u8[off + 14] !== 0x41 || // 'A'
+      u8[off + 15] !== 0x6c // 'l'
+    ) {
+      continue;
+    }
+
+    const hdrSize = dv.getUint16(off, true);
+    if (hdrSize < 20 || off + hdrSize + 4 > u8.length) continue;
+
+    const body = off + hdrSize;
+    const tocCount = dv.getUint32(body, true);
+    if (tocCount < 8 || tocCount > 32) continue;
+
+    const tocBytes = (tocCount + 1) * 4;
+    if (body + tocBytes > u8.length) continue;
+
+    let sectionBytes = 0;
+    for (let i = 1; i <= tocCount; i += 1) {
+      sectionBytes += dv.getUint32(body + i * 4, true) * 2;
+    }
+    const totalBytes = hdrSize + tocBytes + sectionBytes;
+    if (totalBytes <= hdrSize || off + totalBytes > u8.length) continue;
+
+    return {
+      prefix,
+      bytes: u8.slice(off, off + totalBytes),
+    };
+  }
+
+  return null;
+}
+
 export interface BusyTeXModule {
   FS: EmscriptenFS;
   ENV?: Record<string, string>;
@@ -178,6 +272,7 @@ export interface BusyTeXModule {
   PThread?: { terminateAllThreads(): void };
   HEAPU8?: Uint8Array | null;
   wasmMemory?: WebAssembly.Memory | null;
+  icuCnvalias?: EmbeddedIcuData | null;
   callMain(args: string[]): number;
   _flush_streams(): void;
   setPrefix(prefix: string): void;
@@ -212,6 +307,7 @@ export function configureTexEnvironment(env: Record<string, string>): void {
     '.:/texlive/texmf-dist/dvips//:/texlive/texmf-dist/fonts/enc//:/texlive/texmf-dist/fonts/type1//:/texlive/texmf-dist/fonts/type42//';
   env['FONTCONFIG_PATH'] = TEXLIVE_ROOT;
   env['FONTCONFIG_FILE'] = FONTS_CONF_PATH;
+  env['ICU_DATA'] = ICU_DATA_ROOT;
   env['SOURCE_DATE_EPOCH'] = SOURCE_DATE_EPOCH;
 }
 
@@ -354,6 +450,7 @@ export interface TexysVfsOptions {
   lazyEnabled?: boolean;
   manifestIndex?: ManifestIndex | null;
   fetchedFilesCache?: Map<string, Uint8Array>;
+  icuCnvalias?: EmbeddedIcuData | null;
 }
 
 export class TexysVfs {
@@ -373,6 +470,7 @@ export class TexysVfs {
 
   private readonly onLog: (msg: string) => void;
   private readonly manifestIndex: ManifestIndex | null;
+  private readonly icuCnvalias: EmbeddedIcuData | null;
   private pendingDeferredFiles: Array<{ bundleName: string; start: number; end: number }> = [];
 
   constructor(fs: EmscriptenFS, options: TexysVfsOptions = {}) {
@@ -381,6 +479,7 @@ export class TexysVfs {
     this.lazyEnabled = options.lazyEnabled ?? false;
     this.manifestIndex = options.manifestIndex ?? null;
     this.fetchedFiles = options.fetchedFilesCache ?? new Map<string, Uint8Array>();
+    this.icuCnvalias = options.icuCnvalias ?? null;
   }
 
   mount(path: string, content: ProjectFileValue, trackFontMaps = true): void {
@@ -894,11 +993,23 @@ export class TexysVfs {
     }
   }
 
+  writeIcuData(): void {
+    if (!this.icuCnvalias) return;
+    const dirPath = `${ICU_DATA_ROOT}/${this.icuCnvalias.prefix}`;
+    try {
+      ensureDirectoryPath(this.fs, dirPath, this.mountedDirs);
+      this.fs.writeFile(`${dirPath}/cnvalias.icu`, this.icuCnvalias.bytes);
+    } catch (err) {
+      this.onLog(`[icu] failed to write cnvalias.icu: ${(err as Error).message}`);
+    }
+  }
+
   finalize(): void {
     this.processFontMaps();
     this.rewritePdftexMapPaths();
     this.generateLsR();
     this.writeFontconfig();
+    this.writeIcuData();
   }
 
   captureFinalizeOutput(): FinalizeOutput {
@@ -923,6 +1034,7 @@ export class TexysVfs {
       this.fs.writeFile(LSR_PATH, cached.lsR);
     }
     this.writeFontconfig();
+    this.writeIcuData();
   }
 
   private shouldEagerLoad(path: string): boolean {
