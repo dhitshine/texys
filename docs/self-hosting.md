@@ -74,6 +74,14 @@ Key hosting requirements for your runtime origin:
 - Enable CORS headers (`Access-Control-Allow-Origin` and `Access-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges`) if the runtime origin differs from the app origin.
 - Use immutable cache headers for versioned release paths so browsers and CDNs cache bundles aggressively.
 
+## Offline Reload (Service Worker)
+
+Production builds emit `/sw.js` at the site root. It precaches the landing shell (`index.html` + entry JS/CSS), warms all built assets when the editor route is opened, and caches runtime JS and manifest files from the configured TeX runtime origin. WASM binaries, TeX Live bundles, and CTAN packages remain in the worker's own caches (Cache Storage, OPFS, IndexedDB).
+
+- Service workers require HTTPS or `localhost`.
+- Serve `/sw.js` with `Cache-Control: no-cache` so deploy updates are discovered promptly.
+- A newly deployed worker waits for existing tabs to close before activating and deleting old shell caches.
+
 ## Deploying `apps/web/dist` (SPA Fallback)
 
 **texys** serves two client-side routes: `/` (landing page) and `/editor` (IDE). Configure your static host to fall back to `/index.html` with HTTP `200` for unknown paths. No COOP/COEP headers are required.

@@ -229,5 +229,6 @@ sequenceDiagram
 ## 8. Extensibility & Roadmap
 
 - **Milestone 2 — Native Companion Daemon (`texys-daemon`):** Because `apps/web` depends strictly on `CompilerAdapter`, a local native TeX Live / Tectonic WebSocket daemon can be implemented as a sibling package (`packages/engine-daemon`) without modifying editor, scheduler, or preview components.
-- **Milestone 2 — OAuth Sync & Full PWA Offline Reload:** Plug cloud sync adapters alongside `ProjectStore` (`project-db.ts`) and cache static shell + runtime assets via a Service Worker for full cold-boot offline editing.
+- **Service Worker Offline Reload (`sw.template.js`, `services/service-worker.ts`, Vite plugin):** Production builds emit `/sw.js` with an injected precache list, full build-asset list, and runtime origins. The worker precaches the app shell, caches all built assets when `/editor` is opened, serves navigation requests from cached `index.html`, and caches runtime JS/manifest responses while leaving WASM/bundles/CTAN in the engine's own caches. Cache matches ignore `Vary: Origin` so `crossorigin` module scripts resolve from precached entries.
+- **Milestone 2 — OAuth Sync:** Plug cloud sync adapters alongside `ProjectStore` (`project-db.ts`).
 - **Milestone 3 — Real-Time Collaboration:** Attach CRDT document bindings (e.g., Yjs) to `EditorPane` while keeping local browser WASM compilation instant for every collaborator.

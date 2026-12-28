@@ -6,6 +6,7 @@ TeXys is a fast, local-first LaTeX IDE that runs in your browser. It compiles mu
 
 - **Compiles in the browser.** Both engines run in a plain ES module Web Worker. You need no `SharedArrayBuffer` and no COOP or COEP headers.
 - **Repeats compiles quickly.** `pdfLaTeX` preambles are cached as `.fmt` snapshots in worker RAM and OPFS. `XeLaTeX` reuses the warm worker VFS, `.aux` and `.bbl` state, and the `fontconfig` cache.
+- **Reloads offline.** A Service Worker caches the app shell and runtime JS/manifests, so a previously visited project reloads and compiles after the network drops.
 - **Handles multi-file projects.** The workspace has a file tree, main file selection, drag-and-drop uploads, and IndexedDB storage across multiple projects.
 - **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
 - **Reports diagnostics.** CodeMirror shows inline lint markers. The Problems list links to the failing line and explains missing fonts.
@@ -59,7 +60,7 @@ See [docs/self-hosting.md](./docs/self-hosting.md) for host configs, all `VITE_T
 
 ## Roadmap
 
-- **Milestone 2:** optional cloud sync, a Service Worker for offline reload, and a native `texys-daemon` behind `CompilerAdapter`.
+- **Milestone 2:** optional cloud sync and a native `texys-daemon` behind `CompilerAdapter`.
 - **Milestone 3:** real-time collaboration.
 
 ## License
