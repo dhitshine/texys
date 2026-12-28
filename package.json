@@ -1,0 +1,13 @@
+{
+  "name": "texys",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "pnpm --filter @texys/web dev",
+    "build": "pnpm --filter @texys/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test:run": "pnpm -r test:run",
+    "test:e2e": "pnpm --filter @texys/web test:e2e"
+  }
+}

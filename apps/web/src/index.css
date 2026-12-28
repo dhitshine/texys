@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@theme inline {
+  --color-background: var(--color-background);
+  --color-card: var(--color-card);
+  --color-primary: var(--color-primary);
+  --color-secondary: var(--color-secondary);
+  --color-muted: var(--color-muted);
+  --color-foreground: var(--color-foreground);
+  --color-muted-foreground: var(--color-muted-foreground);
+  --color-border: var(--color-border);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-accent: var(--color-accent);
+  --color-on-accent: var(--color-on-accent);
+  --color-accent-foreground: var(--color-accent-foreground);
+  --color-success: var(--color-success);
+  --color-destructive: var(--color-destructive);
+  --color-on-destructive: var(--color-on-destructive);
+  --color-destructive-foreground: var(--color-destructive-foreground);
+  --color-warning: var(--color-warning);
+  --color-warning-foreground: var(--color-warning-foreground);
+  --color-ring: var(--color-ring);
+  --color-pdf-page: var(--color-pdf-page);
+  --color-pdf-ink: var(--color-pdf-ink);
+  --color-pdf-muted: var(--color-pdf-muted);
+  --color-pdf-backdrop: var(--color-pdf-backdrop);
+  --color-synctex-highlight: var(--color-synctex-highlight);
+  --color-synctex-highlight-border: var(--color-synctex-highlight-border);
+
+  --color-syntax-keyword: var(--color-syntax-keyword);
+  --color-syntax-command: var(--color-syntax-command);
+  --color-syntax-comment: var(--color-syntax-comment);
+  --color-syntax-math: var(--color-syntax-math);
+  --color-syntax-brace: var(--color-syntax-brace);
+  --color-syntax-string: var(--color-syntax-string);
+  --color-syntax-type: var(--color-syntax-type);
+  --color-syntax-invalid: var(--color-syntax-invalid);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+}

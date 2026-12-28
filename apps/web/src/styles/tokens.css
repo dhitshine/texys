@@ -1,0 +1,265 @@
+:root {
+  color-scheme: light;
+
+  --color-background: #FAF8F3;
+  --color-card: #FFFFFF;
+  --color-primary: #F3EFE6;
+  --color-secondary: #E6DFD1;
+  --color-muted: #EDE8DC;
+  --color-foreground: #1C1917;
+  --color-muted-foreground: #57534E;
+  --color-border: #D6CFC2;
+  --color-border-subtle: rgba(28, 25, 23, 0.11);
+  --color-accent: #0F766E;
+  --color-on-accent: #FFFFFF;
+  --color-accent-foreground: #0D665F;
+  --color-success: #0F766E;
+  --color-destructive: #C81E1E;
+  --color-on-destructive: #FFFFFF;
+  --color-destructive-foreground: #B91C1C;
+  --color-warning: #D97706;
+  --color-warning-foreground: #9A4307;
+  --color-ring: #0C5E58;
+  --color-pdf-page: #FFFFFF;
+  --color-pdf-ink: #1C1917;
+  --color-pdf-muted: #57534E;
+  --color-pdf-backdrop: #EAE4D7;
+  --color-synctex-highlight: rgba(217, 119, 6, 0.18);
+  --color-synctex-highlight-border: #D97706;
+
+  --color-syntax-keyword: #9A3412;
+  --color-syntax-command: #0F766E;
+  --color-syntax-comment: #6B655D;
+  --color-syntax-math: #1D4ED8;
+  --color-syntax-brace: #B45309;
+  --color-syntax-string: #15803D;
+  --color-syntax-type: #0E7490;
+  --color-syntax-invalid: #B91C1C;
+
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+
+  --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06);
+  --shadow-md: 0 8px 24px rgba(28, 25, 23, 0.08);
+  --shadow-lg: 0 24px 56px rgba(28, 25, 23, 0.11);
+
+  --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-expo: cubic-bezier(0.77, 0, 0.175, 1);
+  --transition-fast: 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-background: #1E2022;
+  --color-card: #272A2D;
+  --color-primary: #313539;
+  --color-secondary: #3D4247;
+  --color-muted: #2C3034;
+  --color-foreground: #F5F2EB;
+  --color-muted-foreground: #B8B2A7;
+  --color-border: #4B5056;
+  --color-border-subtle: rgba(245, 242, 235, 0.12);
+  --color-accent: #14B8A6;
+  --color-on-accent: #091E1C;
+  --color-accent-foreground: #5EEAD4;
+  --color-success: #34D399;
+  --color-destructive: #C81E1E;
+  --color-on-destructive: #FFFFFF;
+  --color-destructive-foreground: #FCA5A5;
+  --color-warning: #F59E0B;
+  --color-warning-foreground: #FCD34D;
+  --color-ring: #5EEAD4;
+  --color-pdf-page: #FFFFFF;
+  --color-pdf-ink: #1C1917;
+  --color-pdf-muted: #57534E;
+  --color-pdf-backdrop: #17191B;
+  --color-synctex-highlight: rgba(245, 158, 11, 0.22);
+  --color-synctex-highlight-border: #F59E0B;
+
+  --color-syntax-keyword: #FBBF24;
+  --color-syntax-command: #5EEAD4;
+  --color-syntax-comment: #A8A29E;
+  --color-syntax-math: #93C5FD;
+  --color-syntax-brace: #FDBA74;
+  --color-syntax-string: #86EFAC;
+  --color-syntax-type: #67E8F9;
+  --color-syntax-invalid: #FCA5A5;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.44);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes synctex-highlight-fade {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.synctex-highlight {
+  animation: synctex-highlight-fade 2200ms var(--ease-out-expo) forwards;
+}
+
+/* Landing page choreographed entrance & interactive stage animations (compositor-only) */
+@keyframes texys-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--texys-rise, 16px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes texys-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes texys-fade-only {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes texys-compile-beam {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes texys-line-glow {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.texys-anim-lead {
+  --texys-rise: 18px;
+  animation: texys-rise-in 620ms var(--ease-out-expo) 0ms both;
+}
+
+.texys-anim-sub {
+  --texys-rise: 12px;
+  animation: texys-rise-in 520ms var(--ease-out-expo) 90ms both;
+}
+
+.texys-anim-cta {
+  --texys-rise: 8px;
+  animation: texys-rise-in 480ms var(--ease-out-expo) 160ms both;
+}
+
+.texys-anim-stage {
+  animation: texys-stage-in 680ms var(--ease-out-expo) 210ms both;
+}
+
+.texys-anim-glow {
+  animation: texys-fade-only 700ms var(--ease-out-expo) 0ms both;
+}
+
+.texys-compile-beam {
+  transform-origin: left center;
+  animation: texys-compile-beam 650ms var(--ease-out-expo) both;
+}
+
+.texys-stage-swap {
+  animation: texys-line-glow 320ms var(--ease-out-expo) both;
+}
+
+.texys-bar-track-fill {
+  transform-origin: left center;
+  transition: transform 760ms var(--ease-out-expo);
+}
+
+.texys-press-btn {
+  transition: transform 140ms var(--ease-out-expo), opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .texys-press-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .texys-press-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .texys-anim-lead,
+  .texys-anim-sub,
+  .texys-anim-cta,
+  .texys-anim-stage,
+  .texys-anim-glow,
+  .texys-stage-swap {
+    animation-name: texys-fade-only !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
+  }
+
+  .texys-compile-beam {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .synctex-highlight {
+    animation: none !important;
+    opacity: 1;
+  }
+}
