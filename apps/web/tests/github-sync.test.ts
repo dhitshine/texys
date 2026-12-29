@@ -507,6 +507,7 @@ describe('computeLocalGitHubDiff', () => {
       modified: ['main.tex'],
       deleted: ['deleted.tex'],
       conflictFiles: ['main.conflict-20261229123456.tex'],
+      skippedLocalFiles: [],
       isDirty: true,
       dirtyCount: 3,
       suggestedCommitMessage: 'Update 3 files',
@@ -697,6 +698,29 @@ describe('github-sync importRepository', () => {
     await expect(
       service.importRepository({ owner: 'octocat', repo: 'other', branch: 'main' }),
     ).rejects.toMatchObject({ code: 'truncated_tree' });
+  });
+
+  it('resolves defaultBranch via getRepo when branch is empty', async () => {
+    const { bindingStore, client, service } = setup();
+    const origGetRepo = client.getRepo.bind(client);
+    client.getRepo = async (owner, repo) => ({
+      ...(await origGetRepo(owner, repo)),
+      defaultBranch: 'trunk',
+    });
+    const trunkSha = client.seedBranch('trunk', {
+      'main.tex': '\\documentclass{article}\\begin{document}Trunk\\end{document}',
+    });
+
+    const result = await service.importRepository({
+      owner: 'octocat',
+      repo: 'trunk-repo',
+      branch: '   ',
+    });
+
+    expect(result.binding.branch).toBe('trunk');
+    expect(result.binding.lastCommitSha).toBe(trunkSha);
+    expect(result.importedFiles).toEqual(['main.tex']);
+    expect((await bindingStore.get(result.meta.id))?.branch).toBe('trunk');
   });
 });
 
@@ -964,6 +988,97 @@ describe('github-sync pullProject', () => {
     expect((await store.getProject('p1'))?.files['main.tex'].content).toBe('doc updated');
   });
 
+  it('preserves remote LFS and > 10 MB replacements against sha: null deletion on subsequent Push and clears when restored', async () => {
+    const { store, bindingStore, client, service } = setup();
+    const origPng = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const origData = 'small initial data';
+    const lfsPointer =
+      'version https://git-lfs.github.com/spec/v1\noid sha256:abcdef0123456789\nsize 5000000\n';
+
+    const commit1 = client.seedBranch('main', {
+      'main.tex': 'doc v1',
+      'fig.png': origPng,
+      'data.bin': origData,
+    });
+    await store.saveProject(
+      await makeProject('p1', {
+        'main.tex': 'doc v1',
+        'fig.png': origPng,
+        'data.bin': origData,
+      }),
+    );
+    await bindingStore.put({
+      projectId: 'p1',
+      owner: 'octocat',
+      repo: 'thesis',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: commit1,
+      syncedHashes: {
+        'main.tex': await sha256Hex('doc v1'),
+        'fig.png': await sha256Hex(origPng),
+        'data.bin': await sha256Hex(origData),
+      },
+      lastSyncedAt: NOW - 1000,
+    });
+
+    // Remote replaces fig.png with an LFS pointer and data.bin with a > 10 MB entry
+    client.seedBranch('main', {
+      'main.tex': 'doc v1',
+      'fig.png': lfsPointer,
+      'data.bin': {
+        mode: '100644',
+        type: 'blob',
+        sha: 'huge-data-blob',
+        size: MAX_GITHUB_FILE_BYTES + 1,
+      },
+    });
+
+    const pull1 = await service.pullProject('p1');
+    expect(pull1.binding.preservedRemotePaths).toEqual(['data.bin', 'fig.png']);
+    expect(pull1.binding.syncedHashes['fig.png']).toBeUndefined();
+    expect(pull1.binding.syncedHashes['data.bin']).toBeUndefined();
+
+    // Delete local fig.png, modify local data.bin, and edit main.tex
+    await store.deleteFile('p1', 'fig.png');
+    await store.upsertFile('p1', 'data.bin', 'local replacement', false);
+    await store.upsertFile('p1', 'main.tex', 'doc v2', false);
+
+    const projectBeforePush = (await store.getProject('p1')) as ProjectData;
+    const diff = computeLocalGitHubDiff(projectBeforePush, pull1.binding);
+    expect(diff).toEqual({
+      added: [],
+      modified: ['main.tex'],
+      deleted: [],
+      conflictFiles: [],
+      skippedLocalFiles: [],
+      isDirty: true,
+      dirtyCount: 1,
+      suggestedCommitMessage: 'Update main.tex',
+    });
+
+    const pushed = await service.pushProject('p1', 'Edit main.tex');
+    expect(client.createTreeCalls).toHaveLength(1);
+    expect(client.createTreeCalls[0].entries.map((e) => [e.path, e.sha === null])).toEqual([
+      ['main.tex', false],
+    ]);
+    expect(client.getBranchFiles('main')['fig.png']).toContain('git-lfs');
+    expect(client.getBranchFiles('main')['main.tex']).toBe('doc v2');
+    expect(pushed.binding.preservedRemotePaths).toEqual(['data.bin', 'fig.png']);
+
+    // Remote later replaces both back with normal syncable blobs -> preservedRemotePaths cleared
+    client.seedBranch('main', {
+      'main.tex': 'doc v2',
+      'fig.png': origPng,
+      'data.bin': 'restored small data',
+    });
+    const pull2 = await service.pullProject('p1');
+    expect(pull2.binding.preservedRemotePaths).toBeUndefined();
+    expect((await bindingStore.get('p1'))?.preservedRemotePaths).toBeUndefined();
+    expect(pull2.binding.syncedHashes['fig.png']).toBe(await sha256Hex(origPng));
+    expect(pull2.binding.syncedHashes['data.bin']).toBe(await sha256Hex('restored small data'));
+  });
+
   it('returns upToDate without downloading blobs when remoteHeadSha matches lastCommitSha', async () => {
     const { store, bindingStore, client, service } = setup();
     const commit1 = client.seedBranch('main', { 'main.tex': 'v1' });
@@ -1158,6 +1273,11 @@ describe('github-sync pushProject', () => {
       modified: ['main.tex'],
       deleted: [],
       conflictFiles: [],
+      skippedLocalFiles: [
+        { path: 'fig.pdf', reason: 'lfs' },
+        { path: 'local-big.bin', reason: 'too-large' },
+        { path: 'local-lfs.bin', reason: 'lfs' },
+      ],
       isDirty: true,
       dirtyCount: 1,
       suggestedCommitMessage: 'Update main.tex',

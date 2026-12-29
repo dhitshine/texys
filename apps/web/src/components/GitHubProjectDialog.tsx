@@ -11,7 +11,16 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactElement,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   formatGitHubErrorMessage,
   normalizeBasePath,
@@ -209,6 +218,8 @@ export function GitHubProjectDialog({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const commitInputRef = useRef<HTMLInputElement>(null);
   const newBranchInputRef = useRef<HTMLInputElement>(null);
+  const repositoryTabRef = useRef<HTMLButtonElement>(null);
+  const connectionTabRef = useRef<HTMLButtonElement>(null);
 
   onCloseRef.current = onClose;
   onListReposRef.current = onListRepos;
@@ -225,6 +236,10 @@ export function GitHubProjectDialog({
   }, []);
 
   const titleId = useId();
+  const repositoryTabId = useId();
+  const connectionTabId = useId();
+  const repositoryPanelId = useId();
+  const connectionPanelId = useId();
   const urlId = useId();
   const searchId = useId();
   const ownerId = useId();
@@ -252,6 +267,8 @@ export function GitHubProjectDialog({
   useEffect(() => {
     if (prevConnectionTokenRef.current !== connectionToken) {
       prevConnectionTokenRef.current = connectionToken;
+      clearBranchDebounce();
+      branchRequestIdRef.current += 1;
       branchCacheRef.current.clear();
     }
     if (open && !wasOpenRef.current) {
@@ -626,6 +643,7 @@ export function GitHubProjectDialog({
       setAlert(normalizedBase.error ?? 'Invalid Base Path.');
       return;
     }
+    clearBranchDebounce();
     setSkippedWarnings([]);
     void runAction('link', async () => {
       const result = await onLink({
@@ -758,6 +776,29 @@ export function GitHubProjectDialog({
     });
   }
 
+  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    const order: readonly ActiveTab[] = ['repository', 'connection'];
+    const currentIndex = order.indexOf(activeTab);
+    let nextTab: ActiveTab | null = null;
+    if (event.key === 'ArrowRight') {
+      nextTab = order[(currentIndex + 1) % order.length];
+    } else if (event.key === 'ArrowLeft') {
+      nextTab = order[(currentIndex - 1 + order.length) % order.length];
+    } else if (event.key === 'Home') {
+      nextTab = order[0];
+    } else if (event.key === 'End') {
+      nextTab = order[order.length - 1];
+    }
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    if (nextTab === 'repository') {
+      repositoryTabRef.current?.focus();
+    } else {
+      connectionTabRef.current?.focus();
+    }
+  }
+
   const busy = pending !== null;
   const effectiveRemoteAhead =
     refreshedRemoteAhead?.key === statusKey ? refreshedRemoteAhead.value : remoteAhead;
@@ -818,10 +859,15 @@ export function GitHubProjectDialog({
           className="mt-4 flex items-center gap-1 border-b border-border-subtle"
         >
           <button
+            ref={repositoryTabRef}
+            id={repositoryTabId}
             type="button"
             role="tab"
             aria-selected={activeTab === 'repository'}
+            aria-controls={repositoryPanelId}
+            tabIndex={activeTab === 'repository' ? 0 : -1}
             onClick={() => setActiveTab('repository')}
+            onKeyDown={handleTabKeyDown}
             className={`cursor-pointer border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
               activeTab === 'repository'
                 ? 'border-accent text-foreground'
@@ -831,10 +877,15 @@ export function GitHubProjectDialog({
             Repository
           </button>
           <button
+            ref={connectionTabRef}
+            id={connectionTabId}
             type="button"
             role="tab"
             aria-selected={activeTab === 'connection'}
+            aria-controls={connectionPanelId}
+            tabIndex={activeTab === 'connection' ? 0 : -1}
             onClick={() => setActiveTab('connection')}
+            onKeyDown={handleTabKeyDown}
             className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
               activeTab === 'connection'
                 ? 'border-accent text-foreground'
@@ -847,7 +898,12 @@ export function GitHubProjectDialog({
         </div>
 
         {activeTab === 'connection' ? (
-          <div role="tabpanel" className="mt-4">
+          <div
+            id={connectionPanelId}
+            role="tabpanel"
+            aria-labelledby={connectionTabId}
+            className="mt-4"
+          >
             <GitHubConnectionForm
               config={connection}
               onSave={onSaveConnection}
@@ -856,7 +912,12 @@ export function GitHubProjectDialog({
             />
           </div>
         ) : binding === null ? (
-          <div role="tabpanel" className="mt-4 flex flex-col gap-3">
+          <div
+            id={repositoryPanelId}
+            role="tabpanel"
+            aria-labelledby={repositoryTabId}
+            className="mt-4 flex flex-col gap-3"
+          >
             {!connection && (
               <div className="flex items-start justify-between gap-2 rounded-md border border-border-subtle bg-primary p-2.5 text-xs leading-relaxed text-muted-foreground">
                 <p>
@@ -1131,7 +1192,12 @@ export function GitHubProjectDialog({
             </div>
           </div>
         ) : (
-          <div role="tabpanel" className="mt-4 flex flex-col gap-4">
+          <div
+            id={repositoryPanelId}
+            role="tabpanel"
+            aria-labelledby={repositoryTabId}
+            className="mt-4 flex flex-col gap-4"
+          >
             {/* Bound summary */}
             <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-primary p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1248,6 +1314,34 @@ export function GitHubProjectDialog({
                   >
                     Connect
                   </button>
+                </div>
+              )}
+
+              {localDiff && localDiff.skippedLocalFiles.length > 0 && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2 text-xs text-warning-foreground"
+                >
+                  <WarningCircle
+                    size={14}
+                    weight="fill"
+                    className="mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <p className="font-medium">
+                      Skipped {localDiff.skippedLocalFiles.length} local file
+                      {localDiff.skippedLocalFiles.length === 1 ? '' : 's'} (LFS pointer or &gt; 10
+                      MB):
+                    </p>
+                    <ul className="list-inside list-disc space-y-0.5 font-mono text-[11px]">
+                      {localDiff.skippedLocalFiles.map((entry) => (
+                        <li key={entry.path}>
+                          {entry.path} ({formatSkipReason(entry.reason)})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               )}
 

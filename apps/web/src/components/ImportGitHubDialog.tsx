@@ -6,7 +6,16 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type ReactElement,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   formatGitHubErrorMessage,
   normalizeBasePath,
@@ -122,6 +131,8 @@ export function ImportGitHubDialog({
 
   const wasOpenRef = useRef(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
+  const importTabRef = useRef<HTMLButtonElement>(null);
+  const connectionTabRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const onListReposRef = useRef(onListRepos);
   const onListBranchesRef = useRef(onListBranches);
@@ -148,6 +159,10 @@ export function ImportGitHubDialog({
   }, []);
 
   const titleId = useId();
+  const importTabId = useId();
+  const connectionTabId = useId();
+  const importPanelId = useId();
+  const connectionPanelId = useId();
   const urlId = useId();
   const searchId = useId();
   const ownerId = useId();
@@ -161,6 +176,8 @@ export function ImportGitHubDialog({
   useEffect(() => {
     if (prevConnectionTokenRef.current !== connectionToken) {
       prevConnectionTokenRef.current = connectionToken;
+      clearBranchDebounce();
+      branchRequestIdRef.current += 1;
       branchCacheRef.current.clear();
     }
     if (open && !wasOpenRef.current) {
@@ -451,6 +468,7 @@ export function ImportGitHubDialog({
       return;
     }
 
+    clearBranchDebounce();
     setImporting(true);
     try {
       const payload: GitHubTargetInput & { projectName?: string } = {
@@ -473,6 +491,29 @@ export function ImportGitHubDialog({
       setConflictProjectId(extractConflictProjectId(error));
     } finally {
       setImporting(false);
+    }
+  }
+
+  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    const order: readonly ActiveTab[] = ['import', 'connection'];
+    const currentIndex = order.indexOf(activeTab);
+    let nextTab: ActiveTab | null = null;
+    if (event.key === 'ArrowRight') {
+      nextTab = order[(currentIndex + 1) % order.length];
+    } else if (event.key === 'ArrowLeft') {
+      nextTab = order[(currentIndex - 1 + order.length) % order.length];
+    } else if (event.key === 'Home') {
+      nextTab = order[0];
+    } else if (event.key === 'End') {
+      nextTab = order[order.length - 1];
+    }
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveTab(nextTab);
+    if (nextTab === 'import') {
+      importTabRef.current?.focus();
+    } else {
+      connectionTabRef.current?.focus();
     }
   }
 
@@ -520,10 +561,15 @@ export function ImportGitHubDialog({
           className="mt-4 flex items-center gap-1 border-b border-border-subtle"
         >
           <button
+            ref={importTabRef}
+            id={importTabId}
             type="button"
             role="tab"
             aria-selected={activeTab === 'import'}
+            aria-controls={importPanelId}
+            tabIndex={activeTab === 'import' ? 0 : -1}
             onClick={() => setActiveTab('import')}
+            onKeyDown={handleTabKeyDown}
             className={`cursor-pointer border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
               activeTab === 'import'
                 ? 'border-accent text-foreground'
@@ -533,10 +579,15 @@ export function ImportGitHubDialog({
             Import repository
           </button>
           <button
+            ref={connectionTabRef}
+            id={connectionTabId}
             type="button"
             role="tab"
             aria-selected={activeTab === 'connection'}
+            aria-controls={connectionPanelId}
+            tabIndex={activeTab === 'connection' ? 0 : -1}
             onClick={() => setActiveTab('connection')}
+            onKeyDown={handleTabKeyDown}
             className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
               activeTab === 'connection'
                 ? 'border-accent text-foreground'
@@ -549,7 +600,12 @@ export function ImportGitHubDialog({
         </div>
 
         {activeTab === 'connection' ? (
-          <div role="tabpanel" className="mt-4">
+          <div
+            id={connectionPanelId}
+            role="tabpanel"
+            aria-labelledby={connectionTabId}
+            className="mt-4"
+          >
             <GitHubConnectionForm
               config={connection}
               onSave={onSaveConnection}
@@ -558,7 +614,12 @@ export function ImportGitHubDialog({
             />
           </div>
         ) : (
-          <div role="tabpanel" className="mt-4 flex flex-col gap-3">
+          <div
+            id={importPanelId}
+            role="tabpanel"
+            aria-labelledby={importTabId}
+            className="mt-4 flex flex-col gap-3"
+          >
             {!connection && (
               <div className="flex items-start justify-between gap-2 rounded-md border border-border-subtle bg-primary p-2.5 text-xs leading-relaxed text-muted-foreground">
                 <p>

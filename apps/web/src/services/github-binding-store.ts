@@ -46,6 +46,9 @@ function cloneBinding(binding: GitHubRepositoryBinding): GitHubRepositoryBinding
     ...(binding.lastCheckedRemoteSha !== undefined
       ? { lastCheckedRemoteSha: binding.lastCheckedRemoteSha }
       : {}),
+    ...(binding.preservedRemotePaths !== undefined && binding.preservedRemotePaths.length > 0
+      ? { preservedRemotePaths: [...binding.preservedRemotePaths] }
+      : {}),
   };
 }
 

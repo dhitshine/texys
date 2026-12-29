@@ -18,6 +18,7 @@ export interface GitHubRepositoryBinding {
   lastSyncedAt: number | null;
   lastRefEtag?: string;
   lastCheckedRemoteSha?: string | null;
+  preservedRemotePaths?: string[];
 }
 
 export interface ParsedGitHubTarget {
@@ -59,6 +60,7 @@ export interface GitHubLocalDiff {
   modified: string[];
   deleted: string[];
   conflictFiles: string[];
+  skippedLocalFiles: GitHubSkippedFile[];
   isDirty: boolean;
   dirtyCount: number;
   suggestedCommitMessage: string;

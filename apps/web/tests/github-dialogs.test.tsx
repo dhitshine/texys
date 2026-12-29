@@ -355,7 +355,7 @@ describe('ImportGitHubDialog', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
-      expect(screen.getByLabelText('Repository')).toHaveValue('thesis');
+      expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
       expect(screen.getByLabelText('Base Path')).toHaveValue('');
       expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
     });
@@ -519,6 +519,47 @@ describe('ImportGitHubDialog', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('supports roving tabIndex, Arrow/Home/End keyboard navigation, and aria-controls/aria-labelledby on tabs', async () => {
+    const user = userEvent.setup();
+    renderImportDialog({ connection: null });
+
+    const importTab = screen.getByRole('tab', { name: 'Import repository' });
+    const connectionTab = screen.getByRole('tab', { name: 'GitHub Connection' });
+
+    const checkTabPanelLinkage = (activeTab: HTMLElement, inactiveTab: HTMLElement) => {
+      expect(activeTab).toHaveAttribute('aria-selected', 'true');
+      expect(activeTab).toHaveAttribute('tabindex', '0');
+      expect(inactiveTab).toHaveAttribute('aria-selected', 'false');
+      expect(inactiveTab).toHaveAttribute('tabindex', '-1');
+      const panel = screen.getByRole('tabpanel');
+      expect(activeTab.getAttribute('aria-controls')).toBe(panel.id);
+      expect(panel.getAttribute('aria-labelledby')).toBe(activeTab.id);
+    };
+
+    checkTabPanelLinkage(importTab, connectionTab);
+    importTab.focus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, importTab);
+
+    await user.keyboard('{ArrowRight}');
+    expect(importTab).toHaveFocus();
+    checkTabPanelLinkage(importTab, connectionTab);
+
+    await user.keyboard('{ArrowLeft}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, importTab);
+
+    await user.keyboard('{Home}');
+    expect(importTab).toHaveFocus();
+    checkTabPanelLinkage(importTab, connectionTab);
+
+    await user.keyboard('{End}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, importTab);
+  });
 });
 
 describe('GitHubProjectDialog', () => {
@@ -580,7 +621,7 @@ describe('GitHubProjectDialog', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
-      expect(screen.getByLabelText('Repository')).toHaveValue('thesis');
+      expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
       expect(screen.getByLabelText('Base Path')).toHaveValue('');
       expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
     });
@@ -845,6 +886,85 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pull' })).toBeEnabled());
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports roving tabIndex, Arrow/Home/End keyboard navigation, and aria-controls/aria-labelledby on tabs', async () => {
+    const user = userEvent.setup();
+    renderProjectDialog({ project: CLEAN_PROJECT, binding: BINDING });
+
+    const repoTab = screen.getByRole('tab', { name: 'Repository' });
+    const connectionTab = screen.getByRole('tab', { name: 'GitHub Connection' });
+
+    const checkTabPanelLinkage = (activeTab: HTMLElement, inactiveTab: HTMLElement) => {
+      expect(activeTab).toHaveAttribute('aria-selected', 'true');
+      expect(activeTab).toHaveAttribute('tabindex', '0');
+      expect(inactiveTab).toHaveAttribute('aria-selected', 'false');
+      expect(inactiveTab).toHaveAttribute('tabindex', '-1');
+      const panel = screen.getByRole('tabpanel');
+      expect(activeTab.getAttribute('aria-controls')).toBe(panel.id);
+      expect(panel.getAttribute('aria-labelledby')).toBe(activeTab.id);
+    };
+
+    checkTabPanelLinkage(repoTab, connectionTab);
+    repoTab.focus();
+
+    await user.keyboard('{ArrowRight}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, repoTab);
+
+    await user.keyboard('{ArrowRight}');
+    expect(repoTab).toHaveFocus();
+    checkTabPanelLinkage(repoTab, connectionTab);
+
+    await user.keyboard('{ArrowLeft}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, repoTab);
+
+    await user.keyboard('{Home}');
+    expect(repoTab).toHaveFocus();
+    checkTabPanelLinkage(repoTab, connectionTab);
+
+    await user.keyboard('{End}');
+    expect(connectionTab).toHaveFocus();
+    checkTabPanelLinkage(connectionTab, repoTab);
+  });
+
+  it('shows skipped local oversized and LFS-pointer files warning in Push section when clean and when dirty', () => {
+    const lfsPointer =
+      'version https://git-lfs.github.com/spec/v1\noid sha256:abcdef0123456789\nsize 5000000\n';
+    const oversizedBytes = new Uint8Array(10 * 1024 * 1024 + 1);
+
+    const cleanWithSkipped: ProjectData = {
+      ...CLEAN_PROJECT,
+      files: {
+        ...CLEAN_PROJECT.files,
+        'assets/model.bin': { content: oversizedBytes, hash: 'h-big', isBinary: true },
+        'figures/chart.pdf': { content: lfsPointer, hash: 'h-lfs', isBinary: false },
+      },
+    };
+    const { rerender, props } = renderProjectDialog({
+      project: cleanWithSkipped,
+      binding: BINDING,
+    });
+
+    expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
+    expect(screen.getByText('No local changes to push.')).toBeInTheDocument();
+    expect(screen.getByText('assets/model.bin (> 10 MB)')).toBeInTheDocument();
+    expect(screen.getByText('figures/chart.pdf (LFS pointer)')).toBeInTheDocument();
+
+    const dirtyWithSkipped: ProjectData = {
+      ...DIRTY_PROJECT,
+      files: {
+        ...DIRTY_PROJECT.files,
+        'assets/model.bin': { content: oversizedBytes, hash: 'h-big', isBinary: true },
+        'figures/chart.pdf': { content: lfsPointer, hash: 'h-lfs', isBinary: false },
+      },
+    };
+    rerender(<GitHubProjectDialog {...props} project={dirtyWithSkipped} />);
+
+    expect(screen.getByRole('button', { name: 'Push' })).toBeEnabled();
+    expect(screen.getByText('assets/model.bin (> 10 MB)')).toBeInTheDocument();
+    expect(screen.getByText('figures/chart.pdf (LFS pointer)')).toBeInTheDocument();
   });
 });
 

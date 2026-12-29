@@ -86,6 +86,9 @@ describe('github-config', () => {
     expect(normalizeBasePath('paper\0ch1').basePath).toBeNull();
     expect(normalizeBasePath('C:/foo').basePath).toBeNull();
     expect(normalizeBasePath('d:\\foo').basePath).toBeNull();
+    expect(normalizeBasePath('\\\\server\\share').basePath).toBeNull();
+    expect(normalizeBasePath('//server/share').basePath).toBeNull();
+    expect(normalizeBasePath('  //server/share').basePath).toBeNull();
   });
 
   it('parses GitHub repository URLs, shorthands, and slash-containing branch tails', () => {
@@ -340,7 +343,18 @@ describe('github-config', () => {
 
     expect(
       formatGitHubErrorMessage(new GitHubApiError('Forbidden', { status: 403, code: 'forbidden' })),
-    ).toMatch(/Contents: Read and write/i);
+    ).toBe(
+      'GitHub denied access to this resource. Verify your GitHub PAT permissions or repository access.',
+    );
+
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('Forbidden', { status: 403, code: 'forbidden' }),
+        { action: 'push' },
+      ),
+    ).toBe(
+      'Push was rejected by GitHub. Create a new branch or verify your PAT has Contents: Read and write permission.',
+    );
 
     expect(
       formatGitHubErrorMessage(

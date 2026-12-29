@@ -114,7 +114,10 @@ function formatRateLimitResetTime(resetAtMs: number): string {
 /**
  * Formats GitHub API and sync errors into actionable user-facing messages.
  */
-export function formatGitHubErrorMessage(error: unknown): string {
+export function formatGitHubErrorMessage(
+  error: unknown,
+  options?: { action?: 'push' | 'general' },
+): string {
   if (!(error instanceof GitHubApiError)) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -134,7 +137,10 @@ export function formatGitHubErrorMessage(error: unknown): string {
     case 'protected_branch':
       return 'This branch is protected. Create a new branch to keep your changes and open a Pull Request.';
     case 'forbidden':
-      return 'Push was rejected by GitHub. Create a new branch or verify your PAT has Contents: Read and write permission.';
+      if (options?.action === 'push') {
+        return 'Push was rejected by GitHub. Create a new branch or verify your PAT has Contents: Read and write permission.';
+      }
+      return 'GitHub denied access to this resource. Verify your GitHub PAT permissions or repository access.';
     default:
       return error.message || 'GitHub request failed.';
   }
@@ -148,7 +154,11 @@ export function normalizeBasePath(raw: string): { basePath: string | null; error
   if (raw.includes('\0')) {
     return { basePath: null, error: 'Base Path cannot contain NUL characters.' };
   }
-  const normalized = raw.trim().replace(/\\/g, '/');
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('\\\\') || trimmed.startsWith('//')) {
+    return { basePath: null, error: 'Base Path must be relative, not a UNC path.' };
+  }
+  const normalized = trimmed.replace(/\\/g, '/');
   if (/^[a-zA-Z]:/.test(normalized)) {
     return { basePath: null, error: 'Base Path must be relative, not a drive path.' };
   }

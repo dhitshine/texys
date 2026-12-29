@@ -1522,7 +1522,9 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Owner'), { target: { value: 'alice' } });
-    fireEvent.change(within(dialog).getByLabelText('Repository'), { target: { value: 'slides' } });
+    fireEvent.change(within(dialog).getByLabelText('Repository', { selector: 'input' }), {
+      target: { value: 'slides' },
+    });
     fireEvent.change(within(dialog).getByLabelText('Branch'), { target: { value: 'main' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Link repository' }));
 

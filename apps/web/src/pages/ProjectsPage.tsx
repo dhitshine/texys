@@ -793,7 +793,15 @@ function ProjectsDashboard({
       delete next[target.meta.id];
       return next;
     });
-    await refreshWorkspace(false);
+    try {
+      await refreshWorkspace(false);
+    } catch (err) {
+      showToast({
+        message: `Deleted "${target.meta.name}", but failed to refresh projects: ${err instanceof Error ? err.message : String(err)}`,
+        variant: 'error',
+      });
+      return;
+    }
     scheduleAutoSyncIfEnabled();
     if (bindingDeleteFailed) {
       showToast({

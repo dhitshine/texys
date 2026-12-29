@@ -179,8 +179,13 @@ function buildUpdatedBinding(
     lastSyncedAt: number | null;
     lastRefEtag?: string;
     lastCheckedRemoteSha: string | null;
+    preservedRemotePaths?: readonly string[];
   },
 ): GitHubRepositoryBinding {
+  const preservedRemotePaths =
+    patch.preservedRemotePaths !== undefined
+      ? patch.preservedRemotePaths
+      : base.preservedRemotePaths;
   return {
     projectId: base.projectId,
     owner: base.owner,
@@ -192,6 +197,9 @@ function buildUpdatedBinding(
     lastSyncedAt: patch.lastSyncedAt,
     ...(patch.lastRefEtag ? { lastRefEtag: patch.lastRefEtag } : {}),
     lastCheckedRemoteSha: patch.lastCheckedRemoteSha,
+    ...(preservedRemotePaths && preservedRemotePaths.length > 0
+      ? { preservedRemotePaths: [...preservedRemotePaths] }
+      : {}),
   };
 }
 
@@ -215,7 +223,7 @@ function formatPushError(error: unknown): unknown {
             : error.code === 'not_found'
               ? 404
               : 403;
-    return new GitHubApiError(formatGitHubErrorMessage(error), {
+    return new GitHubApiError(formatGitHubErrorMessage(error, { action: 'push' }), {
       status: error.status || fallbackStatus,
       code: error.code,
       ...(error.rateLimitResetAt !== undefined ? { rateLimitResetAt: error.rateLimitResetAt } : {}),
@@ -417,6 +425,7 @@ function reconcileRemoteIntoLocal(input: {
 }): {
   nextFiles: Record<string, ProjectFileEntry>;
   nextSyncedHashes: Record<string, string>;
+  preservedRemotePaths: string[];
   downloaded: string[];
   deletedLocal: string[];
   conflictCopies: Array<{ fromPath: string; toPath: string }>;
@@ -428,6 +437,7 @@ function reconcileRemoteIntoLocal(input: {
   }
 
   const nextSyncedHashes: Record<string, string> = {};
+  const preservedRemotePaths = [...skippedPaths].sort(compareStrings);
   const downloaded: string[] = [];
   const deletedLocal: string[] = [];
   const conflictCopies: Array<{ fromPath: string; toPath: string }> = [];
@@ -442,9 +452,6 @@ function reconcileRemoteIntoLocal(input: {
     const base = hasBase ? baseHashes[path] : undefined;
 
     if (skippedPaths.has(path)) {
-      if (local && base !== undefined && !isConflictFilePath(path) && !isIgnoredGitHubPath(path)) {
-        nextSyncedHashes[path] = base;
-      }
       continue;
     }
 
@@ -509,7 +516,14 @@ function reconcileRemoteIntoLocal(input: {
   deletedLocal.sort(compareStrings);
   conflictCopies.sort((a, b) => compareStrings(a.fromPath, b.fromPath));
 
-  return { nextFiles, nextSyncedHashes, downloaded, deletedLocal, conflictCopies };
+  return {
+    nextFiles,
+    nextSyncedHashes,
+    preservedRemotePaths,
+    downloaded,
+    deletedLocal,
+    conflictCopies,
+  };
 }
 
 /**
@@ -523,6 +537,8 @@ export function computeLocalGitHubDiff(
   const modified: string[] = [];
   const deleted: string[] = [];
   const conflictFiles: string[] = [];
+  const skippedLocalFiles: GitHubSkippedFile[] = [];
+  const preservedRemoteSet = new Set(binding.preservedRemotePaths ?? []);
 
   for (const path of Object.keys(project.files)) {
     if (isConflictFilePath(path)) {
@@ -532,7 +548,12 @@ export function computeLocalGitHubDiff(
     if (isIgnoredGitHubPath(path)) {
       continue;
     }
-    if (isOversizedOrLfsEntry(project.files[path]) !== null) {
+    const oversizedOrLfs = isOversizedOrLfsEntry(project.files[path]);
+    if (oversizedOrLfs !== null) {
+      skippedLocalFiles.push({ path, reason: oversizedOrLfs });
+      continue;
+    }
+    if (preservedRemoteSet.has(path)) {
       continue;
     }
     if (!Object.hasOwn(binding.syncedHashes, path)) {
@@ -543,7 +564,7 @@ export function computeLocalGitHubDiff(
   }
 
   for (const path of Object.keys(binding.syncedHashes)) {
-    if (isConflictFilePath(path) || isIgnoredGitHubPath(path)) {
+    if (isConflictFilePath(path) || isIgnoredGitHubPath(path) || preservedRemoteSet.has(path)) {
       continue;
     }
     if (!Object.hasOwn(project.files, path)) {
@@ -555,6 +576,7 @@ export function computeLocalGitHubDiff(
   modified.sort(compareStrings);
   deleted.sort(compareStrings);
   conflictFiles.sort(compareStrings);
+  skippedLocalFiles.sort((a, b) => compareStrings(a.path, b.path));
 
   const dirtyCount = added.length + modified.length + deleted.length;
   const isDirty = dirtyCount > 0;
@@ -571,6 +593,7 @@ export function computeLocalGitHubDiff(
     modified,
     deleted,
     conflictFiles,
+    skippedLocalFiles,
     isDirty,
     dirtyCount,
     suggestedCommitMessage,
@@ -661,25 +684,33 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
     projectName?: string;
   }): Promise<GitHubImportResult> {
     const basePath = requireValidBasePath(input.basePath);
+    let branch = input.branch.trim();
+    if (!branch) {
+      const repoMeta = await client.getRepo(input.owner, input.repo);
+      branch = repoMeta.defaultBranch.trim();
+      if (!branch) {
+        throw new Error(`Could not resolve default branch for "${input.owner}/${input.repo}".`);
+      }
+    }
     const conflict = await bindingStore.findConflict({
       owner: input.owner,
       repo: input.repo,
-      branch: input.branch,
+      branch,
       basePath,
     });
     if (conflict) {
-      throw formatBindingConflictError(conflict, input.owner, input.repo, input.branch, basePath);
+      throw formatBindingConflictError(conflict, input.owner, input.repo, branch, basePath);
     }
 
-    const ref = await client.getBranchRef(input.owner, input.repo, input.branch);
+    const ref = await client.getBranchRef(input.owner, input.repo, branch);
     const remote = await loadScopedRemoteFiles(client, input.owner, input.repo, ref.sha, basePath);
     if (!remote.basePathExists) {
-      throw new Error(`Base Path "${basePath}" was not found on branch "${input.branch}".`);
+      throw new Error(`Base Path "${basePath}" was not found on branch "${branch}".`);
     }
 
     const importedFiles = Object.keys(remote.files).sort(compareStrings);
     if (importedFiles.length === 0) {
-      const target = formatTargetLabel(input.owner, input.repo, input.branch, basePath);
+      const target = formatTargetLabel(input.owner, input.repo, branch, basePath);
       throw new Error(`No syncable files found in "${target}".`);
     }
 
@@ -701,7 +732,7 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       projectId: meta.id,
       owner: input.owner,
       repo: input.repo,
-      branch: input.branch,
+      branch,
       basePath,
       lastCommitSha: ref.sha,
       syncedHashes: buildSyncedHashes(remote.files),
@@ -828,6 +859,9 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastSyncedAt: now,
       ...(ref.etag ? { lastRefEtag: ref.etag } : {}),
       lastCheckedRemoteSha: ref.sha,
+      ...(reconciled.preservedRemotePaths.length > 0
+        ? { preservedRemotePaths: reconciled.preservedRemotePaths }
+        : {}),
     };
 
     const previousProject = cloneProjectData(project);
@@ -942,6 +976,7 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastSyncedAt: now,
       ...(ref.etag ? { lastRefEtag: ref.etag } : {}),
       lastCheckedRemoteSha: ref.sha,
+      preservedRemotePaths: reconciled.preservedRemotePaths,
     });
 
     const previousProject = cloneProjectData(project);
@@ -1284,6 +1319,7 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastSyncedAt: now,
       ...(ref.etag ? { lastRefEtag: ref.etag } : {}),
       lastCheckedRemoteSha: ref.sha,
+      preservedRemotePaths: [...remote.skippedPaths].sort(compareStrings),
     });
 
     const previousProject = cloneProjectData(project);
