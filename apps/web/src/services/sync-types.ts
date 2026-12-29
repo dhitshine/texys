@@ -29,10 +29,7 @@ export interface RemoteIndex {
   projects: Record<string, RemoteIndexEntry>;
 }
 
-export type SyncedProjectMeta = Pick<
-  ProjectMeta,
-  'name' | 'engine' | 'mainFile' | 'autoCompile'
->;
+export type SyncedProjectMeta = Pick<ProjectMeta, 'name' | 'engine' | 'mainFile' | 'autoCompile'>;
 
 export interface ProjectSyncState {
   projectId: string;

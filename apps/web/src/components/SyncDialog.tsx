@@ -1,11 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactElement } from 'react';
-import {
-  ArrowClockwise,
-  Check,
-  CloudArrowUp,
-  WarningCircle,
-  X,
-} from '@phosphor-icons/react';
+import { ArrowClockwise, Check, CloudArrowUp, WarningCircle, X } from '@phosphor-icons/react';
+import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { validateSyncConfig } from '../services/sync-config';
 import type { SyncSnapshot, WebDavConfig } from '../services/sync-types';
 
@@ -101,10 +95,7 @@ export function SyncDialog({
     return validated;
   }
 
-  async function runAction(
-    action: Exclude<PendingAction, null>,
-    task: () => Promise<void> | void,
-  ) {
+  async function runAction(action: Exclude<PendingAction, null>, task: () => Promise<void> | void) {
     if (pending) return;
     setPending(action);
     setAlert(null);
@@ -147,20 +138,27 @@ export function SyncDialog({
   const busy = pending !== null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close dialog"
+        tabIndex={-1}
+        onClick={onClose}
+        className="fixed inset-0 bg-background/70"
+      />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-        className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+        className="relative z-10 max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2">
-            <CloudArrowUp size={20} className="shrink-0 text-accent-foreground" aria-hidden="true" />
+            <CloudArrowUp
+              size={20}
+              className="shrink-0 text-accent-foreground"
+              aria-hidden="true"
+            />
             <h2 id={titleId} className="text-sm font-semibold text-foreground">
               WebDAV sync
             </h2>
@@ -218,7 +216,10 @@ export function SyncDialog({
             />
           </div>
 
-          <label htmlFor={autoSyncId} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+          <label
+            htmlFor={autoSyncId}
+            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
+          >
             <input
               id={autoSyncId}
               type="checkbox"

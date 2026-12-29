@@ -41,7 +41,8 @@ Read the target document before modifying anything in its branch:
 
 Every applicable check must pass fresh after the final edit before reporting work complete:
 
-1. `pnpm typecheck` — zero TypeScript errors across all workspaces (including Playwright config and E2E spec).
-2. `pnpm test:run` — all Vitest suites green across `compiler-core`, `engine-wasm`, and `web` (enforces all 34 Light/Dark WCAG AA `>= 4.5:1` token contrast pairs and `/` bundle isolation).
-3. `pnpm build` — clean static production build for any frontend, routing, token, or bundling change.
-4. `pnpm test:e2e` — required for compiler, worker, `.fmt` cache, PDF preview, zoom, routing, or responsive layout changes. Needs Playwright Chromium and outbound network access to `https://packages.siglum.org` (or a configured `VITE_TEXYS_RUNTIME_URL`).
+1. `pnpm check` — zero Biome lint, format, and import-order errors across all workspaces (`pnpm check:fix` auto-fixes safe issues).
+2. `pnpm typecheck` — zero TypeScript errors across all workspaces (including Playwright config and E2E spec).
+3. `pnpm test:run` — all Vitest suites green across `compiler-core`, `engine-wasm`, and `web` (enforces all 34 Light/Dark WCAG AA `>= 4.5:1` token contrast pairs and `/` bundle isolation).
+4. `pnpm build` — clean static production build for any frontend, routing, token, or bundling change.
+5. `pnpm test:e2e` — required for compiler, worker, `.fmt` cache, PDF preview, zoom, routing, or responsive layout changes. Needs Playwright Chromium and outbound network access to `https://packages.siglum.org` (or a configured `VITE_TEXYS_RUNTIME_URL`).

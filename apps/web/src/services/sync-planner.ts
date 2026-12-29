@@ -72,10 +72,7 @@ export function planProjectSync(input: {
   const deleteLocalFiles: string[] = [];
   const conflictCopies: ConflictCopy[] = [];
   const nextSyncedHashes: Record<string, string> = {};
-  const existingPaths = new Set([
-    ...Object.keys(localFiles),
-    ...Object.keys(remoteFiles),
-  ]);
+  const existingPaths = new Set([...Object.keys(localFiles), ...Object.keys(remoteFiles)]);
   const paths = [...existingPaths].sort();
 
   for (const path of paths) {
@@ -122,12 +119,9 @@ export function planProjectSync(input: {
   downloadFiles.sort();
   deleteRemoteFiles.sort();
   deleteLocalFiles.sort();
-  conflictCopies.sort((a, b) =>
-    a.fromPath < b.fromPath ? -1 : a.fromPath > b.fromPath ? 1 : 0,
-  );
+  conflictCopies.sort((a, b) => (a.fromPath < b.fromPath ? -1 : a.fromPath > b.fromPath ? 1 : 0));
 
-  const winningMeta =
-    local.meta.updatedAt >= remote.meta.updatedAt ? local.meta : remote.meta;
+  const winningMeta = local.meta.updatedAt >= remote.meta.updatedAt ? local.meta : remote.meta;
 
   return {
     uploadFiles,

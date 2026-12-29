@@ -39,6 +39,27 @@ function renderDialog(overrides: Partial<SyncDialogProps> = {}) {
   return { ...render(<SyncDialog {...props} />), props };
 }
 
+function SyncDialogFocusHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open sync
+      </button>
+      <SyncDialog
+        open={open}
+        config={savedConfig}
+        snapshot={snapshot}
+        onClose={() => setOpen(false)}
+        onSave={vi.fn()}
+        onTestConnection={vi.fn()}
+        onSyncNow={vi.fn()}
+        onDisconnect={vi.fn()}
+      />
+    </>
+  );
+}
+
 describe('SyncDialog', () => {
   it('renders existing config, warning, status, and closes via Close', async () => {
     const user = userEvent.setup();
@@ -106,28 +127,7 @@ describe('SyncDialog', () => {
   it('moves focus into dialog on open and restores focus on close', async () => {
     const user = userEvent.setup();
 
-    function Harness() {
-      const [open, setOpen] = useState(false);
-      return (
-        <>
-          <button type="button" onClick={() => setOpen(true)}>
-            Open sync
-          </button>
-          <SyncDialog
-            open={open}
-            config={savedConfig}
-            snapshot={snapshot}
-            onClose={() => setOpen(false)}
-            onSave={vi.fn()}
-            onTestConnection={vi.fn()}
-            onSyncNow={vi.fn()}
-            onDisconnect={vi.fn()}
-          />
-        </>
-      );
-    }
-
-    render(<Harness />);
+    render(<SyncDialogFocusHarness />);
     const trigger = screen.getByRole('button', { name: 'Open sync' });
     await user.click(trigger);
 

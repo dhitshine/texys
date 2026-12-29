@@ -281,34 +281,34 @@ export interface BusyTeXModule {
 }
 
 export function configureTexEnvironment(env: Record<string, string>): void {
-  env['TEXMFCNF'] = '/texlive/texmf-dist/web2c';
-  env['TEXMFROOT'] = TEXLIVE_ROOT;
-  env['TEXMFDIST'] = TEXMF_DIST;
-  env['TEXMFVAR'] = '/texlive/texmf-dist/texmf-var';
-  env['TEXMFSYSVAR'] = '/texlive/texmf-dist/texmf-var';
-  env['TEXMFSYSCONFIG'] = TEXMF_DIST;
-  env['TEXMFLOCAL'] = TEXMF_DIST;
-  env['TEXMFHOME'] = TEXMF_DIST;
-  env['TEXMFCONFIG'] = TEXMF_DIST;
-  env['TEXMFAUXTREES'] = '';
-  env['TEXMF'] = TEXMF_DIST;
-  env['TEXMFDOTDIR'] = '.';
-  env['BIBINPUTS'] = '.:/texlive/texmf-dist/bibtex/bib//:';
-  env['BSTINPUTS'] = '.:/texlive/texmf-dist/bibtex/bst//:';
-  env['TEXINPUTS'] =
+  env.TEXMFCNF = '/texlive/texmf-dist/web2c';
+  env.TEXMFROOT = TEXLIVE_ROOT;
+  env.TEXMFDIST = TEXMF_DIST;
+  env.TEXMFVAR = '/texlive/texmf-dist/texmf-var';
+  env.TEXMFSYSVAR = '/texlive/texmf-dist/texmf-var';
+  env.TEXMFSYSCONFIG = TEXMF_DIST;
+  env.TEXMFLOCAL = TEXMF_DIST;
+  env.TEXMFHOME = TEXMF_DIST;
+  env.TEXMFCONFIG = TEXMF_DIST;
+  env.TEXMFAUXTREES = '';
+  env.TEXMF = TEXMF_DIST;
+  env.TEXMFDOTDIR = '.';
+  env.BIBINPUTS = '.:/texlive/texmf-dist/bibtex/bib//:';
+  env.BSTINPUTS = '.:/texlive/texmf-dist/bibtex/bst//:';
+  env.TEXINPUTS =
     '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:';
-  env['T1FONTS'] = '.:/texlive/texmf-dist/fonts/type1//';
-  env['ENCFONTS'] = '.:/texlive/texmf-dist/fonts/enc//';
-  env['TFMFONTS'] = '.:/texlive/texmf-dist/fonts/tfm//';
-  env['VFFONTS'] = '.:/texlive/texmf-dist/fonts/vf//';
-  env['TEXFONTMAPS'] =
+  env.T1FONTS = '.:/texlive/texmf-dist/fonts/type1//';
+  env.ENCFONTS = '.:/texlive/texmf-dist/fonts/enc//';
+  env.TFMFONTS = '.:/texlive/texmf-dist/fonts/tfm//';
+  env.VFFONTS = '.:/texlive/texmf-dist/fonts/vf//';
+  env.TEXFONTMAPS =
     '.:/texlive/texmf-dist/fonts/map/dvips//:/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//';
-  env['TEXPSHEADERS'] =
+  env.TEXPSHEADERS =
     '.:/texlive/texmf-dist/dvips//:/texlive/texmf-dist/fonts/enc//:/texlive/texmf-dist/fonts/type1//:/texlive/texmf-dist/fonts/type42//';
-  env['FONTCONFIG_PATH'] = TEXLIVE_ROOT;
-  env['FONTCONFIG_FILE'] = FONTS_CONF_PATH;
-  env['ICU_DATA'] = ICU_DATA_ROOT;
-  env['SOURCE_DATE_EPOCH'] = SOURCE_DATE_EPOCH;
+  env.FONTCONFIG_PATH = TEXLIVE_ROOT;
+  env.FONTCONFIG_FILE = FONTS_CONF_PATH;
+  env.ICU_DATA = ICU_DATA_ROOT;
+  env.SOURCE_DATE_EPOCH = SOURCE_DATE_EPOCH;
 }
 
 export function normalizeProjectPath(rawPath: string): string {
@@ -533,7 +533,13 @@ export class TexysVfs {
     );
   }
 
-  mountLazy(path: string, bundleName: string, start: number, end: number, trackFontMaps = true): void {
+  mountLazy(
+    path: string,
+    bundleName: string,
+    start: number,
+    end: number,
+    trackFontMaps = true,
+  ): void {
     const slash = path.lastIndexOf('/');
     const dirPath = slash > 0 ? path.slice(0, slash) : '/';
     const fileName = path.slice(slash + 1);
@@ -560,7 +566,11 @@ export class TexysVfs {
     }
   }
 
-  mountDeferredBundle(bundleName: string, manifest: FileManifest, bundleMeta: BundleMeta | null = null): number {
+  mountDeferredBundle(
+    bundleName: string,
+    manifest: FileManifest,
+    bundleMeta: BundleMeta | null = null,
+  ): number {
     const bundleFiles = this.getBundleFiles(bundleName, manifest, bundleMeta);
     if (bundleFiles.length === 0) return 0;
 
@@ -711,7 +721,11 @@ export class TexysVfs {
     this.onLog(`Mirrored custom font ${fileName} to ${dest}`);
   }
 
-  private copyFromBundle(bundleData: ArrayBuffer | Uint8Array, start: number, end: number): Uint8Array {
+  private copyFromBundle(
+    bundleData: ArrayBuffer | Uint8Array,
+    start: number,
+    end: number,
+  ): Uint8Array {
     if (bundleData instanceof ArrayBuffer) {
       return new Uint8Array(bundleData.slice(start, end));
     }
@@ -888,8 +902,7 @@ export class TexysVfs {
         if (!trimmed || trimmed.startsWith('%')) return line;
         let rewritten = line;
         const pattern = /<<?([a-zA-Z0-9_-]+\.(pfb|enc))/g;
-        let match: RegExpExecArray | null;
-        while ((match = pattern.exec(line)) !== null) {
+        for (const match of line.matchAll(pattern)) {
           const [fullMatch, filename, ext] = match;
           const prefix = fullMatch.startsWith('<<') ? '<<' : '<';
           for (const dir of searchPaths[ext] ?? []) {
@@ -919,8 +932,7 @@ export class TexysVfs {
       if (!trimmed || trimmed.startsWith('%')) return line;
       let rewritten = line;
       const pattern = /<<?([a-zA-Z0-9_-]+\.(pfb|enc))/g;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(line)) !== null) {
+      for (const match of line.matchAll(pattern)) {
         const [fullMatch, filename] = match;
         const absPath = this.fontFileLocations.get(filename);
         if (absPath) {
@@ -956,7 +968,10 @@ export class TexysVfs {
       const dirPath = path.slice(0, slash);
       const fileName = path.slice(slash + 1);
       let current = basePath;
-      for (const part of dirPath.slice(basePath.length + 1).split('/').filter(Boolean)) {
+      for (const part of dirPath
+        .slice(basePath.length + 1)
+        .split('/')
+        .filter(Boolean)) {
         const parent = getDir(current);
         current = `${current}/${part}`;
         if (!parent.subdirs.includes(part)) parent.subdirs.push(part);
@@ -1312,8 +1327,7 @@ export function extractAllMissingFiles(
   const seenPkgs = new Set<string>();
 
   for (const pattern of patterns) {
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(logContent)) !== null) {
+    for (const match of logContent.matchAll(pattern)) {
       const missingFile = match[1];
       const pkgName = getPackageFromFile(missingFile, fontFileToBundle);
       if (!fetchedSet.has(pkgName) && !seenPkgs.has(pkgName)) {

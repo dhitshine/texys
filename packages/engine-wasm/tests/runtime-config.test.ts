@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedRuntime } from '@siglum/engine';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockResolveRuntime = vi.fn<(...args: unknown[]) => Promise<ResolvedRuntime>>();
 

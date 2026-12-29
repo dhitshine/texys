@@ -46,6 +46,7 @@ Vite serves the landing page at `/` and the IDE at `/editor`. The first compile 
 Run these commands from the repository root.
 
 ```bash
+pnpm check       # Biome lint, format, and import checks
 pnpm typecheck   # TypeScript check across all workspaces
 pnpm test:run    # Vitest unit and component suites
 pnpm build       # Static production build in apps/web/dist

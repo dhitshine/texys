@@ -2,8 +2,7 @@ import type { Diagnostic } from './types.js';
 
 const FILE_LINE_ERROR_RE =
   /^((?:\.\.?[\\/]|\/)?[^:<>|*?\r\n]+?\.(?:tex|sty|cls|ltx|bib|bbl|aux|def|cfg|clo|fd|tikz|pgf)):(\d+):\s*(.+)$/i;
-const PKG_CLASS_ERROR_RE =
-  /^(?:LaTeX|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Error:\s*(.*)$/;
+const PKG_CLASS_ERROR_RE = /^(?:LaTeX|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Error:\s*(.*)$/;
 const PKG_CLASS_WARNING_RE =
   /^(?:LaTeX(?:\s+Font)?|Package\s+([^\s]+)|Class\s+([^\s]+))\s+Warning:\s*(.*)$/;
 const INPUT_LINE_RE = /on input line (\d+)/i;
@@ -190,8 +189,7 @@ export function extractAuxCitationSignature(auxContent: string): {
   const seenBibstyles = new Set<string>();
 
   AUX_BIB_CMD_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = AUX_BIB_CMD_RE.exec(auxContent)) !== null) {
+  for (const match of auxContent.matchAll(AUX_BIB_CMD_RE)) {
     const cmd = match[1];
     const value = match[2];
     if (cmd === 'citation') {
@@ -291,8 +289,7 @@ export function parseTexLog(log: string, mainFile: string): Diagnostic[] {
     if (pkgWarningMatch) {
       const pkgName = pkgWarningMatch[1] ?? pkgWarningMatch[2] ?? null;
       const cont = collectContinuations(lines, i + 1, pkgName);
-      let message =
-        cont.extra.length > 0 ? `${line.trim()} ${cont.extra.join(' ')}` : line.trim();
+      let message = cont.extra.length > 0 ? `${line.trim()} ${cont.extra.join(' ')}` : line.trim();
       let nextIdx = cont.nextIndex;
 
       if (!pkgName && !message.endsWith('.') && !INPUT_LINE_RE.test(message)) {

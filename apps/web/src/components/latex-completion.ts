@@ -1,9 +1,9 @@
 import {
-  snippet,
-  snippetCompletion,
   type Completion,
   type CompletionContext,
   type CompletionResult,
+  snippet,
+  snippetCompletion,
 } from '@codemirror/autocomplete';
 import type { ProjectFileEntry } from '../store/project-db';
 
@@ -163,97 +163,428 @@ const BUILTIN_DOCUMENT_CLASSES: ReadonlyArray<{ name: string; detail: string }> 
 
 const BUILTIN_COMMANDS: readonly CommandSpec[] = [
   // Structure & preamble
-  { label: '\\documentclass', detail: 'Document class', template: '\\documentclass{${1:article}}${0}', type: 'keyword', boost: 5 },
-  { label: '\\usepackage', detail: 'Load package', template: '\\usepackage{${1:package}}${0}', type: 'keyword', boost: 5 },
-  { label: '\\RequirePackage', detail: 'Require package (.sty/.cls)', template: '\\RequirePackage{${1:package}}${0}', type: 'keyword' },
-  { label: '\\begin', detail: 'Begin environment', template: '\\begin{${1:env}}', type: 'keyword', boost: 8 },
-  { label: '\\end', detail: 'End environment', template: '\\end{${1:env}}${0}', type: 'keyword', boost: 4 },
-  { label: '\\input', detail: 'Include TeX file', template: '\\input{${1:file}}${0}', type: 'keyword', boost: 4 },
-  { label: '\\include', detail: 'Include chapter with page break', template: '\\include{${1:file}}${0}', type: 'keyword' },
-  { label: '\\title', detail: 'Document title', template: '\\title{${1:Title}}${0}', type: 'function' },
-  { label: '\\author', detail: 'Document author', template: '\\author{${1:Author}}${0}', type: 'function' },
-  { label: '\\date', detail: 'Document date', template: '\\date{${1:\\today}}${0}', type: 'function' },
+  {
+    label: '\\documentclass',
+    detail: 'Document class',
+    template: '\\documentclass{${1:article}}${0}',
+    type: 'keyword',
+    boost: 5,
+  },
+  {
+    label: '\\usepackage',
+    detail: 'Load package',
+    template: '\\usepackage{${1:package}}${0}',
+    type: 'keyword',
+    boost: 5,
+  },
+  {
+    label: '\\RequirePackage',
+    detail: 'Require package (.sty/.cls)',
+    template: '\\RequirePackage{${1:package}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\begin',
+    detail: 'Begin environment',
+    template: '\\begin{${1:env}}',
+    type: 'keyword',
+    boost: 8,
+  },
+  {
+    label: '\\end',
+    detail: 'End environment',
+    template: '\\end{${1:env}}${0}',
+    type: 'keyword',
+    boost: 4,
+  },
+  {
+    label: '\\input',
+    detail: 'Include TeX file',
+    template: '\\input{${1:file}}${0}',
+    type: 'keyword',
+    boost: 4,
+  },
+  {
+    label: '\\include',
+    detail: 'Include chapter with page break',
+    template: '\\include{${1:file}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\title',
+    detail: 'Document title',
+    template: '\\title{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\author',
+    detail: 'Document author',
+    template: '\\author{${1:Author}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\date',
+    detail: 'Document date',
+    template: '\\date{${1:\\today}}${0}',
+    type: 'function',
+  },
   { label: '\\maketitle', detail: 'Render title block', type: 'function' },
   { label: '\\tableofcontents', detail: 'Insert table of contents', type: 'function' },
-  { label: '\\bibliography', detail: 'BibTeX bibliography', template: '\\bibliography{${1:refs}}${0}', type: 'function' },
-  { label: '\\bibliographystyle', detail: 'BibTeX style', template: '\\bibliographystyle{${1:plain}}${0}', type: 'function' },
-  { label: '\\addbibresource', detail: 'BibLaTeX resource', template: '\\addbibresource{${1:refs.bib}}${0}', type: 'function' },
+  {
+    label: '\\bibliography',
+    detail: 'BibTeX bibliography',
+    template: '\\bibliography{${1:refs}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\bibliographystyle',
+    detail: 'BibTeX style',
+    template: '\\bibliographystyle{${1:plain}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\addbibresource',
+    detail: 'BibLaTeX resource',
+    template: '\\addbibresource{${1:refs.bib}}${0}',
+    type: 'function',
+  },
   { label: '\\printbibliography', detail: 'Render BibLaTeX bibliography', type: 'function' },
-  { label: '\\newcommand', detail: 'Define macro', template: '\\newcommand{\\${1:name}}{${2:definition}}${0}', type: 'keyword' },
-  { label: '\\renewcommand', detail: 'Redefine macro', template: '\\renewcommand{\\${1:name}}{${2:definition}}${0}', type: 'keyword' },
-  { label: '\\providecommand', detail: 'Define macro if absent', template: '\\providecommand{\\${1:name}}{${2:definition}}${0}', type: 'keyword' },
-  { label: '\\newenvironment', detail: 'Define environment', template: '\\newenvironment{${1:name}}{${2:begin}}{${3:end}}${0}', type: 'keyword' },
-  { label: '\\DeclareMathOperator', detail: 'Define math operator', template: '\\DeclareMathOperator{\\${1:op}}{${2:text}}${0}', type: 'keyword' },
-  { label: '\\setmainfont', detail: 'Main font (fontspec)', template: '\\setmainfont{${1:Font Name}}${0}', type: 'function' },
-  { label: '\\setsansfont', detail: 'Sans font (fontspec)', template: '\\setsansfont{${1:Font Name}}${0}', type: 'function' },
-  { label: '\\setmonofont', detail: 'Mono font (fontspec)', template: '\\setmonofont{${1:Font Name}}${0}', type: 'function' },
+  {
+    label: '\\newcommand',
+    detail: 'Define macro',
+    template: '\\newcommand{\\${1:name}}{${2:definition}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\renewcommand',
+    detail: 'Redefine macro',
+    template: '\\renewcommand{\\${1:name}}{${2:definition}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\providecommand',
+    detail: 'Define macro if absent',
+    template: '\\providecommand{\\${1:name}}{${2:definition}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\newenvironment',
+    detail: 'Define environment',
+    template: '\\newenvironment{${1:name}}{${2:begin}}{${3:end}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\DeclareMathOperator',
+    detail: 'Define math operator',
+    template: '\\DeclareMathOperator{\\${1:op}}{${2:text}}${0}',
+    type: 'keyword',
+  },
+  {
+    label: '\\setmainfont',
+    detail: 'Main font (fontspec)',
+    template: '\\setmainfont{${1:Font Name}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\setsansfont',
+    detail: 'Sans font (fontspec)',
+    template: '\\setsansfont{${1:Font Name}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\setmonofont',
+    detail: 'Mono font (fontspec)',
+    template: '\\setmonofont{${1:Font Name}}${0}',
+    type: 'function',
+  },
 
   // Sectioning
   { label: '\\part', detail: 'Part heading', template: '\\part{${1:Title}}${0}', type: 'function' },
-  { label: '\\chapter', detail: 'Chapter heading', template: '\\chapter{${1:Title}}${0}', type: 'function' },
-  { label: '\\section', detail: 'Section heading', template: '\\section{${1:Title}}${0}', type: 'function', boost: 7 },
-  { label: '\\section*', detail: 'Unnumbered section', template: '\\section*{${1:Title}}${0}', type: 'function' },
-  { label: '\\subsection', detail: 'Subsection heading', template: '\\subsection{${1:Title}}${0}', type: 'function', boost: 6 },
-  { label: '\\subsection*', detail: 'Unnumbered subsection', template: '\\subsection*{${1:Title}}${0}', type: 'function' },
-  { label: '\\subsubsection', detail: 'Subsubsection heading', template: '\\subsubsection{${1:Title}}${0}', type: 'function' },
-  { label: '\\paragraph', detail: 'Paragraph heading', template: '\\paragraph{${1:Title}}${0}', type: 'function' },
-  { label: '\\subparagraph', detail: 'Subparagraph heading', template: '\\subparagraph{${1:Title}}${0}', type: 'function' },
+  {
+    label: '\\chapter',
+    detail: 'Chapter heading',
+    template: '\\chapter{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\section',
+    detail: 'Section heading',
+    template: '\\section{${1:Title}}${0}',
+    type: 'function',
+    boost: 7,
+  },
+  {
+    label: '\\section*',
+    detail: 'Unnumbered section',
+    template: '\\section*{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\subsection',
+    detail: 'Subsection heading',
+    template: '\\subsection{${1:Title}}${0}',
+    type: 'function',
+    boost: 6,
+  },
+  {
+    label: '\\subsection*',
+    detail: 'Unnumbered subsection',
+    template: '\\subsection*{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\subsubsection',
+    detail: 'Subsubsection heading',
+    template: '\\subsubsection{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\paragraph',
+    detail: 'Paragraph heading',
+    template: '\\paragraph{${1:Title}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\subparagraph',
+    detail: 'Subparagraph heading',
+    template: '\\subparagraph{${1:Title}}${0}',
+    type: 'function',
+  },
 
   // Cross-references, citations, media
-  { label: '\\label', detail: 'Define label', template: '\\label{${1:key}}${0}', type: 'function', boost: 6 },
-  { label: '\\ref', detail: 'Reference label', template: '\\ref{${1:key}}${0}', type: 'function', boost: 6 },
-  { label: '\\eqref', detail: 'Equation reference', template: '\\eqref{${1:key}}${0}', type: 'function', boost: 4 },
-  { label: '\\pageref', detail: 'Page reference', template: '\\pageref{${1:key}}${0}', type: 'function' },
-  { label: '\\autoref', detail: 'Named reference (hyperref)', template: '\\autoref{${1:key}}${0}', type: 'function' },
-  { label: '\\cref', detail: 'Clever reference', template: '\\cref{${1:key}}${0}', type: 'function' },
-  { label: '\\Cref', detail: 'Capitalized clever reference', template: '\\Cref{${1:key}}${0}', type: 'function' },
-  { label: '\\cite', detail: 'Cite reference', template: '\\cite{${1:key}}${0}', type: 'function', boost: 6 },
-  { label: '\\citep', detail: 'Parenthetical citation (natbib)', template: '\\citep{${1:key}}${0}', type: 'function' },
-  { label: '\\citet', detail: 'Textual citation (natbib)', template: '\\citet{${1:key}}${0}', type: 'function' },
-  { label: '\\autocite', detail: 'Auto citation (biblatex)', template: '\\autocite{${1:key}}${0}', type: 'function' },
-  { label: '\\textcite', detail: 'Text citation (biblatex)', template: '\\textcite{${1:key}}${0}', type: 'function' },
-  { label: '\\includegraphics', detail: 'Insert image', template: '\\includegraphics[width=${1:0.8\\linewidth}]{${2:file}}${0}', type: 'function', boost: 5 },
-  { label: '\\href', detail: 'Hyperlink with label', template: '\\href{${1:url}}{${2:text}}${0}', type: 'function' },
+  {
+    label: '\\label',
+    detail: 'Define label',
+    template: '\\label{${1:key}}${0}',
+    type: 'function',
+    boost: 6,
+  },
+  {
+    label: '\\ref',
+    detail: 'Reference label',
+    template: '\\ref{${1:key}}${0}',
+    type: 'function',
+    boost: 6,
+  },
+  {
+    label: '\\eqref',
+    detail: 'Equation reference',
+    template: '\\eqref{${1:key}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\pageref',
+    detail: 'Page reference',
+    template: '\\pageref{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\autoref',
+    detail: 'Named reference (hyperref)',
+    template: '\\autoref{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\cref',
+    detail: 'Clever reference',
+    template: '\\cref{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\Cref',
+    detail: 'Capitalized clever reference',
+    template: '\\Cref{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\cite',
+    detail: 'Cite reference',
+    template: '\\cite{${1:key}}${0}',
+    type: 'function',
+    boost: 6,
+  },
+  {
+    label: '\\citep',
+    detail: 'Parenthetical citation (natbib)',
+    template: '\\citep{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\citet',
+    detail: 'Textual citation (natbib)',
+    template: '\\citet{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\autocite',
+    detail: 'Auto citation (biblatex)',
+    template: '\\autocite{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\textcite',
+    detail: 'Text citation (biblatex)',
+    template: '\\textcite{${1:key}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\includegraphics',
+    detail: 'Insert image',
+    template: '\\includegraphics[width=${1:0.8\\linewidth}]{${2:file}}${0}',
+    type: 'function',
+    boost: 5,
+  },
+  {
+    label: '\\href',
+    detail: 'Hyperlink with label',
+    template: '\\href{${1:url}}{${2:text}}${0}',
+    type: 'function',
+  },
   { label: '\\url', detail: 'Formatted URL', template: '\\url{${1:url}}${0}', type: 'function' },
 
   // Formatting & layout
-  { label: '\\textbf', detail: 'Bold text', template: '\\textbf{${1:text}}${0}', type: 'function', boost: 5 },
-  { label: '\\textit', detail: 'Italic text', template: '\\textit{${1:text}}${0}', type: 'function', boost: 5 },
-  { label: '\\emph', detail: 'Emphasized text', template: '\\emph{${1:text}}${0}', type: 'function', boost: 4 },
-  { label: '\\texttt', detail: 'Monospace text', template: '\\texttt{${1:code}}${0}', type: 'function', boost: 4 },
-  { label: '\\textsc', detail: 'Small caps text', template: '\\textsc{${1:text}}${0}', type: 'function' },
-  { label: '\\underline', detail: 'Underlined text', template: '\\underline{${1:text}}${0}', type: 'function' },
-  { label: '\\footnote', detail: 'Footnote', template: '\\footnote{${1:note}}${0}', type: 'function' },
-  { label: '\\caption', detail: 'Figure/table caption', template: '\\caption{${1:Caption}}${0}', type: 'function', boost: 4 },
+  {
+    label: '\\textbf',
+    detail: 'Bold text',
+    template: '\\textbf{${1:text}}${0}',
+    type: 'function',
+    boost: 5,
+  },
+  {
+    label: '\\textit',
+    detail: 'Italic text',
+    template: '\\textit{${1:text}}${0}',
+    type: 'function',
+    boost: 5,
+  },
+  {
+    label: '\\emph',
+    detail: 'Emphasized text',
+    template: '\\emph{${1:text}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\texttt',
+    detail: 'Monospace text',
+    template: '\\texttt{${1:code}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\textsc',
+    detail: 'Small caps text',
+    template: '\\textsc{${1:text}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\underline',
+    detail: 'Underlined text',
+    template: '\\underline{${1:text}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\footnote',
+    detail: 'Footnote',
+    template: '\\footnote{${1:note}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\caption',
+    detail: 'Figure/table caption',
+    template: '\\caption{${1:Caption}}${0}',
+    type: 'function',
+    boost: 4,
+  },
   { label: '\\centering', detail: 'Center float content', type: 'function' },
   { label: '\\item', detail: 'List item', type: 'function', boost: 4 },
   { label: '\\noindent', detail: 'Suppress paragraph indent', type: 'function' },
   { label: '\\newpage', detail: 'Start new page', type: 'function' },
   { label: '\\clearpage', detail: 'Flush floats & new page', type: 'function' },
-  { label: '\\vspace', detail: 'Vertical space', template: '\\vspace{${1:1em}}${0}', type: 'function' },
-  { label: '\\hspace', detail: 'Horizontal space', template: '\\hspace{${1:1em}}${0}', type: 'function' },
+  {
+    label: '\\vspace',
+    detail: 'Vertical space',
+    template: '\\vspace{${1:1em}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\hspace',
+    detail: 'Horizontal space',
+    template: '\\hspace{${1:1em}}${0}',
+    type: 'function',
+  },
   { label: '\\linewidth', detail: 'Current line width', type: 'variable' },
   { label: '\\textwidth', detail: 'Page text width', type: 'variable' },
   { label: '\\hline', detail: 'Horizontal table rule', type: 'function' },
   { label: '\\toprule', detail: 'Top booktabs rule', type: 'function' },
   { label: '\\midrule', detail: 'Middle booktabs rule', type: 'function' },
   { label: '\\bottomrule', detail: 'Bottom booktabs rule', type: 'function' },
-  { label: '\\multicolumn', detail: 'Span table columns', template: '\\multicolumn{${1:2}}{${2:c}}{${3:text}}${0}', type: 'function' },
-  { label: '\\multirow', detail: 'Span table rows', template: '\\multirow{${1:2}}{*}{${2:text}}${0}', type: 'function' },
+  {
+    label: '\\multicolumn',
+    detail: 'Span table columns',
+    template: '\\multicolumn{${1:2}}{${2:c}}{${3:text}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\multirow',
+    detail: 'Span table rows',
+    template: '\\multirow{${1:2}}{*}{${2:text}}${0}',
+    type: 'function',
+  },
   { label: '\\today', detail: 'Current date', type: 'constant' },
   { label: '\\LaTeX', detail: 'LaTeX logo', type: 'constant' },
   { label: '\\TeX', detail: 'TeX logo', type: 'constant' },
 
   // Math constructs & operators
-  { label: '\\frac', detail: 'Fraction', template: '\\frac{${1:num}}{${2:den}}${0}', type: 'function', boost: 6 },
-  { label: '\\dfrac', detail: 'Display-style fraction', template: '\\dfrac{${1:num}}{${2:den}}${0}', type: 'function' },
-  { label: '\\sqrt', detail: 'Square root', template: '\\sqrt{${1:x}}${0}', type: 'function', boost: 4 },
-  { label: '\\sum', detail: 'Summation', template: '\\sum_{${1:i=1}}^{${2:n}}${0}', type: 'operator', boost: 4 },
-  { label: '\\prod', detail: 'Product', template: '\\prod_{${1:i=1}}^{${2:n}}${0}', type: 'operator' },
-  { label: '\\int', detail: 'Integral', template: '\\int_{${1:a}}^{${2:b}}${0}', type: 'operator', boost: 4 },
+  {
+    label: '\\frac',
+    detail: 'Fraction',
+    template: '\\frac{${1:num}}{${2:den}}${0}',
+    type: 'function',
+    boost: 6,
+  },
+  {
+    label: '\\dfrac',
+    detail: 'Display-style fraction',
+    template: '\\dfrac{${1:num}}{${2:den}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\sqrt',
+    detail: 'Square root',
+    template: '\\sqrt{${1:x}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\sum',
+    detail: 'Summation',
+    template: '\\sum_{${1:i=1}}^{${2:n}}${0}',
+    type: 'operator',
+    boost: 4,
+  },
+  {
+    label: '\\prod',
+    detail: 'Product',
+    template: '\\prod_{${1:i=1}}^{${2:n}}${0}',
+    type: 'operator',
+  },
+  {
+    label: '\\int',
+    detail: 'Integral',
+    template: '\\int_{${1:a}}^{${2:b}}${0}',
+    type: 'operator',
+    boost: 4,
+  },
   { label: '\\iint', detail: 'Double integral', type: 'operator' },
   { label: '\\oint', detail: 'Contour integral', type: 'operator' },
-  { label: '\\lim', detail: 'Limit', template: '\\lim_{${1:x \\to \\infty}}${0}', type: 'operator' },
+  {
+    label: '\\lim',
+    detail: 'Limit',
+    template: '\\lim_{${1:x \\to \\infty}}${0}',
+    type: 'operator',
+  },
   { label: '\\inf', detail: 'Infimum', type: 'operator' },
   { label: '\\sup', detail: 'Supremum', type: 'operator' },
   { label: '\\max', detail: 'Maximum', type: 'operator' },
@@ -266,21 +597,58 @@ const BUILTIN_COMMANDS: readonly CommandSpec[] = [
   { label: '\\tan', detail: 'Tangent', type: 'operator' },
   { label: '\\left', detail: 'Auto-sized left delimiter', type: 'keyword' },
   { label: '\\right', detail: 'Auto-sized right delimiter', type: 'keyword' },
-  { label: '\\text', detail: 'Upright text in math', template: '\\text{${1:text}}${0}', type: 'function', boost: 4 },
-  { label: '\\mathbb', detail: 'Blackboard bold', template: '\\mathbb{${1:R}}${0}', type: 'function', boost: 4 },
-  { label: '\\mathcal', detail: 'Calligraphic math', template: '\\mathcal{${1:L}}${0}', type: 'function' },
+  {
+    label: '\\text',
+    detail: 'Upright text in math',
+    template: '\\text{${1:text}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\mathbb',
+    detail: 'Blackboard bold',
+    template: '\\mathbb{${1:R}}${0}',
+    type: 'function',
+    boost: 4,
+  },
+  {
+    label: '\\mathcal',
+    detail: 'Calligraphic math',
+    template: '\\mathcal{${1:L}}${0}',
+    type: 'function',
+  },
   { label: '\\mathbf', detail: 'Bold math', template: '\\mathbf{${1:x}}${0}', type: 'function' },
   { label: '\\mathrm', detail: 'Roman math', template: '\\mathrm{${1:d}}${0}', type: 'function' },
   { label: '\\mathit', detail: 'Italic math', template: '\\mathit{${1:x}}${0}', type: 'function' },
-  { label: '\\mathsf', detail: 'Sans-serif math', template: '\\mathsf{${1:A}}${0}', type: 'function' },
-  { label: '\\operatorname', detail: 'Inline math operator', template: '\\operatorname{${1:op}}${0}', type: 'function' },
+  {
+    label: '\\mathsf',
+    detail: 'Sans-serif math',
+    template: '\\mathsf{${1:A}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\operatorname',
+    detail: 'Inline math operator',
+    template: '\\operatorname{${1:op}}${0}',
+    type: 'function',
+  },
   { label: '\\hat', detail: 'Hat accent', template: '\\hat{${1:x}}${0}', type: 'function' },
   { label: '\\bar', detail: 'Bar accent', template: '\\bar{${1:x}}${0}', type: 'function' },
   { label: '\\tilde', detail: 'Tilde accent', template: '\\tilde{${1:x}}${0}', type: 'function' },
   { label: '\\vec', detail: 'Vector arrow', template: '\\vec{${1:v}}${0}', type: 'function' },
   { label: '\\overline', detail: 'Overline', template: '\\overline{${1:x}}${0}', type: 'function' },
-  { label: '\\underbrace', detail: 'Underbrace', template: '\\underbrace{${1:expr}}_{${2:label}}${0}', type: 'function' },
-  { label: '\\overbrace', detail: 'Overbrace', template: '\\overbrace{${1:expr}}^{${2:label}}${0}', type: 'function' },
+  {
+    label: '\\underbrace',
+    detail: 'Underbrace',
+    template: '\\underbrace{${1:expr}}_{${2:label}}${0}',
+    type: 'function',
+  },
+  {
+    label: '\\overbrace',
+    detail: 'Overbrace',
+    template: '\\overbrace{${1:expr}}^{${2:label}}${0}',
+    type: 'function',
+  },
   { label: '\\cdot', detail: 'Centered dot', type: 'operator' },
   { label: '\\cdots', detail: 'Centered ellipsis', type: 'operator' },
   { label: '\\ldots', detail: 'Baseline ellipsis', type: 'operator' },
@@ -596,8 +964,7 @@ export function extractLatexProjectSymbols(
   const styFiles: string[] = [];
   const clsFiles: string[] = [];
 
-  const normalizedOverlayPath =
-    liveOverlay && liveOverlay.path ? normalizeFilePath(liveOverlay.path) : null;
+  const normalizedOverlayPath = liveOverlay?.path ? normalizeFilePath(liveOverlay.path) : null;
   const projectEntries = new Map<string, ProjectFileEntry>();
 
   for (const [rawPath, entry] of Object.entries(files)) {
@@ -673,7 +1040,9 @@ export function extractLatexProjectSymbols(
   return {
     labels: Array.from(labels.values()).sort((a, b) => a.name.localeCompare(b.name)),
     citations: Array.from(citations.values()).sort((a, b) => a.key.localeCompare(b.key)),
-    customCommands: Array.from(customCommands.values()).sort((a, b) => a.name.localeCompare(b.name)),
+    customCommands: Array.from(customCommands.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
     customEnvironments: Array.from(customEnvironments.values()).sort((a, b) =>
       a.name.localeCompare(b.name),
     ),
@@ -758,7 +1127,10 @@ function buildBeginEnvCompletion(envName: string, detail: string, boost?: number
       const replaceTo = computeEnvReplaceTo(afterTo, to);
       const beginStart = Math.max(0, from - '\\begin{'.length);
       const before = view.state.sliceDoc(Math.max(0, beginStart - 4096), beginStart);
-      const tail = view.state.sliceDoc(replaceTo, Math.min(view.state.doc.length, replaceTo + 4096));
+      const tail = view.state.sliceDoc(
+        replaceTo,
+        Math.min(view.state.doc.length, replaceTo + 4096),
+      );
 
       if (hasMatchingEndAhead(before, tail, envName)) {
         snippet(`${envName}}\${0}`)(view, completion, from, replaceTo);
@@ -766,7 +1138,12 @@ function buildBeginEnvCompletion(envName: string, detail: string, boost?: number
       }
 
       if (LIST_ENVIRONMENTS.has(envName)) {
-        snippet(`${envName}}\n\t\\item \${0}\n\\end{${envName}}`)(view, completion, from, replaceTo);
+        snippet(`${envName}}\n\t\\item \${0}\n\\end{${envName}}`)(
+          view,
+          completion,
+          from,
+          replaceTo,
+        );
         return;
       }
 
@@ -808,7 +1185,9 @@ function buildCustomCommandCompletion(sym: LatexCustomCommandSymbol): Completion
       boost: 6,
     };
   }
-  const placeholders = Array.from({ length: sym.argCount }, (_, idx) => `{\${${idx + 1}}}`).join('');
+  const placeholders = Array.from({ length: sym.argCount }, (_, idx) => `{\${${idx + 1}}}`).join(
+    '',
+  );
   return snippetCompletion(`${sym.name}${placeholders}\${0}`, {
     label: sym.name,
     detail: `macro (${sym.file})`,
@@ -982,9 +1361,7 @@ export function createLatexCompletionSource(
     }
 
     // 6. \bibliography{...} / \addbibresource{...}
-    const bibMatch = /\\(bibliography|addbibresource)\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
-      lineBefore,
-    );
+    const bibMatch = /\\(bibliography|addbibresource)\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(lineBefore);
     if (bibMatch && isUnescapedCommandStart(lineBefore, bibMatch.index)) {
       const command = bibMatch[1];
       const typed = bibMatch[2] ?? '';
@@ -1004,9 +1381,7 @@ export function createLatexCompletionSource(
 
     // 7. \usepackage[...]{...} / \RequirePackage[...]{...}
     const pkgMatch =
-      /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(
-        lineBefore,
-      );
+      /\\(?:usepackage|RequirePackage)(?:\[[^\]]*\])?\{(?:[^}]*,)?[ \t]*([^},]*)$/.exec(lineBefore);
     if (pkgMatch && isUnescapedCommandStart(lineBefore, pkgMatch.index)) {
       const typed = pkgMatch[1] ?? '';
       const from = context.pos - typed.length;

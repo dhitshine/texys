@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CacheStats, Diagnostic } from '@texys/compiler-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticsDrawer } from '../src/components/DiagnosticsDrawer';
 
 afterEach(() => {
@@ -311,11 +311,7 @@ describe('DiagnosticsDrawer', () => {
     expect(screen.getByTestId('raw-log-output')).toHaveTextContent('old compile output');
 
     rerender(
-      <DiagnosticsDrawer
-        {...props}
-        logSessionId={2}
-        rawLogs={[banner, 'new compile output']}
-      />,
+      <DiagnosticsDrawer {...props} logSessionId={2} rawLogs={[banner, 'new compile output']} />,
     );
     act(() => {
       rafQueue.shift()?.(32);

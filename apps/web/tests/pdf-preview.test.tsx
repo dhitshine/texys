@@ -2,8 +2,8 @@
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseSyncTex, type SyncTexDocument } from '@texys/compiler-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -150,7 +150,13 @@ function createMockDoc(
         height: heightPt * scale,
         scale,
       }),
-      render: ({ canvas, viewport }: { canvas: HTMLCanvasElement; viewport: { scale: number } }) => {
+      render: ({
+        canvas,
+        viewport,
+      }: {
+        canvas: HTMLCanvasElement;
+        viewport: { scale: number };
+      }) => {
         options.onRenderStart?.(pageNumber, viewport.scale);
         const deferred = createDeferred<void>();
         const record: MockRenderCall = {
@@ -255,7 +261,8 @@ const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
   pdfjsMocks.getDocument.mockReset();
   installCanvasMocks();
-  delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+  delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver })
+    .IntersectionObserver;
   delete (globalThis as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: false,
@@ -276,7 +283,8 @@ afterEach(() => {
   if (originalIntersectionObserver) {
     globalThis.IntersectionObserver = originalIntersectionObserver;
   } else {
-    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver })
+      .IntersectionObserver;
   }
   if (originalResizeObserver) {
     globalThis.ResizeObserver = originalResizeObserver;
@@ -529,7 +537,8 @@ describe('PdfPreviewPane', () => {
       }
     }
 
-    globalThis.IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
 
     const renderOrder: number[] = [];
     const doc = createMockDoc(5, {
@@ -978,6 +987,9 @@ describe('PdfPreviewPane', () => {
       window.dispatchEvent(keyReset);
     });
     expect(keyReset.defaultPrevented).toBe(true);
-    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Fit width' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

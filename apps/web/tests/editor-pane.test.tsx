@@ -1,23 +1,24 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import {
   acceptCompletion,
   completionStatus,
   currentCompletions,
   startCompletion,
 } from '@codemirror/autocomplete';
-import { EditorView } from '@codemirror/view';
 import { forEachDiagnostic } from '@codemirror/lint';
+import { EditorView } from '@codemirror/view';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { Diagnostic } from '@texys/compiler-core';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EditorPane } from '../src/components/EditorPane';
 
 beforeAll(() => {
   // jsdom lacks layout methods CodeMirror 6 calls during measurement/scrolling
   if (!Range.prototype.getClientRects) {
-    Range.prototype.getClientRects = () => ({ length: 0, item: () => null }) as unknown as DOMRectList;
+    Range.prototype.getClientRects = () =>
+      ({ length: 0, item: () => null }) as unknown as DOMRectList;
   }
   if (!Range.prototype.getBoundingClientRect) {
     Range.prototype.getBoundingClientRect = () =>
@@ -116,7 +117,8 @@ describe('EditorPane', () => {
     expect(props.onChange).not.toHaveBeenCalled();
 
     // External update should sync doc without emitting onChange
-    const updatedContent = '\\documentclass{article}\n\\begin{document}\nUpdated externally\n\\end{document}\n';
+    const updatedContent =
+      '\\documentclass{article}\n\\begin{document}\nUpdated externally\n\\end{document}\n';
     rerender(<EditorPane {...props} content={updatedContent} />);
     expect(view.state.doc.toString()).toBe(updatedContent);
     expect(props.onChange).not.toHaveBeenCalled();
@@ -549,12 +551,7 @@ describe('EditorPane', () => {
 
     // 4. \begin snippet -> type `align` -> accept produces single matched \begin{align}...\end{align}
     rerender(
-      <EditorPane
-        {...props}
-        activePath="main.tex"
-        content={'\\beg'}
-        projectFiles={projectFiles}
-      />,
+      <EditorPane {...props} activePath="main.tex" content={'\\beg'} projectFiles={projectFiles} />,
     );
     act(() => {
       view.dispatch({ selection: { anchor: 4 } });

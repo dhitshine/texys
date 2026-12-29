@@ -1,14 +1,4 @@
 import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-} from 'react';
-import {
   ArrowsHorizontal,
   DownloadSimple,
   FilePdf,
@@ -17,22 +7,28 @@ import {
   SpinnerGap,
   WarningCircle,
 } from '@phosphor-icons/react';
-import {
-  syncTexInverse,
-  type SyncTexBox,
-  type SyncTexDocument,
-} from '@texys/compiler-core';
+import { type SyncTexBox, type SyncTexDocument, syncTexInverse } from '@texys/compiler-core';
 import {
   GlobalWorkerOptions,
-  RenderingCancelledException,
-  TextLayer,
   getDocument,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
   type PDFPageProxy,
+  RenderingCancelledException,
   type RenderTask,
+  TextLayer,
 } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {
+  type CSSProperties,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 if (pdfWorkerUrl) {
   GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -70,8 +66,8 @@ interface InFlightRender {
 type ZoomMode = 'fit-width' | 'custom';
 
 const ZOOM_PRESETS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
-const MIN_ZOOM = ZOOM_PRESETS[0]!;
-const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1]!;
+const MIN_ZOOM = ZOOM_PRESETS[0];
+const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
 const EAGER_SIZE_SCAN_LIMIT = 30;
 const MIN_OUTPUT_SCALE = 2;
@@ -145,8 +141,9 @@ function stepZoom(currentScale: number, direction: 'in' | 'out'): number {
     return next ?? MAX_ZOOM;
   }
   for (let i = ZOOM_PRESETS.length - 1; i >= 0; i -= 1) {
-    if (ZOOM_PRESETS[i]! < rounded - 0.005) {
-      return ZOOM_PRESETS[i]!;
+    const preset = ZOOM_PRESETS[i];
+    if (preset < rounded - 0.005) {
+      return preset;
     }
   }
   return MIN_ZOOM;
@@ -487,6 +484,7 @@ export function PdfPreviewPane({
   }, []);
 
   // Re-render sharply if display DPR changes (moving monitors or browser zoom).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-subscribe to matchMedia resolution query when DPR changes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncDpr = () => {
@@ -518,29 +516,24 @@ export function PdfPreviewPane({
     container.scrollTop = Math.max(0, Math.round(anchor.contentY * ratio - anchor.cursorOffsetY));
   }, [effectiveScale]);
 
-  const applyAnchoredZoom = useCallback(
-    (nextScale: number, clientX?: number, clientY?: number) => {
-      const clamped = Math.round(clampScale(nextScale) * 1000) / 1000;
-      const container = scrollContainerRef.current;
-      if (container && pagesCountRef.current > 0) {
-        const rect = container.getBoundingClientRect();
-        const cursorOffsetX =
-          clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
-        const cursorOffsetY =
-          clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
-        pendingZoomAnchorRef.current = {
-          prevScale: effectiveScaleRef.current,
-          cursorOffsetX,
-          cursorOffsetY,
-          contentX: container.scrollLeft + cursorOffsetX,
-          contentY: container.scrollTop + cursorOffsetY,
-        };
-      }
-      setZoomMode('custom');
-      setCustomScale(clamped);
-    },
-    [],
-  );
+  const applyAnchoredZoom = useCallback((nextScale: number, clientX?: number, clientY?: number) => {
+    const clamped = Math.round(clampScale(nextScale) * 1000) / 1000;
+    const container = scrollContainerRef.current;
+    if (container && pagesCountRef.current > 0) {
+      const rect = container.getBoundingClientRect();
+      const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
+      const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
+      pendingZoomAnchorRef.current = {
+        prevScale: effectiveScaleRef.current,
+        cursorOffsetX,
+        cursorOffsetY,
+        contentX: container.scrollLeft + cursorOffsetX,
+        contentY: container.scrollTop + cursorOffsetY,
+      };
+    }
+    setZoomMode('custom');
+    setCustomScale(clamped);
+  }, []);
 
   // Intercept Ctrl/Cmd + scroll wheel (and trackpad pinch) inside the PDF viewport.
   useEffect(() => {
@@ -674,6 +667,7 @@ export function PdfPreviewPane({
 
         let nextPages: PageDimension[];
         if (numPages <= EAGER_SIZE_SCAN_LIMIT) {
+          const doc = loadedDoc;
           nextPages = await Promise.all(
             Array.from({ length: numPages }, async (_, idx) => {
               const pageNumber = idx + 1;
@@ -681,7 +675,7 @@ export function PdfPreviewPane({
                 return { pageNumber: 1, widthPt: fallbackWidthPt, heightPt: fallbackHeightPt };
               }
               try {
-                const page = await loadedDoc!.getPage(pageNumber);
+                const page = await doc.getPage(pageNumber);
                 nextPageCache.set(pageNumber, page);
                 const viewport = page.getViewport({ scale: 1 });
                 return {
@@ -820,9 +814,10 @@ export function PdfPreviewPane({
     return () => {
       observer.disconnect();
     };
-  }, [pages.length, pumpRenderQueue]);
+  }, [pages, pumpRenderQueue]);
 
   // Trigger priority re-rendering whenever the loaded document version or zoom scale changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: currentRenderKey triggers re-render on zoom or DPR changes
   useEffect(() => {
     if (docVersion === 0 || pages.length === 0) return;
     pumpRenderQueue();
@@ -859,7 +854,9 @@ export function PdfPreviewPane({
         const targetTop = Math.max(
           0,
           Math.round(
-            pageEl.offsetTop + box.y * effectiveScaleRef.current - scrollContainer.clientHeight * 0.3,
+            pageEl.offsetTop +
+              box.y * effectiveScaleRef.current -
+              scrollContainer.clientHeight * 0.3,
           ),
         );
         const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
@@ -932,10 +929,7 @@ export function PdfPreviewPane({
     setZoomMode('fit-width');
   };
 
-  const handlePageDoubleClick = (
-    page: PageDimension,
-    event: MouseEvent<HTMLDivElement>,
-  ) => {
+  const handlePageDoubleClick = (page: PageDimension, event: MouseEvent<HTMLDivElement>) => {
     if (!syncTexDoc) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const xPt =
@@ -981,7 +975,7 @@ export function PdfPreviewPane({
           {hasPages ? `p. ${currentPage} / ${pages.length}` : 'p. — / —'}
         </span>
 
-        <div className="flex items-center gap-1" role="group" aria-label="Zoom controls">
+        <fieldset className="flex items-center gap-1" aria-label="Zoom controls">
           <button
             type="button"
             onClick={handleZoomOut}
@@ -1027,7 +1021,7 @@ export function PdfPreviewPane({
             <ArrowsHorizontal size={13} aria-hidden="true" />
             <span>Fit</span>
           </button>
-        </div>
+        </fieldset>
 
         <div className="flex shrink-0 items-center gap-1.5">
           {isCompiling && pdfBytes && (
@@ -1123,6 +1117,7 @@ export function PdfPreviewPane({
                   : null;
 
               return (
+                // biome-ignore lint/a11y/noStaticElementInteractions: double-click SyncTeX inverse search requires 2D pointer coordinates on the PDF page
                 <div
                   key={page.pageNumber}
                   data-testid={`pdf-page-${page.pageNumber}`}

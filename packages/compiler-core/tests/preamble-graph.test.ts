@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   computePreambleCacheKey,
   extractPreambleDependencyGraph,
+  type ProjectFileValue,
   padStrippedPreambleLines,
   sha256Hex,
-  type ProjectFileValue,
 } from '../src/index.js';
 
 describe('extractPreambleDependencyGraph', () => {
@@ -285,7 +285,9 @@ describe('extractPreambleDependencyGraph', () => {
       if (!graph.cacheable) throw new Error('expected cacheable');
 
       const depHashes = await Promise.all(
-        graph.dependencies.map(async (dep): Promise<[string, string]> => [dep, await sha256Hex(files[dep])]),
+        graph.dependencies.map(
+          async (dep): Promise<[string, string]> => [dep, await sha256Hex(files[dep])],
+        ),
       );
 
       return computePreambleCacheKey({
@@ -357,7 +359,8 @@ describe('padStrippedPreambleLines', () => {
   });
 
   it('preserves line numbers when source uses CRLF endings', () => {
-    const source = '\\documentclass{article}\r\n\\usepackage{booktabs}\r\n\\begin{document}\r\nHi\r\n';
+    const source =
+      '\\documentclass{article}\r\n\\usepackage{booktabs}\r\n\\begin{document}\r\nHi\r\n';
     const splitIndex = source.indexOf('\\begin{document}');
     const padded = padStrippedPreambleLines(source, splitIndex);
 

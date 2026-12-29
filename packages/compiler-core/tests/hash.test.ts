@@ -3,8 +3,8 @@ import {
   computeFileDelta,
   computePreambleCacheKey,
   computeProjectMerkleHash,
-  sha256Hex,
   type ProjectFileValue,
+  sha256Hex,
 } from '../src/index.js';
 
 describe('sha256Hex', () => {
@@ -81,7 +81,12 @@ describe('computeProjectMerkleHash', () => {
       'tl2026-r1',
     );
     const diffMain = await computeProjectMerkleHash(baseFiles, 'alt.tex', 'pdflatex', 'tl2026-r1');
-    const diffEngine = await computeProjectMerkleHash(baseFiles, 'main.tex', 'xelatex', 'tl2026-r1');
+    const diffEngine = await computeProjectMerkleHash(
+      baseFiles,
+      'main.tex',
+      'xelatex',
+      'tl2026-r1',
+    );
     const diffRuntime = await computeProjectMerkleHash(
       baseFiles,
       'main.tex',

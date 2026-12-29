@@ -1,20 +1,9 @@
 import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type DragEvent,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
-import {
   CaretDown,
   CaretRight,
   Check,
-  File as FileIcon,
   FileCode,
+  File as FileIcon,
   FileImage,
   FilePdf,
   FilePlus,
@@ -29,6 +18,17 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ProjectFileEntry } from '../store/project-db';
 
 export interface UploadedFileItem {
@@ -69,7 +69,13 @@ type TreeNode = FolderNode | FileNode;
 type InlineFormState =
   | { mode: 'create-file'; draft: string; error: string | null }
   | { mode: 'create-folder'; draft: string; error: string | null }
-  | { mode: 'rename'; targetPath: string; targetType: 'file' | 'folder'; draft: string; error: string | null };
+  | {
+      mode: 'rename';
+      targetPath: string;
+      targetType: 'file' | 'folder';
+      draft: string;
+      error: string | null;
+    };
 
 interface DeleteDialogState {
   path: string;
@@ -275,7 +281,9 @@ function buildTree(
   return sortNodes(rootNodes);
 }
 
-function validatePathSyntax(raw: string): { path: string; error: null } | { path: null; error: string } {
+function validatePathSyntax(
+  raw: string,
+): { path: string; error: null } | { path: null; error: string } {
   if (raw.includes('\0')) {
     return { path: null, error: 'Path cannot contain null bytes.' };
   }
@@ -416,7 +424,9 @@ function renderFileIcon(path: string) {
     return <FileImage size={15} className="shrink-0 text-ring" aria-hidden="true" />;
   }
   if (ext === '.pdf') {
-    return <FilePdf size={15} className="shrink-0 text-destructive-foreground" aria-hidden="true" />;
+    return (
+      <FilePdf size={15} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
+    );
   }
   if (FONT_EXTENSIONS.has(ext)) {
     return <TextAa size={15} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
@@ -489,7 +499,7 @@ export function FileTree({
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
-  const treeRef = useRef<HTMLUListElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const cancelDeleteBtnRef = useRef<HTMLButtonElement>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
 
@@ -536,7 +546,7 @@ export function FileTree({
         setDeleteDialog(null);
         const prev = lastFocusRef.current;
         lastFocusRef.current = null;
-        if (prev && prev.isConnected) {
+        if (prev?.isConnected) {
           prev.focus();
         }
       }
@@ -692,7 +702,8 @@ export function FileTree({
   }
 
   function requestDelete(path: string, type: 'file' | 'folder') {
-    lastFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    lastFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const allTexFiles = filePaths.filter(isTexFile);
     const affectedTexFiles =
       type === 'file'
@@ -702,8 +713,7 @@ export function FileTree({
         : allTexFiles.filter((filePath) => filePath.startsWith(`${path}/`));
 
     const isSoleTex = allTexFiles.length > 0 && affectedTexFiles.length >= allTexFiles.length;
-    const includesMainFile =
-      type === 'file' ? path === mainFile : mainFile.startsWith(`${path}/`);
+    const includesMainFile = type === 'file' ? path === mainFile : mainFile.startsWith(`${path}/`);
 
     setDeleteDialog({ path, type, isSoleTex, includesMainFile });
   }
@@ -712,7 +722,7 @@ export function FileTree({
     setDeleteDialog(null);
     const prev = lastFocusRef.current;
     lastFocusRef.current = null;
-    if (prev && prev.isConnected) {
+    if (prev?.isConnected) {
       prev.focus();
     }
   }
@@ -861,10 +871,7 @@ export function FileTree({
     }
   }
 
-  function handleTreeItemKeyDown(
-    node: TreeNode,
-    event: KeyboardEvent<HTMLButtonElement>,
-  ) {
+  function handleTreeItemKeyDown(node: TreeNode, event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       moveFocusRelative(event.currentTarget, 1);
@@ -956,13 +963,12 @@ export function FileTree({
   function renderNodes(nodes: TreeNode[], depth: number) {
     return nodes.map((node) => {
       const indentPx = 8 + depth * 12;
-      const isRenamingThis =
-        inlineForm?.mode === 'rename' && inlineForm.targetPath === node.path;
+      const isRenamingThis = inlineForm?.mode === 'rename' && inlineForm.targetPath === node.path;
 
       if (node.type === 'folder') {
         const isExpanded = !collapsedFolders.has(node.path);
         return (
-          <li key={node.path} role="none" className="flex flex-col">
+          <div key={node.path} role="none" className="flex flex-col">
             <div className="group flex min-h-7 items-center gap-0.5 rounded-sm pr-1 transition-colors duration-150 hover:bg-primary">
               <button
                 type="button"
@@ -975,9 +981,19 @@ export function FileTree({
                 className={`flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs font-medium text-foreground ${focusRingClass}`}
               >
                 {isExpanded ? (
-                  <CaretDown size={11} weight="bold" className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <CaretDown
+                    size={11}
+                    weight="bold"
+                    className="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <CaretRight size={11} weight="bold" className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <CaretRight
+                    size={11}
+                    weight="bold"
+                    className="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 )}
                 {isExpanded ? (
                   <FolderOpen size={15} className="shrink-0 text-ring" aria-hidden="true" />
@@ -1017,11 +1033,12 @@ export function FileTree({
             {isRenamingThis && renderInlineForm('Rename path', 'New folder path')}
 
             {isExpanded && node.children.length > 0 && (
-              <ul role="group" className="flex flex-col">
+              // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA tree branch group
+              <div role="group" className="flex flex-col">
                 {renderNodes(node.children, depth + 1)}
-              </ul>
+              </div>
             )}
-          </li>
+          </div>
         );
       }
 
@@ -1029,7 +1046,7 @@ export function FileTree({
       const canSetMain = isTexFile(node.path) && !node.isMain;
 
       return (
-        <li key={node.path} role="none" className="flex flex-col">
+        <div key={node.path} role="none" className="flex flex-col">
           <div
             className={`group flex min-h-7 items-center gap-0.5 rounded-sm pr-1 transition-colors duration-150 ${
               isActive ? 'bg-secondary text-foreground' : 'hover:bg-primary'
@@ -1088,12 +1105,13 @@ export function FileTree({
           </div>
 
           {isRenamingThis && renderInlineForm('Rename path', 'New file path')}
-        </li>
+        </div>
       );
     });
   }
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: drag-and-drop upload zone paired with keyboard-accessible Upload files button
     <div
       data-testid="file-tree-dropzone"
       data-drag-over={isDragOver ? 'true' : 'false'}
@@ -1160,9 +1178,14 @@ export function FileTree({
             No files yet. Create a file or upload assets below.
           </p>
         ) : (
-          <ul ref={treeRef} role="tree" aria-label="Project files" className="flex flex-col gap-0.5 px-1">
+          <div
+            ref={treeRef}
+            role="tree"
+            aria-label="Project files"
+            className="flex flex-col gap-0.5 px-1"
+          >
             {renderNodes(treeNodes, 0)}
-          </ul>
+          </div>
         )}
       </div>
 
@@ -1199,17 +1222,20 @@ export function FileTree({
       </div>
 
       {deleteDialog && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-          onClick={closeDeleteDialog}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog"
+            tabIndex={-1}
+            onClick={closeDeleteDialog}
+            className="fixed inset-0 bg-background/70"
+          />
           <div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={deleteTitleId}
             aria-describedby={deleteDescId}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
           >
             <div className="flex items-start gap-2.5">
               <WarningCircle
@@ -1226,7 +1252,10 @@ export function FileTree({
                     ? 'Cannot delete sole .tex file'
                     : `Delete ${deleteDialog.type === 'folder' ? 'folder' : 'file'}?`}
                 </h3>
-                <p id={deleteDescId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                <p
+                  id={deleteDescId}
+                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                >
                   {deleteDialog.isSoleTex ? (
                     <>
                       <span className="font-mono text-foreground">{deleteDialog.path}</span>{' '}

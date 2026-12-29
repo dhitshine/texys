@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectMeta } from '../src/store/project-db';
-import type { RemoteProjectManifest, SyncFileHash } from '../src/services/sync-types';
 import { makeConflictPath, planProjectSync } from '../src/services/sync-planner';
+import type { RemoteProjectManifest, SyncFileHash } from '../src/services/sync-types';
+import type { ProjectMeta } from '../src/store/project-db';
 
 const meta = (updatedAt = 100, id = 'p1'): ProjectMeta => ({
   id,
@@ -31,21 +31,13 @@ describe('makeConflictPath', () => {
   });
 
   it('appends numeric suffix before extension when path collides', () => {
-    const existing = [
-      'a.tex',
-      'a.conflict-20231114221320.tex',
-      'a.conflict-20231114221320-2.tex',
-    ];
+    const existing = ['a.tex', 'a.conflict-20231114221320.tex', 'a.conflict-20231114221320-2.tex'];
     expect(makeConflictPath('a.tex', existing, 1700000000000)).toBe(
       'a.conflict-20231114221320-3.tex',
     );
-    expect(
-      makeConflictPath(
-        'Makefile',
-        ['Makefile.conflict-20231114221320'],
-        1700000000000,
-      ),
-    ).toBe('Makefile.conflict-20231114221320-2');
+    expect(makeConflictPath('Makefile', ['Makefile.conflict-20231114221320'], 1700000000000)).toBe(
+      'Makefile.conflict-20231114221320-2',
+    );
   });
 });
 

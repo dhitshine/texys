@@ -1,13 +1,27 @@
+import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type KeyboardEvent,
-  type MouseEvent,
-} from 'react';
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  HighlightStyle,
+  indentOnInput,
+  syntaxHighlighting,
+} from '@codemirror/language';
+import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from '@codemirror/lint';
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
+import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state';
+import {
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view';
+import { tags } from '@lezer/highlight';
 import {
   Crosshair,
   FileCode,
@@ -17,44 +31,17 @@ import {
   X,
   XCircle,
 } from '@phosphor-icons/react';
-import {
-  acceptCompletion,
-  autocompletion,
-} from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import {
-  HighlightStyle,
-  bracketMatching,
-  foldGutter,
-  foldKeymap,
-  indentOnInput,
-  syntaxHighlighting,
-} from '@codemirror/language';
-import {
-  lintGutter,
-  setDiagnostics,
-  type Diagnostic as CmDiagnostic,
-} from '@codemirror/lint';
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
-import {
-  Annotation,
-  Compartment,
-  EditorState,
-  Prec,
-  Transaction,
-} from '@codemirror/state';
-import {
-  EditorView,
-  drawSelection,
-  dropCursor,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  highlightSpecialChars,
-  keymap,
-  lineNumbers,
-} from '@codemirror/view';
-import { tags } from '@lezer/highlight';
 import type { Diagnostic } from '@texys/compiler-core';
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ProjectFileEntry } from '../store/project-db';
 import { createLatexCompletionSource } from './latex-completion';
 import { latexLanguage } from './latex-language';
@@ -562,85 +549,83 @@ export function EditorPane({
     return map;
   }, [diagnostics]);
 
-  function buildState(doc: string, mode: ThemeMode): EditorState {
-    return EditorState.create({
-      doc,
-      extensions: [
-        lineNumbers(),
-        highlightActiveLineGutter(),
-        highlightSpecialChars(),
-        history(),
-        foldGutter(),
-        drawSelection(),
-        dropCursor(),
-        indentOnInput(),
-        bracketMatching(),
-        highlightActiveLine(),
-        highlightSelectionMatches(),
-        search({ top: true }),
-        lintGutter(),
-        autocompletion({
-          override: [latexCompletionSource],
-          activateOnTyping: true,
-          closeOnBlur: true,
-          defaultKeymap: true,
-          icons: false,
-        }),
-        EditorView.lineWrapping,
-        latexLanguage,
-        syntaxHighlighting(texHighlightStyle),
-        themeCompartmentRef.current.of(createEditorTheme(mode)),
-        Prec.highest(
-          keymap.of([
-            {
-              key: 'Tab',
-              run: acceptCompletion,
-            },
-            {
-              key: 'Mod-Enter',
-              run: () => {
-                onCompileShortcutRef.current();
-                return true;
+  const buildState = useCallback(
+    (doc: string, mode: ThemeMode): EditorState => {
+      return EditorState.create({
+        doc,
+        extensions: [
+          lineNumbers(),
+          highlightActiveLineGutter(),
+          highlightSpecialChars(),
+          history(),
+          foldGutter(),
+          drawSelection(),
+          dropCursor(),
+          indentOnInput(),
+          bracketMatching(),
+          highlightActiveLine(),
+          highlightSelectionMatches(),
+          search({ top: true }),
+          lintGutter(),
+          autocompletion({
+            override: [latexCompletionSource],
+            activateOnTyping: true,
+            closeOnBlur: true,
+            defaultKeymap: true,
+            icons: false,
+          }),
+          EditorView.lineWrapping,
+          latexLanguage,
+          syntaxHighlighting(texHighlightStyle),
+          themeCompartmentRef.current.of(createEditorTheme(mode)),
+          Prec.highest(
+            keymap.of([
+              {
+                key: 'Tab',
+                run: acceptCompletion,
               },
-            },
-            {
-              key: 'Mod-s',
-              run: () => {
-                onCompileShortcutRef.current();
-                return true;
+              {
+                key: 'Mod-Enter',
+                run: () => {
+                  onCompileShortcutRef.current();
+                  return true;
+                },
               },
-            },
-            {
-              key: 'Mod-j',
-              run: (view) => {
-                const currentPath = activePathRef.current;
-                if (!currentPath) return false;
-                const line = view.state.doc.lineAt(view.state.selection.main.head).number;
-                onSyncTexForwardRef.current(currentPath, line);
-                return true;
+              {
+                key: 'Mod-s',
+                run: () => {
+                  onCompileShortcutRef.current();
+                  return true;
+                },
               },
-            },
-          ]),
-        ),
-        keymap.of([
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...foldKeymap,
-          ...searchKeymap,
-        ]),
-        EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return;
-          const isExternal = update.transactions.some((tr) =>
-            tr.annotation(externalSyncAnnotation),
-          );
-          if (isExternal) return;
-          const currentPath = activePathRef.current;
-          if (!currentPath) return;
-          onChangeRef.current(currentPath, update.state.doc.toString());
-        }),
-      ],
-    });
-  }
+              {
+                key: 'Mod-j',
+                run: (view) => {
+                  const currentPath = activePathRef.current;
+                  if (!currentPath) return false;
+                  const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+                  onSyncTexForwardRef.current(currentPath, line);
+                  return true;
+                },
+              },
+            ]),
+          ),
+          keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap]),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged) return;
+            const isExternal = update.transactions.some((tr) =>
+              tr.annotation(externalSyncAnnotation),
+            );
+            if (isExternal) return;
+            const currentPath = activePathRef.current;
+            if (!currentPath) return;
+            onChangeRef.current(currentPath, update.state.doc.toString());
+          }),
+        ],
+      });
+    },
+    [latexCompletionSource],
+  );
 
   const hasActiveFile = activePath !== null;
 
@@ -679,8 +664,7 @@ export function EditorPane({
       viewRef.current = null;
       lastMountedPathRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasActiveFile]);
+  }, [buildState, hasActiveFile]);
 
   // Sync tab switches (resetting undo stack per file) and external content updates
   useEffect(() => {
@@ -707,18 +691,13 @@ export function EditorPane({
         selection: { anchor: clampedSelection },
         annotations: [externalSyncAnnotation.of(true), Transaction.addToHistory.of(false)],
       });
-      const cmDiagnostics = toCodeMirrorDiagnostics(
-        view.state,
-        activePath,
-        diagnosticsRef.current,
-      );
+      const cmDiagnostics = toCodeMirrorDiagnostics(view.state, activePath, diagnosticsRef.current);
       view.dispatch({
         ...setDiagnostics(view.state, cmDiagnostics),
         annotations: externalSyncAnnotation.of(true),
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePath, content]);
+  }, [activePath, buildState, content]);
 
   // Sync diagnostics into @codemirror/lint for the active file only
   useEffect(() => {
@@ -742,6 +721,7 @@ export function EditorPane({
   }, [theme]);
 
   // Ask CodeMirror to re-measure line heights/gutters whenever font size changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure CodeMirror when editorFontSize changes
   useEffect(() => {
     viewRef.current?.requestMeasure();
   }, [editorFontSize]);
@@ -807,6 +787,7 @@ export function EditorPane({
   }, [handleZoomIn, handleZoomOut, handleZoomReset]);
 
   // Apply jumpTarget only when activePath matches and nonce has not been consumed yet
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-check pending jumpTarget when file content updates
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !activePath || !jumpTarget) return;
@@ -882,7 +863,8 @@ export function EditorPane({
           className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
         >
           {openTabs.map((tabPath, index) => {
-            const isActive = activePath !== null && normalizePath(tabPath) === normalizePath(activePath);
+            const isActive =
+              activePath !== null && normalizePath(tabPath) === normalizePath(activePath);
             const basename = getBasename(tabPath);
             const label = duplicateBasenames.has(basename) ? normalizePath(tabPath) : basename;
             const severity = tabSeverityMap.get(normalizePath(tabPath));
@@ -953,8 +935,7 @@ export function EditorPane({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <div
-            role="group"
+          <fieldset
             aria-label="Editor zoom controls"
             className="flex items-center gap-0.5 rounded-sm border border-border-subtle bg-primary/60 px-0.5"
           >
@@ -988,7 +969,7 @@ export function EditorPane({
             >
               <MagnifyingGlassPlus size={12} aria-hidden="true" />
             </button>
-          </div>
+          </fieldset>
 
           <button
             type="button"

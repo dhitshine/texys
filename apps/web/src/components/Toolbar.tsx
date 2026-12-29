@@ -1,4 +1,3 @@
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowClockwise,
   CaretDown,
@@ -23,10 +22,19 @@ import {
   X,
 } from '@phosphor-icons/react';
 import type { CompileStats, TexEngine } from '@texys/compiler-core';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { resolveTeXysLinks } from '../config/links';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
 import type { SyncSnapshot } from '../services/sync-types';
 import type { ProjectMeta } from '../store/project-db';
-import { resolveTeXysLinks } from '../config/links';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -233,6 +241,7 @@ export function Toolbar({
     }
   }, [renaming]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close delete dialog when switching active project
   useEffect(() => {
     setDeleteDialogOpen(false);
   }, [activeProject.id]);
@@ -336,12 +345,22 @@ export function Toolbar({
             onClick={onBrandClick}
             className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
           >
-            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <Lightning
+              size={16}
+              weight="fill"
+              className="text-accent-foreground"
+              aria-hidden="true"
+            />
             <span>TeXys</span>
           </button>
         ) : (
           <span className="inline-flex shrink-0 items-center gap-1.5 px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground">
-            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <Lightning
+              size={16}
+              weight="fill"
+              className="text-accent-foreground"
+              aria-hidden="true"
+            />
             <span>TeXys</span>
           </span>
         )}
@@ -706,17 +725,20 @@ export function Toolbar({
       </div>
 
       {deleteDialogOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-          onClick={closeDeleteDialog}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog"
+            tabIndex={-1}
+            onClick={closeDeleteDialog}
+            className="fixed inset-0 bg-background/70"
+          />
           <div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={deleteTitleId}
             aria-describedby={deleteDescId}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
           >
             <div className="flex items-start gap-2.5">
               <WarningCircle
@@ -729,7 +751,10 @@ export function Toolbar({
                 <h2 id={deleteTitleId} className="text-sm font-semibold text-foreground">
                   Delete project?
                 </h2>
-                <p id={deleteDescId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                <p
+                  id={deleteDescId}
+                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                >
                   All files in{' '}
                   <span className="font-mono text-foreground">{activeProject.name}</span> will be
                   permanently removed from this browser.

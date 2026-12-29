@@ -1,14 +1,4 @@
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-} from 'react';
-import {
   ArrowClockwise,
   ArrowRight,
   Check,
@@ -35,6 +25,16 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import type { TexEngine } from '@texys/compiler-core';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import type { ThemeMode } from '../components/Toolbar';
@@ -45,14 +45,14 @@ import {
   importZipAsProject,
 } from '../services/project-actions';
 import {
+  type DashboardFilter,
+  type DashboardSort,
   deriveProjectSyncStatus,
   deriveSyncAccount,
   filterAndSortDashboardProjects,
-  summarizeDashboardSync,
-  type DashboardFilter,
-  type DashboardSort,
   type ProjectDashboardItem,
   type ProjectSyncBadgeState,
+  summarizeDashboardSync,
 } from '../services/project-sync-status';
 import { clearSyncConfig, loadSyncConfig, saveSyncConfig } from '../services/sync-config';
 import { createSyncStateStore, type SyncStateStore } from '../services/sync-state';
@@ -100,7 +100,10 @@ function formatTimestamp(timestamp: number): string {
   }
 }
 
-function syncBadgePresentation(state: ProjectSyncBadgeState, conflictCount: number): {
+function syncBadgePresentation(
+  state: ProjectSyncBadgeState,
+  conflictCount: number,
+): {
   label: string;
   className: string;
 } {
@@ -612,7 +615,7 @@ function ProjectsDashboard({
     if (!store) return;
     try {
       const loaded = await store.getProject(projectId);
-      if (!loaded || !loaded.files[conflictPath]) return;
+      if (!loaded?.files[conflictPath]) return;
 
       if (loaded.meta.mainFile === conflictPath) {
         const nextFiles = { ...loaded.files };
@@ -688,7 +691,12 @@ function ProjectsDashboard({
               onClick={onNavigateHome}
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
             >
-              <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+              <Lightning
+                size={16}
+                weight="fill"
+                className="text-accent-foreground"
+                aria-hidden="true"
+              />
               <span>TeXys</span>
             </button>
             <div className="h-4 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
@@ -703,12 +711,21 @@ function ProjectsDashboard({
             >
               {account ? (
                 <>
-                  <UserCircle size={15} weight="fill" className="shrink-0 text-accent-foreground" aria-hidden="true" />
+                  <UserCircle
+                    size={15}
+                    weight="fill"
+                    className="shrink-0 text-accent-foreground"
+                    aria-hidden="true"
+                  />
                   <span className="truncate font-mono">{account.username}</span>
                 </>
               ) : (
                 <>
-                  <CloudSlash size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <CloudSlash
+                    size={15}
+                    className="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                   <span className="truncate">Connect sync</span>
                 </>
               )}
@@ -821,7 +838,9 @@ function ProjectsDashboard({
               </div>
               <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                 {summaryCounts.total} project{summaryCounts.total === 1 ? '' : 's'}
-                {account ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending` : ''}
+                {account
+                  ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending`
+                  : ''}
                 {summaryCounts.conflicts > 0 ? ` · ${summaryCounts.conflicts} conflict` : ''}
                 {summaryCounts.errors > 0 ? ` · ${summaryCounts.errors} error` : ''}
                 {latestSyncedAt ? ` · Last synced ${formatTimestamp(latestSyncedAt)}` : ''}
@@ -841,8 +860,11 @@ function ProjectsDashboard({
           </div>
         </section>
 
-        <section aria-label="Filter and search projects" className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Project filters">
+        <section
+          aria-label="Filter and search projects"
+          className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+        >
+          <fieldset className="flex flex-wrap items-center gap-1.5" aria-label="Project filters">
             {filterButtons.map((btn) => {
               const selected = activeFilter === btn.id;
               return (
@@ -868,7 +890,7 @@ function ProjectsDashboard({
                 </button>
               );
             })}
-          </div>
+          </fieldset>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
@@ -1165,9 +1187,7 @@ function ProjectsDashboard({
                         type="button"
                         aria-label={`Delete ${item.meta.name}`}
                         title={
-                          canDeleteProjects
-                            ? 'Delete project'
-                            : 'At least one project is required'
+                          canDeleteProjects ? 'Delete project' : 'At least one project is required'
                         }
                         disabled={!canDeleteProjects}
                         onClick={() => setDeleteTarget(item)}
@@ -1185,23 +1205,29 @@ function ProjectsDashboard({
       </main>
 
       {createDialogOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-          onClick={() => {
-            if (!creating) setCreateDialogOpen(false);
-          }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog"
+            tabIndex={-1}
+            onClick={() => {
+              if (!creating) setCreateDialogOpen(false);
+            }}
+            className="fixed inset-0 bg-background/70"
+          />
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby={createTitleId}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
           >
             <h2 id={createTitleId} className="text-sm font-semibold text-foreground">
               New LaTeX project
             </h2>
-            <form onSubmit={(event) => void handleCreateSubmit(event)} className="mt-4 flex flex-col gap-3">
+            <form
+              onSubmit={(event) => void handleCreateSubmit(event)}
+              className="mt-4 flex flex-col gap-3"
+            >
               <div className="flex flex-col gap-1">
                 <label htmlFor={createNameId} className="text-xs font-medium text-foreground">
                   Project name
@@ -1256,17 +1282,20 @@ function ProjectsDashboard({
       )}
 
       {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4"
-          onClick={() => setDeleteTarget(null)}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog"
+            tabIndex={-1}
+            onClick={() => setDeleteTarget(null)}
+            className="fixed inset-0 bg-background/70"
+          />
           <div
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={deleteTitleId}
             aria-describedby={deleteDescId}
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
           >
             <div className="flex items-start gap-2.5">
               <WarningCircle
@@ -1279,13 +1308,14 @@ function ProjectsDashboard({
                 <h2 id={deleteTitleId} className="text-sm font-semibold text-foreground">
                   Delete project?
                 </h2>
-                <p id={deleteDescId} className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                <p
+                  id={deleteDescId}
+                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+                >
                   All files in{' '}
                   <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> will
                   be removed from this browser
-                  {account
-                    ? ' and tombstoned on WebDAV during the next sync.'
-                    : '.'}
+                  {account ? ' and tombstoned on WebDAV during the next sync.' : '.'}
                 </p>
               </div>
             </div>

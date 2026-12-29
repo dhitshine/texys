@@ -3,8 +3,8 @@ import {
   cacheRuntimeAssets,
   RUNTIME_CACHE_NAME,
   registerServiceWorker,
-  warmEditorServiceWorkerAssets,
   type ServiceWorkerContainerLike,
+  warmEditorServiceWorkerAssets,
 } from '../src/services/service-worker';
 
 function createContainer() {

@@ -7,25 +7,25 @@
  */
 
 import {
-  computePreambleCacheKey,
-  detectBiberRequired,
-  extractPreambleDependencyGraph,
-  padStrippedPreambleLines,
-  parseTexLog,
-  sha256Hex,
   type CompileRequest,
   type CompileResult,
+  computePreambleCacheKey,
   type Diagnostic,
+  detectBiberRequired,
+  extractPreambleDependencyGraph,
   type FileDelta,
   type FileDeltaEntry,
   type FormatCacheStatus,
   type ProjectFileValue,
+  padStrippedPreambleLines,
+  parseTexLog,
+  sha256Hex,
   type TexEngine,
 } from '@texys/compiler-core';
 import {
-  FormatCacheStore,
-  createOpfsOrIdbDiskBackend,
   type CachedFormatEntry,
+  createOpfsOrIdbDiskBackend,
+  FormatCacheStore,
 } from './format-cache.js';
 import {
   shouldRunAnotherTexPass,
@@ -34,23 +34,29 @@ import {
   shouldUseFormatCache,
 } from './pass-planner.js';
 import {
-  CUSTOM_FMT_PATH,
-  DEFAULT_PDFLATEX_FMT,
-  DEFAULT_XELATEX_FMT,
-  TexysVfs,
+  type BundleDepsData,
+  type BundleMeta,
+  type BusyTeXModule,
   buildMainDocBase,
   buildManifestIndex,
+  CUSTOM_FMT_PATH,
   collectAuxFiles,
   collectSideEffectFiles,
   configureTexEnvironment,
+  DEFAULT_PDFLATEX_FMT,
+  DEFAULT_XELATEX_FMT,
   destroyBusyTeXModule,
+  type EmbeddedIcuData,
   ensureDirectoryPath,
   extractAllMissingFiles,
   extractEmbeddedIcuCnvalias,
+  type FileManifest,
+  type FinalizeOutput,
   fileExists,
   getPackageFromFile,
   injectKernelCompatShim,
   injectMicrotypeWorkaround,
+  type ManifestIndex,
   normalizeProjectPath,
   readFileBytes,
   readFileUtf8,
@@ -58,13 +64,7 @@ import {
   restoreAuxFiles,
   restoreSideEffectFiles,
   snapshotWorkTree,
-  type BundleDepsData,
-  type BundleMeta,
-  type BusyTeXModule,
-  type EmbeddedIcuData,
-  type FileManifest,
-  type FinalizeOutput,
-  type ManifestIndex,
+  TexysVfs,
 } from './worker-vfs.js';
 
 const DEFAULT_MAX_RETRIES = 15;
@@ -94,7 +94,10 @@ export interface OpfsFileHandleLike {
 }
 
 export interface OpfsDirectoryHandleLike {
-  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<OpfsDirectoryHandleLike>;
+  getDirectoryHandle(
+    name: string,
+    options?: { create?: boolean },
+  ): Promise<OpfsDirectoryHandleLike>;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<OpfsFileHandleLike>;
   removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
   keys?(): AsyncIterable<string>;
@@ -250,7 +253,8 @@ export class OpfsBundleDiskCache {
       if (totalBytes + data.byteLength > this.maxBytes) {
         entries.sort((a, b) => a.lastUsedAt - b.lastUsedAt);
         while (entries.length > 0 && totalBytes + data.byteLength > this.maxBytes) {
-          const evicted = entries.shift()!;
+          const evicted = entries.shift();
+          if (!evicted) break;
           totalBytes -= evicted.byteSize;
           try {
             await bundlesDir.removeEntry(evicted.fileName);
@@ -578,7 +582,6 @@ export class TexysWorkerController {
   private manifest: FileManifest = {};
   private manifestIndex: ManifestIndex = buildManifestIndex(null);
   private packageMap: Record<string, string> = {};
-  private bundleDeps: BundleDepsData = { engines: {}, bundles: {}, deferred: [] };
   private bundleRegistry = new Set<string>();
   private verbose = false;
 
@@ -617,7 +620,6 @@ export class TexysWorkerController {
     this.manifest = msg.manifest ?? {};
     this.manifestIndex = buildManifestIndex(this.manifest);
     this.packageMap = msg.packageMapData ?? {};
-    this.bundleDeps = msg.bundleDepsData ?? { engines: {}, bundles: {}, deferred: [] };
     this.bundleRegistry = new Set(msg.bundleRegistryData ?? []);
     this.verbose = msg.verbose ?? false;
     this.deps.emit({ type: 'ready' });
@@ -766,8 +768,9 @@ export class TexysWorkerController {
 
   private finalizeVfs(vfs: TexysVfs, sig: string | null): void {
     const canUseFinalizeCache = sig !== null && !vfs.hasCustomFonts;
-    if (canUseFinalizeCache && this.finalizeCache.has(sig)) {
-      vfs.applyFinalizeOutput(this.finalizeCache.get(sig)!);
+    const cachedFinalize = canUseFinalizeCache ? this.finalizeCache.get(sig) : undefined;
+    if (cachedFinalize) {
+      vfs.applyFinalizeOutput(cachedFinalize);
       return;
     }
     vfs.finalize();
@@ -856,7 +859,12 @@ export class TexysWorkerController {
       if (params.enableLazyFS) vfs.patchForLazyLoading();
 
       for (const [bundleName, data] of params.bundlesSnapshot) {
-        vfs.mountBundle(bundleName, data, this.manifest, params.metaSnapshot.get(bundleName) ?? null);
+        vfs.mountBundle(
+          bundleName,
+          data,
+          this.manifest,
+          params.metaSnapshot.get(bundleName) ?? null,
+        );
       }
       for (const bundleName of params.deferredSnapshot) {
         if (!params.bundlesSnapshot.has(bundleName)) {
@@ -940,7 +948,9 @@ export class TexysWorkerController {
     }
   }
 
-  async handleCompile(msg: Extract<WorkerInboundMessage, { type: 'compile' }>): Promise<CompileResult> {
+  async handleCompile(
+    msg: Extract<WorkerInboundMessage, { type: 'compile' }>,
+  ): Promise<CompileResult> {
     const startMs = this.now();
     this.compileEpoch += 1;
     const currentEpoch = this.compileEpoch;
@@ -1115,8 +1125,7 @@ export class TexysWorkerController {
     }
 
     const auxKey = `${request.projectId}:${request.engine}:${normalizedMain}`;
-    const storedAux =
-      !request.forceFullRebuild ? this.auxStateByProject.get(auxKey) : undefined;
+    const storedAux = !request.forceFullRebuild ? this.auxStateByProject.get(auxKey) : undefined;
     let initialAuxFiles: Record<string, string> =
       storedAux && storedAux.runtimeKey === this.runtimeKey ? { ...storedAux.files } : {};
     let prevBibHash: string | null =
@@ -1275,8 +1284,7 @@ export class TexysWorkerController {
       // Detect Biber requirement early with an actionable error.
       const hasBcf = fileExists(fs, `${docBase}.bcf`);
       const hasBblFile =
-        fileExists(fs, `${docBase}.bbl`) ||
-        filesMap.has(normalizedMain.replace(/\.tex$/i, '.bbl'));
+        fileExists(fs, `${docBase}.bbl`) || filesMap.has(normalizedMain.replace(/\.tex$/i, '.bbl'));
       if (detectBiberRequired(texLog, hasBcf, hasBblFile)) {
         compileError =
           'This document requires Biber, which is not available in the browser engine. Use biblatex with backend=bibtex or provide a pre-generated .bbl file.';
@@ -1825,7 +1833,12 @@ export async function loadBusyTeXFactory(
       `${code}\n;return (typeof busytex === 'function' ? busytex : (self && typeof self.busytex === 'function' ? self.busytex : (globalThis && typeof globalThis.busytex === 'function' ? globalThis.busytex : (module && typeof module.exports === 'function' ? module.exports : (module && module.exports && typeof module.exports.busytex === 'function' ? module.exports.busytex : (module && module.exports && typeof module.exports.default === 'function' ? module.exports.default : (exports && typeof exports.busytex === 'function' ? exports.busytex : (exports && typeof exports.default === 'function' ? exports.default : null))))))));`,
     );
     const fakeModule: { exports: Record<string, unknown> } = { exports: {} };
-    const factory = evaluator(targetGlobal, targetGlobal, fakeModule, fakeModule.exports) as unknown;
+    const factory = evaluator(
+      targetGlobal,
+      targetGlobal,
+      fakeModule,
+      fakeModule.exports,
+    ) as unknown;
     if (typeof factory === 'function') {
       targetGlobal.busytex = factory;
       return factory as BusyTeXFactory;
@@ -1889,10 +1902,7 @@ export async function createBusyTeXModule(
           if (!icuCnvaliasCache.has(options.wasmModule)) {
             const memory = wasmInstance.exports?.memory;
             if (memory instanceof WebAssembly.Memory) {
-              icuCnvaliasCache.set(
-                options.wasmModule,
-                extractEmbeddedIcuCnvalias(memory.buffer),
-              );
+              icuCnvaliasCache.set(options.wasmModule, extractEmbeddedIcuCnvalias(memory.buffer));
             }
           }
           successCallback(wasmInstance);
@@ -2107,7 +2117,10 @@ function bootstrapWorker(): void {
 
   const bundleDiskCache = new OpfsBundleDiskCache({
     getRootDirectory: async () => {
-      if (typeof navigator === 'undefined' || typeof navigator.storage?.getDirectory !== 'function') {
+      if (
+        typeof navigator === 'undefined' ||
+        typeof navigator.storage?.getDirectory !== 'function'
+      ) {
         throw new Error('OPFS unavailable');
       }
       return (await navigator.storage.getDirectory()) as unknown as OpfsDirectoryHandleLike;
@@ -2177,7 +2190,10 @@ function bootstrapWorker(): void {
         currentRuntimeKey = msg.runtimeKey;
         verboseLogging = msg.verbose ?? false;
 
-        if (typeof navigator !== 'undefined' && typeof navigator.storage?.getDirectory === 'function') {
+        if (
+          typeof navigator !== 'undefined' &&
+          typeof navigator.storage?.getDirectory === 'function'
+        ) {
           navigator.storage
             .getDirectory()
             .then(() => {
@@ -2212,7 +2228,10 @@ function bootstrapWorker(): void {
               ? { ...result, pdf: result.pdf.slice() }
               : result;
             if (outgoingResult.pdf) transfer.push(outgoingResult.pdf.buffer);
-            emit({ type: 'compile-result', requestId: msg.requestId, result: outgoingResult }, transfer);
+            emit(
+              { type: 'compile-result', requestId: msg.requestId, result: outgoingResult },
+              transfer,
+            );
           })
           .catch((err) => {
             const error = (err as Error).message || 'Worker compile failure';

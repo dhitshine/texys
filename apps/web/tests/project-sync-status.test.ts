@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectData } from '../src/store/project-db';
-import type { ProjectSyncState, WebDavConfig } from '../src/services/sync-types';
 import {
   deriveProjectSyncStatus,
   deriveSyncAccount,
@@ -8,6 +6,8 @@ import {
   isConflictFilePath,
   summarizeDashboardSync,
 } from '../src/services/project-sync-status';
+import type { ProjectSyncState, WebDavConfig } from '../src/services/sync-types';
+import type { ProjectData } from '../src/store/project-db';
 
 const SYNC_CONFIG: WebDavConfig = {
   url: 'https://cloud.example/remote.php/dav/files/alice',
@@ -69,9 +69,9 @@ describe('project-sync-status', () => {
     };
 
     // Local-only when sync config absent
-    expect(
-      deriveProjectSyncStatus({ project, syncConfig: null, syncRecord: null }).syncState,
-    ).toBe('local-only');
+    expect(deriveProjectSyncStatus({ project, syncConfig: null, syncRecord: null }).syncState).toBe(
+      'local-only',
+    );
 
     // Unsynced when connected but never synced
     expect(
@@ -177,12 +177,22 @@ describe('project-sync-status', () => {
   it('summarizes, filters, and sorts dashboard project items', () => {
     const items = [
       deriveProjectSyncStatus({
-        project: makeProject('p1', 'Beta Thesis', { 'main.tex': 'h1' }, { updatedAt: 1000, engine: 'xelatex' }),
+        project: makeProject(
+          'p1',
+          'Beta Thesis',
+          { 'main.tex': 'h1' },
+          { updatedAt: 1000, engine: 'xelatex' },
+        ),
         syncConfig: SYNC_CONFIG,
         syncRecord: { projectId: 'p1', syncedHashes: { 'main.tex': 'h1' }, lastSyncedAt: 9000 },
       }),
       deriveProjectSyncStatus({
-        project: makeProject('p2', 'Alpha Paper', { 'main.tex': 'h2' }, { updatedAt: 3000, engine: 'pdflatex' }),
+        project: makeProject(
+          'p2',
+          'Alpha Paper',
+          { 'main.tex': 'h2' },
+          { updatedAt: 3000, engine: 'pdflatex' },
+        ),
         syncConfig: SYNC_CONFIG,
         syncRecord: null,
       }),
@@ -226,15 +236,19 @@ describe('project-sync-status', () => {
     ).toEqual(['p1', 'p3', 'p2']);
 
     expect(
-      filterAndSortDashboardProjects(items, { query: 'gamma', filter: 'conflict', sort: 'updated-desc' }).map(
-        (i) => i.meta.id,
-      ),
+      filterAndSortDashboardProjects(items, {
+        query: 'gamma',
+        filter: 'conflict',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
     ).toEqual(['p3']);
 
     expect(
-      filterAndSortDashboardProjects(items, { query: '', filter: 'xelatex', sort: 'updated-desc' }).map(
-        (i) => i.meta.id,
-      ),
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'xelatex',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
     ).toEqual(['p1']);
   });
 });

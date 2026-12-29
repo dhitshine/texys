@@ -1,4 +1,4 @@
-import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { type AnchorHTMLAttributes, type MouseEvent, useEffect, useState } from 'react';
 
 export type AppRoutePath = '/' | '/projects' | '/editor';
 
@@ -63,11 +63,7 @@ function ensurePopstateListener(): void {
   window.addEventListener('popstate', notifyListeners);
 }
 
-export function navigate(
-  path: AppRoutePath,
-  state?: RouteState,
-  options?: NavigateOptions,
-): void {
+export function navigate(path: AppRoutePath, state?: RouteState, options?: NavigateOptions): void {
   if (typeof window === 'undefined') return;
   const targetPath = normalizePath(path);
   const nextState: RouteState = state?.projectId ? { projectId: state.projectId } : {};

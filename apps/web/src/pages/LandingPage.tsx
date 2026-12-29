@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ArrowSquareOut,
   BookOpen,
@@ -18,8 +17,9 @@ import {
   UploadSimple,
   WarningCircle,
 } from '@phosphor-icons/react';
-import { Link, navigate } from '../router';
+import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { resolveTeXysLinks, type TeXysLinks } from '../config/links';
+import { Link, navigate } from '../router';
 
 export interface LandingPageProps {
   theme: 'dark' | 'light';
@@ -120,9 +120,7 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
       },
       {
         num: 3,
-        tokens: [
-          { text: 'Only changed files cross the worker:', tone: 'plain' },
-        ],
+        tokens: [{ text: 'Only changed files cross the worker:', tone: 'plain' }],
       },
       {
         num: 4,
@@ -137,9 +135,7 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
       {
         num: 5,
         highlighted: true,
-        tokens: [
-          { text: '  T_w = T_{\\text{fmt}} + T_{\\text{body}}', tone: 'math' },
-        ],
+        tokens: [{ text: '  T_w = T_{\\text{fmt}} + T_{\\text{body}}', tone: 'math' }],
       },
       {
         num: 6,
@@ -231,15 +227,11 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
       {
         num: 5,
         highlighted: true,
-        tokens: [
-          { text: 'Unicode: α, β, Ω — café & Größe.', tone: 'plain' },
-        ],
+        tokens: [{ text: 'Unicode: α, β, Ω — café & Größe.', tone: 'plain' }],
       },
       {
         num: 6,
-        tokens: [
-          { text: '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε', tone: 'math' },
-        ],
+        tokens: [{ text: '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε', tone: 'math' }],
       },
       {
         num: 7,
@@ -288,15 +280,11 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
       },
       {
         num: 12,
-        tokens: [
-          { text: '% Ctrl/Cmd+J jumps to exact PDF line', tone: 'comment' },
-        ],
+        tokens: [{ text: '% Ctrl/Cmd+J jumps to exact PDF line', tone: 'comment' }],
       },
       {
         num: 13,
-        tokens: [
-          { text: 'Warm edits keep 1-to-1 line alignment', tone: 'plain' },
-        ],
+        tokens: [{ text: 'Warm edits keep 1-to-1 line alignment', tone: 'plain' }],
       },
       {
         num: 14,
@@ -312,15 +300,14 @@ const STAGE_SCENARIOS: readonly StageScenario[] = [
       },
       {
         num: 15,
-        tokens: [
-          { text: 'Double-click any PDF line to jump back.', tone: 'plain' },
-        ],
+        tokens: [{ text: 'Double-click any PDF line to jump back.', tone: 'plain' }],
       },
     ],
     paperTitle: 'ZIP Archive Import',
     paperAuthor: 'Bidirectional SyncTeX',
     paperSection: '4. Measured Benchmarks',
-    paperBodyBefore: 'Stripped preamble lines are replaced with comment newlines to keep line numbers aligned:',
+    paperBodyBefore:
+      'Stripped preamble lines are replaced with comment newlines to keep line numbers aligned:',
     paperHighlight: 'after preamble caching via .fmt.',
     paperFormula: 'Editor line 14  <->  PDF page 1 (x: 72pt, y: 214pt)',
     paperFooterLeft: 'Ctrl/Cmd+J: editor to PDF',
@@ -445,11 +432,7 @@ function renderToneIcon(tone: CellTone) {
   }
   if (tone === 'limited') {
     return (
-      <Clock
-        size={15}
-        className="mt-0.5 shrink-0 text-warning-foreground"
-        aria-hidden="true"
-      />
+      <Clock size={15} className="mt-0.5 shrink-0 text-warning-foreground" aria-hidden="true" />
     );
   }
   return <Minus size={15} className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
@@ -460,7 +443,7 @@ function LiveTypesettingStage() {
   const [beamTick, setBeamTick] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const scenario = STAGE_SCENARIOS[activeIndex] ?? STAGE_SCENARIOS[0]!;
+  const scenario = STAGE_SCENARIOS[activeIndex] ?? STAGE_SCENARIOS[0];
 
   useEffect(() => {
     if (paused || typeof window === 'undefined') return;
@@ -505,10 +488,18 @@ function LiveTypesettingStage() {
         <div className="relative flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-primary/90 px-3.5 py-2.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tracking-tight text-foreground">
-              <Lightning size={13} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+              <Lightning
+                size={13}
+                weight="fill"
+                className="text-accent-foreground"
+                aria-hidden="true"
+              />
               <span>TeXys</span>
             </span>
-            <span className="hidden h-3.5 w-px bg-border-subtle sm:inline-block" aria-hidden="true" />
+            <span
+              className="hidden h-3.5 w-px bg-border-subtle sm:inline-block"
+              aria-hidden="true"
+            />
             <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
               {scenario.projectName}
             </span>
@@ -608,18 +599,23 @@ function LiveTypesettingStage() {
                 {scenario.codeLines.map((line) => (
                   <span
                     key={line.num}
-                    className={`block rounded-sm px-1.5 ${
-                      line.highlighted ? 'bg-primary' : ''
-                    }`}
+                    className={`block rounded-sm px-1.5 ${line.highlighted ? 'bg-primary' : ''}`}
                   >
                     <span className="mr-3 inline-block w-4 select-none text-right text-muted-foreground">
                       {line.num}
                     </span>
-                    {line.tokens.map((tok, tokIdx) => (
-                      <span key={tokIdx} className={TOKEN_TONE_CLASS[tok.tone]}>
-                        {tok.text}
-                      </span>
-                    ))}
+                    {(() => {
+                      let offset = 0;
+                      return line.tokens.map((tok) => {
+                        const key = `${line.num}:${offset}:${tok.tone}`;
+                        offset += tok.text.length;
+                        return (
+                          <span key={key} className={TOKEN_TONE_CLASS[tok.tone]}>
+                            {tok.text}
+                          </span>
+                        );
+                      });
+                    })()}
                   </span>
                 ))}
               </code>
@@ -804,7 +800,12 @@ export function LandingPage({
             href="#top"
             className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
           >
-            <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+            <Lightning
+              size={16}
+              weight="fill"
+              className="text-accent-foreground"
+              aria-hidden="true"
+            />
             <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
           </a>
 
@@ -900,8 +901,8 @@ export function LandingPage({
             </h1>
 
             <p className="texys-anim-sub mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live
-              2026 in WebAssembly inside a Web Worker and saves projects in your browser.
+              Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live 2026
+              in WebAssembly inside a Web Worker and saves projects in your browser.
             </p>
 
             <div className="texys-anim-cta mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -964,10 +965,7 @@ export function LandingPage({
           </div>
         </section>
 
-        <section
-          id="speed"
-          className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24"
-        >
+        <section id="speed" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="lg:col-span-5" ref={benchmarkRef}>
               <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
@@ -1100,7 +1098,10 @@ export function LandingPage({
                 </thead>
                 <tbody className="divide-y divide-border-subtle">
                   {COMPARISON_ROWS.map((row) => (
-                    <tr key={row.capability} className="transition-colors duration-150 hover:bg-primary/40">
+                    <tr
+                      key={row.capability}
+                      className="transition-colors duration-150 hover:bg-primary/40"
+                    >
                       <th scope="row" className="px-4 py-3.5 font-medium text-foreground">
                         {row.capability}
                       </th>
@@ -1130,10 +1131,7 @@ export function LandingPage({
           </div>
         </section>
 
-        <section
-          id="studio"
-          className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24"
-        >
+        <section id="studio" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <h2 className="max-w-2xl font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
               Built for multi-file papers and theses.
@@ -1169,9 +1167,10 @@ export function LandingPage({
                 MIT licensed and self-hostable.
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                Deploy <code className="font-mono text-foreground">apps/web/dist</code> to any static
-                host. No COOP or COEP headers are required. Set <code className="font-mono text-foreground">VITE_TEXYS_*</code> variables
-                to point at your own bundles, WASM binaries, and CTAN proxy.
+                Deploy <code className="font-mono text-foreground">apps/web/dist</code> to any
+                static host. No COOP or COEP headers are required. Set{' '}
+                <code className="font-mono text-foreground">VITE_TEXYS_*</code> variables to point
+                at your own bundles, WASM binaries, and CTAN proxy.
               </p>
             </div>
 

@@ -13,24 +13,24 @@ import {
   extractFontNames,
   listAllCachedPackages,
 } from '@siglum/engine';
-import {
-  type CacheStats,
-  type CompileCallbacks,
-  type CompileRequest,
-  type CompileResult,
-  type CompilerAdapter,
-  type FileDelta,
-  type FileDeltaEntry,
-  type ProjectFileValue,
-  type TexEngine,
+import type {
+  CacheStats,
+  CompileCallbacks,
+  CompileRequest,
+  CompileResult,
+  CompilerAdapter,
+  FileDelta,
+  FileDeltaEntry,
+  ProjectFileValue,
+  TexEngine,
 } from '@texys/compiler-core';
 import {
-  resolveTexysRuntime,
   type ResolvedTexysRuntime,
+  resolveTexysRuntime,
   type TexysRuntimeEnv,
 } from './runtime-config.js';
 import type { WorkerInboundMessage, WorkerOutboundMessage } from './texys-worker.js';
-import { normalizeProjectPath, type BundleDepsData, type FileManifest } from './worker-vfs.js';
+import { type BundleDepsData, type FileManifest, normalizeProjectPath } from './worker-vfs.js';
 
 const DEFAULT_RANGE_DEBOUNCE_MS = 10;
 const DEFAULT_RANGE_COALESCE_GAP_BYTES = 64 * 1024;
@@ -261,11 +261,11 @@ export class WasmCompilerAdapter implements CompilerAdapter {
 
     onProgress?.('loading', 'Loading compiler manifests and WASM...');
     const loadWasm =
-      this.options.loadWasmModule ??
-      ((url: string) => defaultLoadWasmModule(url, this.fetchImpl));
+      this.options.loadWasmModule ?? ((url: string) => defaultLoadWasmModule(url, this.fetchImpl));
 
+    const bundleManager = this.bundleManager;
     await Promise.all([
-      this.bundleManager.loadManifest().then(() => this.bundleManager!.loadBundleDeps()),
+      bundleManager.loadManifest().then(() => bundleManager.loadBundleDeps()),
       loadWasm(this.runtime.wasmUrl).then((mod) => {
         this.wasmModule = mod;
       }),
@@ -377,22 +377,27 @@ export class WasmCompilerAdapter implements CompilerAdapter {
         reject(new Error(event.message || 'Worker error during initialization'));
       };
 
+      const { wasmModule, runtime, bundleManager } = this;
+      if (!wasmModule || !runtime || !bundleManager) {
+        clearTimeout(timeout);
+        reject(new Error('Compiler adapter is not initialized'));
+        return;
+      }
+
       worker.postMessage({
         type: 'init',
-        wasmModule: this.wasmModule!,
+        wasmModule,
         busytexJsUrl,
-        bundlesUrl: this.runtime!.bundlesUrl,
-        runtimeKey: this.runtime!.releaseId,
-        manifest: this.bundleManager!.fileManifest ?? {},
-        packageMapData: this.bundleManager!.packageMap ?? {},
-        bundleDepsData: this.bundleManager!.bundleDeps ?? {
+        bundlesUrl: runtime.bundlesUrl,
+        runtimeKey: runtime.releaseId,
+        manifest: bundleManager.fileManifest ?? {},
+        packageMapData: bundleManager.packageMap ?? {},
+        bundleDepsData: bundleManager.bundleDeps ?? {
           engines: {},
           bundles: {},
           deferred: [],
         },
-        bundleRegistryData: this.bundleManager!.bundleRegistry
-          ? [...this.bundleManager!.bundleRegistry]
-          : [],
+        bundleRegistryData: bundleManager.bundleRegistry ? [...bundleManager.bundleRegistry] : [],
         verbose: this.options.verbose ?? false,
       });
     });
@@ -834,16 +839,21 @@ export class WasmCompilerAdapter implements CompilerAdapter {
             }
           }
 
-          const { bundles } = this.bundleManager!.checkPackages(mainSource, request.engine);
+          const bundleManager = this.bundleManager;
+          const ctanFetcher = this.ctanFetcher;
+          if (!bundleManager || !ctanFetcher) {
+            throw new Error('Compiler adapter is not initialized');
+          }
+
+          const { bundles } = bundleManager.checkPackages(mainSource, request.engine);
           const eagerBundles = this.getEagerBundles(request.engine);
-          const { ctanPackages, additionalBundles = [] } =
-            this.bundleManager!.prescanForCtanPackages(
-              mainSource,
-              request.engine,
-              additionalFiles,
-              normalizedMain,
-              bundles,
-            );
+          const { ctanPackages, additionalBundles = [] } = bundleManager.prescanForCtanPackages(
+            mainSource,
+            request.engine,
+            additionalFiles,
+            normalizedMain,
+            bundles,
+          );
 
           if (this.enableCtan) {
             const pendingCtan = [...ctanPackages];
@@ -854,7 +864,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
                 return token.length === 0 || !localFontTokens.has(token);
               });
               if (fontNames.length > 0) {
-                const { packages } = await this.ctanFetcher!.resolveFontPackages(fontNames);
+                const { packages } = await ctanFetcher.resolveFontPackages(fontNames);
                 assertActive();
                 for (const pkg of packages) {
                   if (!pendingCtan.includes(pkg)) pendingCtan.push(pkg);
@@ -863,9 +873,9 @@ export class WasmCompilerAdapter implements CompilerAdapter {
             }
             if (pendingCtan.length > 0) {
               callbacks?.onProgress?.('ctan', `Fetching packages (${pendingCtan.join(', ')})...`);
-              await this.ctanFetcher!.batchFetchPackages(pendingCtan, { concurrency: 1 }).catch(
-                () => undefined,
-              );
+              await ctanFetcher
+                .batchFetchPackages(pendingCtan, { concurrency: 1 })
+                .catch(() => undefined);
               assertActive();
             }
           }
@@ -876,10 +886,10 @@ export class WasmCompilerAdapter implements CompilerAdapter {
           }
 
           const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
-          const deferredBundleNames = (this.bundleManager!.bundleDeps?.deferred ?? []).filter(
+          const deferredBundleNames = (bundleManager.bundleDeps?.deferred ?? []).filter(
             (b) => !eagerBundles.includes(b) && !(request.engine === 'xelatex' && b === 'cm-super'),
           );
-          const ctanFiles = this.ctanFetcher!.getCachedFiles();
+          const ctanFiles = ctanFetcher.getCachedFiles();
           const requestId = String(++this.nextRequestId);
 
           if (this.pendingPreCompile?.generation === myGen) {
@@ -952,11 +962,12 @@ export class WasmCompilerAdapter implements CompilerAdapter {
   }
 
   async clearCache(scope: 'formats' | 'all' = 'all'): Promise<void> {
-    if (this.worker && this.workerReady) {
+    const worker = this.worker;
+    if (worker && this.workerReady) {
       const requestId = String(++this.nextRequestId);
       await new Promise<void>((resolve, reject) => {
         this.pendingClearCache.set(requestId, { resolve, reject });
-        this.worker!.postMessage({ type: 'clear-cache', requestId, scope });
+        worker.postMessage({ type: 'clear-cache', requestId, scope });
       });
     }
 
@@ -976,7 +987,8 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     let formatCount = 0;
     let workerBundleBytes = 0;
 
-    if (this.worker && this.workerReady) {
+    const worker = this.worker;
+    if (worker && this.workerReady) {
       const requestId = String(++this.nextRequestId);
       const workerStats = await new Promise<{
         formatBytes: number;
@@ -984,7 +996,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
         bundleBytes: number;
       }>((resolve) => {
         this.pendingCacheStats.set(requestId, { resolve });
-        this.worker!.postMessage({ type: 'cache-stats', requestId });
+        worker.postMessage({ type: 'cache-stats', requestId });
       });
       formatBytes = workerStats.formatBytes;
       formatCount = workerStats.formatCount;

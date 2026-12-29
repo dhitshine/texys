@@ -1,18 +1,18 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@texys/compiler-core';
-import { createWebDavClient, type WebDavClient } from '../src/services/webdav-client';
-import type { ProjectData, ProjectMeta } from '../src/store/project-db';
-import { createProjectStore } from '../src/store/project-db';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSyncStateStore } from '../src/services/sync-state';
+import { createWebDavClient, type WebDavClient } from '../src/services/webdav-client';
 import {
-  SYNC_INDEX_PATH,
-  SYNC_ROOT_FOLDER,
   createDebouncedSyncScheduler,
   createWebDavSyncEngine,
   projectFilePath,
   projectManifestPath,
+  SYNC_INDEX_PATH,
+  SYNC_ROOT_FOLDER,
 } from '../src/services/webdav-sync';
+import type { ProjectData, ProjectMeta } from '../src/store/project-db';
+import { createProjectStore } from '../src/store/project-db';
 
 const NOW = 1700000000000;
 
@@ -105,7 +105,17 @@ describe('webdav sync path helpers', () => {
     for (const id of ['', '.', '..', 'a/b', 'a b', 'a\\b']) {
       expect(() => projectManifestPath(id)).toThrow('Invalid sync project id');
     }
-    for (const filePath of ['', '.', '..', 'a//b', '/a.tex', 'a/', '../a.tex', 'a/../b.tex', 'a\0b.tex']) {
+    for (const filePath of [
+      '',
+      '.',
+      '..',
+      'a//b',
+      '/a.tex',
+      'a/',
+      '../a.tex',
+      'a/../b.tex',
+      'a\0b.tex',
+    ]) {
       expect(() => projectFilePath('p1', filePath)).toThrow('Invalid sync file path');
     }
   });
@@ -135,7 +145,9 @@ describe('webdav sync engine', () => {
     expect(client.files.get('texys-sync/p1/files/main.tex')).toBe('hello');
     expect(client.contentTypes.get(SYNC_INDEX_PATH)).toBe('application/json');
     expect(client.contentTypes.get('texys-sync/p1/manifest.json')).toBe('application/json');
-    expect(client.contentTypes.get('texys-sync/p1/files/main.tex')).toBe('text/plain; charset=utf-8');
+    expect(client.contentTypes.get('texys-sync/p1/files/main.tex')).toBe(
+      'text/plain; charset=utf-8',
+    );
 
     const manifest = JSON.parse(client.files.get(projectManifestPath('p1')) as string);
     expect(manifest).toEqual({
@@ -184,7 +196,9 @@ describe('webdav sync engine', () => {
     const summary = await engine.syncAll();
     expect(summary.errors).toEqual([]);
     expect(client.files.has('texys-sync/p1/files/font.bin')).toBe(true);
-    expect(client.contentTypes.get('texys-sync/p1/files/font.bin')).toBe('application/octet-stream');
+    expect(client.contentTypes.get('texys-sync/p1/files/font.bin')).toBe(
+      'application/octet-stream',
+    );
     expect(Array.from(client.files.get('texys-sync/p1/files/font.bin') as Uint8Array)).toEqual([
       0, 1, 2, 255,
     ]);
@@ -260,9 +274,7 @@ describe('webdav sync engine', () => {
     const putUrls = fetchImpl.mock.calls
       .filter(([, init]) => init?.method === 'PUT')
       .map(([input]) => String(input));
-    expect(putUrls).toContain(
-      'https://cloud.example/dav/texys-sync/p1/files/chapters/a%20b.tex',
-    );
+    expect(putUrls).toContain('https://cloud.example/dav/texys-sync/p1/files/chapters/a%20b.tex');
     expect(putUrls.some((url) => url.includes('%2520'))).toBe(false);
   });
 
@@ -329,9 +341,7 @@ describe('webdav sync engine', () => {
     const remoteHash = await sha256Hex('remote2');
     const baseHash = await sha256Hex('base1');
 
-    await store.saveProject(
-      await makeProject('p1', { 'main.tex': 'local2' }, { updatedAt: 200 }),
-    );
+    await store.saveProject(await makeProject('p1', { 'main.tex': 'local2' }, { updatedAt: 200 }));
     await stateStore.put({
       projectId: 'p1',
       syncedHashes: { 'main.tex': baseHash },

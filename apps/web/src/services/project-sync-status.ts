@@ -1,12 +1,7 @@
 import type { ProjectData, ProjectMeta } from '../store/project-db.js';
 import type { ProjectSyncState, WebDavConfig } from './sync-types.js';
 
-export type ProjectSyncBadgeState =
-  | 'local-only'
-  | 'synced'
-  | 'unsynced'
-  | 'conflict'
-  | 'error';
+export type ProjectSyncBadgeState = 'local-only' | 'synced' | 'unsynced' | 'conflict' | 'error';
 
 export interface SyncAccountIdentity {
   username: string;
@@ -34,14 +29,7 @@ export interface DashboardSyncSummaryCounts {
 }
 
 export type DashboardFilter =
-  | 'all'
-  | 'synced'
-  | 'unsynced'
-  | 'conflict'
-  | 'local-only'
-  | 'error'
-  | 'pdflatex'
-  | 'xelatex';
+  'all' | 'synced' | 'unsynced' | 'conflict' | 'local-only' | 'error' | 'pdflatex' | 'xelatex';
 
 export type DashboardSort = 'updated-desc' | 'name-asc' | 'synced-desc';
 
@@ -188,12 +176,7 @@ export function filterAndSortDashboardProjects(
     }
 
     if (!trimmedQuery) return true;
-    const haystack = [
-      item.meta.name,
-      item.meta.mainFile,
-      item.meta.engine,
-      ...item.conflictFiles,
-    ]
+    const haystack = [item.meta.name, item.meta.mainFile, item.meta.engine, ...item.conflictFiles]
       .join(' ')
       .toLowerCase();
     return haystack.includes(trimmedQuery);

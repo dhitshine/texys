@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { highlightTree, tags } from '@lezer/highlight';
+import { describe, expect, it } from 'vitest';
 import { latexLanguage } from '../src/components/latex-language';
 
 interface StyledSpan {

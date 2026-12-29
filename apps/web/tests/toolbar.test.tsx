@@ -3,12 +3,12 @@ import { resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompileStats } from '@texys/compiler-core';
-import type { ProjectMeta } from '../src/store/project-db';
-import { Toolbar, type ToolbarProps } from '../src/components/Toolbar';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SplitWorkspace } from '../src/components/SplitWorkspace';
 import { ToastProvider, useToast } from '../src/components/ToastProvider';
+import { Toolbar, type ToolbarProps } from '../src/components/Toolbar';
+import type { ProjectMeta } from '../src/store/project-db';
 
 afterEach(() => {
   cleanup();
@@ -262,7 +262,9 @@ describe('Toolbar', () => {
     expect(describedBy).toBeTruthy();
     expect(document.getElementById(labelledBy as string)).toHaveTextContent(/Delete project/i);
     expect(document.getElementById(describedBy as string)).toHaveTextContent('Quantum Notes');
-    expect(document.getElementById(describedBy as string)).toHaveTextContent(/permanently removed/i);
+    expect(document.getElementById(describedBy as string)).toHaveTextContent(
+      /permanently removed/i,
+    );
 
     const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
     expect(cancelBtn).toHaveFocus();
@@ -273,7 +275,9 @@ describe('Toolbar', () => {
 
     await user.click(menuTrigger);
     await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+    );
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(props.onDeleteProject).not.toHaveBeenCalled();
     expect(menuTrigger).toHaveFocus();
@@ -481,22 +485,30 @@ describe('SplitWorkspace', () => {
   });
 });
 
-describe('ToastProvider', () => {
-  function ToastHarness({ onUndo }: { onUndo: () => void }) {
-    const { showToast } = useToast();
-    return (
-      <div>
-        <button type="button" onClick={() => showToast({ message: 'File deleted', action: { label: 'Undo', onClick: onUndo } })}>
-          Trigger Undo Toast
-        </button>
-        <button type="button" onClick={() => showToast({ message: 'Saved project', variant: 'success' })}>
-          Trigger Auto Toast
-        </button>
-        <input aria-label="Editor input" />
-      </div>
-    );
-  }
+function ToastHarness({ onUndo }: { onUndo: () => void }) {
+  const { showToast } = useToast();
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() =>
+          showToast({ message: 'File deleted', action: { label: 'Undo', onClick: onUndo } })
+        }
+      >
+        Trigger Undo Toast
+      </button>
+      <button
+        type="button"
+        onClick={() => showToast({ message: 'Saved project', variant: 'success' })}
+      >
+        Trigger Auto Toast
+      </button>
+      <input aria-label="Editor input" />
+    </div>
+  );
+}
 
+describe('ToastProvider', () => {
   it('announces politely, never steals focus, auto-dismisses after 4s, and supports Undo + manual dismiss', () => {
     vi.useFakeTimers();
     const onUndo = vi.fn();
@@ -636,23 +648,91 @@ describe('Design tokens WCAG AA contrast', () => {
       );
 
       const pairs: Array<[string, [number, number, number], [number, number, number]]> = [
-        ['foreground on background', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-background'])],
-        ['foreground on card', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-card'])],
-        ['foreground on primary', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-primary'])],
-        ['foreground on secondary', hexToRgb(tokens['--color-foreground']), hexToRgb(tokens['--color-secondary'])],
-        ['muted-foreground on background', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-background'])],
-        ['muted-foreground on card', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-card'])],
-        ['muted-foreground on primary', hexToRgb(tokens['--color-muted-foreground']), hexToRgb(tokens['--color-primary'])],
-        ['on-accent on accent (Compile button)', hexToRgb(tokens['--color-on-accent']), hexToRgb(tokens['--color-accent'])],
-        ['on-destructive on destructive (Cancel button)', hexToRgb(tokens['--color-on-destructive']), hexToRgb(tokens['--color-destructive'])],
-        ['accent-foreground on card (toast/icon)', hexToRgb(tokens['--color-accent-foreground']), hexToRgb(tokens['--color-card'])],
-        ['accent-foreground on primary (status pill)', hexToRgb(tokens['--color-accent-foreground']), hexToRgb(tokens['--color-primary'])],
-        ['destructive-foreground on card (Delete menu item)', hexToRgb(tokens['--color-destructive-foreground']), hexToRgb(tokens['--color-card'])],
-        ['destructive-foreground on destructive/10 pill/hover', hexToRgb(tokens['--color-destructive-foreground']), destructiveTintOverCard],
-        ['warning-foreground on card (toast/warning)', hexToRgb(tokens['--color-warning-foreground']), hexToRgb(tokens['--color-card'])],
-        ['warning-foreground on primary (warning pill)', hexToRgb(tokens['--color-warning-foreground']), hexToRgb(tokens['--color-primary'])],
-        ['ring on primary (Toast Undo button)', hexToRgb(tokens['--color-ring']), hexToRgb(tokens['--color-primary'])],
-        ['ring on secondary (Toast Undo hover)', hexToRgb(tokens['--color-ring']), hexToRgb(tokens['--color-secondary'])],
+        [
+          'foreground on background',
+          hexToRgb(tokens['--color-foreground']),
+          hexToRgb(tokens['--color-background']),
+        ],
+        [
+          'foreground on card',
+          hexToRgb(tokens['--color-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'foreground on primary',
+          hexToRgb(tokens['--color-foreground']),
+          hexToRgb(tokens['--color-primary']),
+        ],
+        [
+          'foreground on secondary',
+          hexToRgb(tokens['--color-foreground']),
+          hexToRgb(tokens['--color-secondary']),
+        ],
+        [
+          'muted-foreground on background',
+          hexToRgb(tokens['--color-muted-foreground']),
+          hexToRgb(tokens['--color-background']),
+        ],
+        [
+          'muted-foreground on card',
+          hexToRgb(tokens['--color-muted-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'muted-foreground on primary',
+          hexToRgb(tokens['--color-muted-foreground']),
+          hexToRgb(tokens['--color-primary']),
+        ],
+        [
+          'on-accent on accent (Compile button)',
+          hexToRgb(tokens['--color-on-accent']),
+          hexToRgb(tokens['--color-accent']),
+        ],
+        [
+          'on-destructive on destructive (Cancel button)',
+          hexToRgb(tokens['--color-on-destructive']),
+          hexToRgb(tokens['--color-destructive']),
+        ],
+        [
+          'accent-foreground on card (toast/icon)',
+          hexToRgb(tokens['--color-accent-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'accent-foreground on primary (status pill)',
+          hexToRgb(tokens['--color-accent-foreground']),
+          hexToRgb(tokens['--color-primary']),
+        ],
+        [
+          'destructive-foreground on card (Delete menu item)',
+          hexToRgb(tokens['--color-destructive-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'destructive-foreground on destructive/10 pill/hover',
+          hexToRgb(tokens['--color-destructive-foreground']),
+          destructiveTintOverCard,
+        ],
+        [
+          'warning-foreground on card (toast/warning)',
+          hexToRgb(tokens['--color-warning-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'warning-foreground on primary (warning pill)',
+          hexToRgb(tokens['--color-warning-foreground']),
+          hexToRgb(tokens['--color-primary']),
+        ],
+        [
+          'ring on primary (Toast Undo button)',
+          hexToRgb(tokens['--color-ring']),
+          hexToRgb(tokens['--color-primary']),
+        ],
+        [
+          'ring on secondary (Toast Undo hover)',
+          hexToRgb(tokens['--color-ring']),
+          hexToRgb(tokens['--color-secondary']),
+        ],
       ];
 
       for (const [label, fg, bg] of pairs) {

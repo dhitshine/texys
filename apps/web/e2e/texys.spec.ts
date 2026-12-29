@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 
 const DOC_END_SHORTCUT = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
@@ -25,7 +25,10 @@ async function assertNoHorizontalOverflow(page: Page, label: string): Promise<vo
   ).toBeLessThanOrEqual(metrics.innerWidth);
 }
 
-async function waitForCompileSuccess(page: Page, timeout = 90_000): Promise<{
+async function waitForCompileSuccess(
+  page: Page,
+  timeout = 90_000,
+): Promise<{
   text: string;
   title: string;
   ms: number;
@@ -157,9 +160,10 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     const heavyRequests = requestedUrls.filter((url) =>
       /busytex\.wasm|pdf\.worker|EditorPage-/i.test(url),
     );
-    expect(heavyRequests, `Unexpected heavy bundles loaded on /: ${heavyRequests.join(', ')}`).toEqual(
-      [],
-    );
+    expect(
+      heavyRequests,
+      `Unexpected heavy bundles loaded on /: ${heavyRequests.join(', ')}`,
+    ).toEqual([]);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('link', { name: /Start Writing/i }).click();
@@ -249,7 +253,9 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     // Verify supersampled crisp canvas backing store (>= 2x CSS width) and isolated pane zoom
     const canvasResolution = await page.evaluate(() => {
-      const canvas = document.querySelector('[data-testid="pdf-page-1"] canvas') as HTMLCanvasElement | null;
+      const canvas = document.querySelector(
+        '[data-testid="pdf-page-1"] canvas',
+      ) as HTMLCanvasElement | null;
       if (!canvas) return null;
       const rect = canvas.getBoundingClientRect();
       return {
@@ -375,17 +381,17 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       buffer: Buffer.from(zipBytes),
     });
 
-    await expect(
-      page.locator('select[aria-label="Active project"] option:checked'),
-    ).toHaveText('zip-sample');
+    await expect(page.locator('select[aria-label="Active project"] option:checked')).toHaveText(
+      'zip-sample',
+    );
     await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
     await expect(page.getByLabel('Main TeX file')).toHaveValue('main.tex');
 
     await expect(page.getByRole('treeitem', { name: 'main.tex' })).toBeVisible();
     await expect(page.getByRole('treeitem', { name: 'intro.tex' })).toBeVisible();
-    await expect(page.getByRole('treeitem', { name: /__MACOSX|\._main|\.DS_Store|traversal/i })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole('treeitem', { name: /__MACOSX|\._main|\.DS_Store|traversal/i }),
+    ).toHaveCount(0);
 
     await waitForCompileSuccess(page);
 
@@ -401,9 +407,10 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await assertNoHorizontalOverflow(page, '/editor @ 1280x800');
 
-    expect(pageErrors, `Uncaught pageerrors: ${pageErrors.map((e) => e.message).join('; ')}`).toEqual(
-      [],
-    );
+    expect(
+      pageErrors,
+      `Uncaught pageerrors: ${pageErrors.map((e) => e.message).join('; ')}`,
+    ).toEqual([]);
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
   });
 

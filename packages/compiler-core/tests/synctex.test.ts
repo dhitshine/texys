@@ -175,14 +175,7 @@ describe('parseSyncTex / syncTexForward / syncTexInverse', () => {
     });
 
     // Inverse hit inside line 16's box resolves back to chapters/ch1.tex:16
-    expect(
-      syncTexInverse(
-        doc,
-        1,
-        5242880 / 65536 + 2,
-        10485760 / 65536 - 2,
-      ),
-    ).toEqual({
+    expect(syncTexInverse(doc, 1, 5242880 / 65536 + 2, 10485760 / 65536 - 2)).toEqual({
       file: 'chapters/ch1.tex',
       line: 16,
       column: 0,

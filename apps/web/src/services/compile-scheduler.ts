@@ -1,8 +1,8 @@
 import {
-  computeFileDelta,
-  computeProjectMerkleHash,
   type CompileResult,
   type CompilerAdapter,
+  computeFileDelta,
+  computeProjectMerkleHash,
   type ProjectFileValue,
 } from '@texys/compiler-core';
 import type { ProjectData } from '../store/project-db.js';

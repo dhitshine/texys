@@ -1,10 +1,15 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256Hex } from '@texys/compiler-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SyncSummary } from '../src/services/sync-types';
-import type { ProjectData, ProjectFileEntry, ProjectMeta, ProjectStore } from '../src/store/project-db';
+import type {
+  ProjectData,
+  ProjectFileEntry,
+  ProjectMeta,
+  ProjectStore,
+} from '../src/store/project-db';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -572,7 +577,9 @@ describe('EditorPage regressions', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete paper.tex' }));
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
 
     expect(storeState.deleteFileSpy).not.toHaveBeenCalled();
 
@@ -611,7 +618,9 @@ describe('EditorPage regressions', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();

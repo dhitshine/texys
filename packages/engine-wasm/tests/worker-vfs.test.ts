@@ -1,24 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
+import { type BusyTeXFactory, createBusyTeXModule } from '../src/texys-worker.js';
 import {
+  type BusyTeXModule,
+  configureTexEnvironment,
+  type EmscriptenFS,
+  extractEmbeddedIcuCnvalias,
   ICU_DATA_ROOT,
   TexysVfs,
-  configureTexEnvironment,
-  extractEmbeddedIcuCnvalias,
-  type BusyTeXModule,
-  type EmscriptenFS,
 } from '../src/worker-vfs.js';
-import { createBusyTeXModule, type BusyTeXFactory } from '../src/texys-worker.js';
 
-function buildSyntheticIcuBuffer(options: {
-  prefix?: string | null;
-  hdrSize?: number;
-  tocCount?: number;
-  sectionWordCounts?: number[];
-  dataOffset?: number;
-  truncateBytes?: number;
-  bigEndian?: boolean;
-  format?: [number, number, number, number];
-} = {}): { buffer: ArrayBuffer; expectedBytes: Uint8Array } {
+function buildSyntheticIcuBuffer(
+  options: {
+    prefix?: string | null;
+    hdrSize?: number;
+    tocCount?: number;
+    sectionWordCounts?: number[];
+    dataOffset?: number;
+    truncateBytes?: number;
+    bigEndian?: boolean;
+    format?: [number, number, number, number];
+  } = {},
+): { buffer: ArrayBuffer; expectedBytes: Uint8Array } {
   const prefix = options.prefix === undefined ? 'icudt78l' : options.prefix;
   const hdrSize = options.hdrSize ?? 24;
   const sectionWordCounts = options.sectionWordCounts ?? [2, 3, 1, 2, 1, 1, 2, 1];
@@ -31,7 +33,8 @@ function buildSyntheticIcuBuffer(options: {
   const tableBytes = (tocCount + 1) * 4;
   const totalBytes = hdrSize + tableBytes + sectionBytes;
 
-  const suffix = prefix === null ? new Uint8Array(0) : new TextEncoder().encode(`${prefix}/cnvalias.icu\0`);
+  const suffix =
+    prefix === null ? new Uint8Array(0) : new TextEncoder().encode(`${prefix}/cnvalias.icu\0`);
   const rawLength = dataOffset + totalBytes + 16 + suffix.length - (options.truncateBytes ?? 0);
   const buffer = new ArrayBuffer(Math.max(0, rawLength));
   const u8 = new Uint8Array(buffer);
@@ -65,7 +68,9 @@ function buildSyntheticIcuBuffer(options: {
   }
 
   const expectedBytes =
-    dataOffset + totalBytes <= u8.length ? u8.slice(dataOffset, dataOffset + totalBytes) : new Uint8Array(0);
+    dataOffset + totalBytes <= u8.length
+      ? u8.slice(dataOffset, dataOffset + totalBytes)
+      : new Uint8Array(0);
   return { buffer, expectedBytes };
 }
 
@@ -149,7 +154,10 @@ describe('ICU cnvalias extraction & VFS injection', () => {
   });
 
   it('supports other ICU package versions and endianness markers in prefix', () => {
-    const { buffer, expectedBytes } = buildSyntheticIcuBuffer({ prefix: 'icudt81b', dataOffset: 128 });
+    const { buffer, expectedBytes } = buildSyntheticIcuBuffer({
+      prefix: 'icudt81b',
+      dataOffset: 128,
+    });
     const extracted = extractEmbeddedIcuCnvalias(buffer);
     expect(extracted).not.toBeNull();
     expect(extracted!.prefix).toBe('icudt81b');
@@ -165,9 +173,7 @@ describe('ICU cnvalias extraction & VFS injection', () => {
     expect(
       extractEmbeddedIcuCnvalias(buildSyntheticIcuBuffer({ truncateBytes: 1 }).buffer),
     ).toBeNull();
-    expect(
-      extractEmbeddedIcuCnvalias(buildSyntheticIcuBuffer({ hdrSize: 16 }).buffer),
-    ).toBeNull();
+    expect(extractEmbeddedIcuCnvalias(buildSyntheticIcuBuffer({ hdrSize: 16 }).buffer)).toBeNull();
     expect(
       extractEmbeddedIcuCnvalias(
         buildSyntheticIcuBuffer({ tocCount: 4, sectionWordCounts: [1, 1, 1, 1] }).buffer,
@@ -186,8 +192,8 @@ describe('ICU cnvalias extraction & VFS injection', () => {
   it('sets ICU_DATA=/texlive/icu in configureTexEnvironment', () => {
     const env: Record<string, string> = {};
     configureTexEnvironment(env);
-    expect(env['ICU_DATA']).toBe(ICU_DATA_ROOT);
-    expect(env['ICU_DATA']).toBe('/texlive/icu');
+    expect(env.ICU_DATA).toBe(ICU_DATA_ROOT);
+    expect(env.ICU_DATA).toBe('/texlive/icu');
   });
 
   it('writes /texlive/icu/<prefix>/cnvalias.icu during both finalize() and applyFinalizeOutput()', () => {

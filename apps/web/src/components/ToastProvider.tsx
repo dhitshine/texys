@@ -1,14 +1,14 @@
+import { CheckCircle, Info, WarningCircle, X } from '@phosphor-icons/react';
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react';
-import { CheckCircle, Info, WarningCircle, X } from '@phosphor-icons/react';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
@@ -89,7 +89,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const showToast = useCallback(
-    ({ message, variant = 'info', durationMs = DEFAULT_TOAST_DURATION_MS, action }: ToastOptions) => {
+    ({
+      message,
+      variant = 'info',
+      durationMs = DEFAULT_TOAST_DURATION_MS,
+      action,
+    }: ToastOptions) => {
       const id = `toast-${nextIdRef.current++}`;
       const nextToast: ToastItem = { id, message, variant, action };
       setToasts((prev) => [...prev, nextToast]);
@@ -125,8 +130,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      <div
-        role="region"
+      <section
         aria-label="Notifications"
         aria-live="polite"
         aria-relevant="additions text"
@@ -161,7 +165,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </button>
           </div>
         ))}
-      </div>
+      </section>
     </ToastContext.Provider>
   );
 }

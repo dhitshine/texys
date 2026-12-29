@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+
 import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
 import {
   createBlankProject,
   duplicateProjectData,
@@ -32,7 +33,9 @@ describe('project-actions', () => {
 
   it('imports a ZIP archive into a ProjectData record', async () => {
     const bytes = zipSync({
-      'thesis/main.tex': strToU8('\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}Hi\\end{document}\n'),
+      'thesis/main.tex': strToU8(
+        '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}Hi\\end{document}\n',
+      ),
     });
     const file = new File([new Uint8Array(bytes)], 'thesis.zip', { type: 'application/zip' });
     const imported = await importZipAsProject(file);

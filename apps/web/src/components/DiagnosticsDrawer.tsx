@@ -1,4 +1,3 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   CaretDown,
   CaretUp,
@@ -16,6 +15,7 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import type { CacheStats, Diagnostic, DiagnosticSeverity } from '@texys/compiler-core';
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export interface DiagnosticsDrawerProps {
   diagnostics: Diagnostic[];
@@ -87,9 +87,7 @@ function renderSeverityMeta(severity: DiagnosticSeverity) {
     case 'info':
       return {
         label: 'Info',
-        icon: (
-          <Info size={14} weight="fill" className="shrink-0 text-ring" aria-hidden="true" />
-        ),
+        icon: <Info size={14} weight="fill" className="shrink-0 text-ring" aria-hidden="true" />,
         labelClass: 'text-ring',
       };
   }
@@ -436,48 +434,56 @@ export function DiagnosticsDrawer({
                 </div>
               ) : (
                 <ul className="flex flex-col gap-1.5">
-                  {diagnostics.map((diag, idx) => {
-                    const meta = renderSeverityMeta(diag.severity);
-                    return (
-                      <li
-                        key={`${diag.file}:${diag.line}:${diag.severity}:${idx}`}
-                        className="overflow-hidden rounded-md border border-border-subtle bg-card"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => onJumpToDiagnostic(diag.file, diag.line)}
-                          className={`flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+                  {(() => {
+                    const seenCounts = new Map<string, number>();
+                    return diagnostics.map((diag) => {
+                      const baseKey = `${diag.file}:${diag.line}:${diag.severity}:${diag.message}`;
+                      const occurrence = seenCounts.get(baseKey) ?? 0;
+                      seenCounts.set(baseKey, occurrence + 1);
+                      const meta = renderSeverityMeta(diag.severity);
+                      return (
+                        <li
+                          key={`${baseKey}:${occurrence}`}
+                          className="overflow-hidden rounded-md border border-border-subtle bg-card"
                         >
-                          <span className="mt-0.5 inline-flex shrink-0 items-center gap-1">
-                            {meta.icon}
-                            <span className={`font-semibold ${meta.labelClass}`}>{meta.label}</span>
-                          </span>
-                          <span className="mt-0.5 shrink-0 rounded-sm bg-primary px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
-                            {diag.file}:{diag.line}
-                          </span>
-                          <span className="min-w-0 flex-1 break-words leading-relaxed text-foreground">
-                            {diag.message}
-                          </span>
-                        </button>
-                        {diag.hint && (
-                          <div className="flex items-start gap-2 border-t border-border-subtle bg-primary px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">
-                            <Lightbulb
-                              size={13}
-                              weight="fill"
-                              className="mt-0.5 shrink-0 text-warning-foreground"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <strong className="font-semibold text-warning-foreground">
-                                Hint:{' '}
-                              </strong>
-                              {diag.hint}
+                          <button
+                            type="button"
+                            onClick={() => onJumpToDiagnostic(diag.file, diag.line)}
+                            className={`flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+                          >
+                            <span className="mt-0.5 inline-flex shrink-0 items-center gap-1">
+                              {meta.icon}
+                              <span className={`font-semibold ${meta.labelClass}`}>
+                                {meta.label}
+                              </span>
                             </span>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
+                            <span className="mt-0.5 shrink-0 rounded-sm bg-primary px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                              {diag.file}:{diag.line}
+                            </span>
+                            <span className="min-w-0 flex-1 break-words leading-relaxed text-foreground">
+                              {diag.message}
+                            </span>
+                          </button>
+                          {diag.hint && (
+                            <div className="flex items-start gap-2 border-t border-border-subtle bg-primary px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">
+                              <Lightbulb
+                                size={13}
+                                weight="fill"
+                                className="mt-0.5 shrink-0 text-warning-foreground"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                <strong className="font-semibold text-warning-foreground">
+                                  Hint:{' '}
+                                </strong>
+                                {diag.hint}
+                              </span>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    });
+                  })()}
                 </ul>
               )}
             </div>

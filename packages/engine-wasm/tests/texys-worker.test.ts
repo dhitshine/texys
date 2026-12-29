@@ -1,13 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import { sha256Hex } from '@texys/compiler-core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  OpfsBundleDiskCache,
-  TexysWorkerController,
   fetchBundleWithTimeout,
   maybeGunzipArrayBuffer,
-  sanitizeCachePrefix,
+  OpfsBundleDiskCache,
   type OpfsDirectoryHandleLike,
+  sanitizeCachePrefix,
+  TexysWorkerController,
   type WorkerOutboundMessage,
 } from '../src/texys-worker.js';
 import type { BusyTeXModule, EmscriptenFS } from '../src/worker-vfs.js';
@@ -88,8 +88,7 @@ function createController(overrides: {
     destroyModule: () => {},
     loadBundle: overrides.loadBundle,
     clearBundleDiskCache: overrides.clearBundleDiskCache,
-    requestBundleFetch:
-      overrides.requestBundleFetch ?? (async () => ({ success: false })),
+    requestBundleFetch: overrides.requestBundleFetch ?? (async () => ({ success: false })),
     requestRangeFetch: async () => ({ success: false }),
     requestCtanFetch: async () => ({ success: false }),
     emit: (msg) => emitted.push(msg),
@@ -157,7 +156,9 @@ function createFakeOpfsRoot(): {
               } else if (data instanceof ArrayBuffer) {
                 pending = new Uint8Array(data.slice(0));
               } else {
-                pending = new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+                pending = new Uint8Array(
+                  data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
+                );
               }
             },
             async close() {
@@ -187,7 +188,9 @@ function createFakeOpfsRoot(): {
 
   return {
     root: makeDirHandle(rootDir),
-    listBundleFiles: () => [...(rootDir.dirs.get('bundle-cache')?.dirs.get('bundles')?.files.keys() ?? [])],
+    listBundleFiles: () => [
+      ...(rootDir.dirs.get('bundle-cache')?.dirs.get('bundles')?.files.keys() ?? []),
+    ],
     hasBundleCacheDir: () => rootDir.dirs.has('bundle-cache'),
   };
 }
@@ -441,7 +444,10 @@ describe('TexysWorkerController bundle loading resilience', () => {
   it('decompresses gzipped bytes and passes non-gzipped bytes through untouched in maybeGunzipArrayBuffer', async () => {
     const plain = new TextEncoder().encode('texys bundle payload 12345');
     const gzipped = gzipSync(plain);
-    const gzippedBuf = gzipped.buffer.slice(gzipped.byteOffset, gzipped.byteOffset + gzipped.byteLength);
+    const gzippedBuf = gzipped.buffer.slice(
+      gzipped.byteOffset,
+      gzipped.byteOffset + gzipped.byteLength,
+    );
 
     const inflated = await maybeGunzipArrayBuffer(gzippedBuf);
     expect(new TextDecoder().decode(inflated)).toBe('texys bundle payload 12345');

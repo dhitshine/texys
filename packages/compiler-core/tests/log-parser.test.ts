@@ -50,7 +50,7 @@ describe('parseTexLog', () => {
       '(./main.tex',
       "LaTeX Warning: Reference 'fig:1' on page 2 undefined on input line 17.",
       'Package hyperref Warning: Token not allowed in a PDF string',
-      '(hyperref)                removing `math shift\' on input line 31.',
+      "(hyperref)                removing `math shift' on input line 31.",
       ')',
     ].join('\n');
 
@@ -146,11 +146,7 @@ describe('parseTexLog', () => {
   });
 
   it('parses classic bang-prefixed TeX errors without duplicating file-line errors', () => {
-    const log = [
-      '! Emergency stop.',
-      '<*> main.tex',
-      'l.12 \\badmacro',
-    ].join('\n');
+    const log = ['! Emergency stop.', '<*> main.tex', 'l.12 \\badmacro'].join('\n');
 
     const diagnostics = parseTexLog(log, './main.tex');
 
@@ -183,7 +179,7 @@ describe('detectRerunNeeded', () => {
     'LaTeX Warning: Label(s) may have changed.',
     "LaTeX Warning: Citation 'smith2020' on page 1 undefined on input line 12.",
     'Package longtable Warning: Table widths have changed. Rerun LaTeX.',
-    'Package rerunfilecheck Warning: File `main.out\' has changed.\n(rerunfilecheck) Rerun to get outlines right.',
+    "Package rerunfilecheck Warning: File `main.out' has changed.\n(rerunfilecheck) Rerun to get outlines right.",
   ])('returns true for rerun message: %s', (log) => {
     expect(detectRerunNeeded(log)).toBe(true);
   });
@@ -257,10 +253,18 @@ describe('detectBiberRequired', () => {
 
   it('returns true when log asks to (re)run Biber even if .bbl already exists', () => {
     expect(
-      detectBiberRequired('Package biblatex Warning: Please (re)run Biber on the file: main', true, true),
+      detectBiberRequired(
+        'Package biblatex Warning: Please (re)run Biber on the file: main',
+        true,
+        true,
+      ),
     ).toBe(true);
     expect(
-      detectBiberRequired('Package biblatex Warning: Please (re)run Biber on the file: main', false, false),
+      detectBiberRequired(
+        'Package biblatex Warning: Please (re)run Biber on the file: main',
+        false,
+        false,
+      ),
     ).toBe(true);
   });
 
@@ -326,7 +330,9 @@ describe('extractAuxCitationSignature', () => {
   });
 
   it('deduplicates repeated citations while preserving first-seen order', () => {
-    const first = extractAuxCitationSignature('\\citation{alpha}\n\\citation{beta}\n\\citation{alpha}\n');
+    const first = extractAuxCitationSignature(
+      '\\citation{alpha}\n\\citation{beta}\n\\citation{alpha}\n',
+    );
     const second = extractAuxCitationSignature('\\citation{alpha}\n\\citation{beta}\n');
     const reordered = extractAuxCitationSignature('\\citation{beta}\n\\citation{alpha}\n');
 

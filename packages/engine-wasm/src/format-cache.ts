@@ -1,4 +1,4 @@
-import { sha256Hex, type FormatCacheStatus } from '@texys/compiler-core';
+import { type FormatCacheStatus, sha256Hex } from '@texys/compiler-core';
 
 export const DEFAULT_MAX_RAM_ENTRIES = 2;
 export const DEFAULT_MAX_DISK_BYTES = 250 * 1024 * 1024;
@@ -77,7 +77,8 @@ function isValidCachedEntry(entry: unknown, expectedKey: string): entry is Cache
   const candidate = entry as Partial<CachedFormatEntry>;
   if (candidate.key !== expectedKey) return false;
   if (typeof candidate.runtimeKey !== 'string' || candidate.runtimeKey.length === 0) return false;
-  if (typeof candidate.splitLine !== 'number' || !Number.isFinite(candidate.splitLine)) return false;
+  if (typeof candidate.splitLine !== 'number' || !Number.isFinite(candidate.splitLine))
+    return false;
   if (!(candidate.fmtData instanceof Uint8Array) || candidate.fmtData.byteLength === 0) {
     return false;
   }
@@ -318,7 +319,10 @@ interface OpfsFileHandleLike {
 }
 
 interface OpfsDirectoryHandleLike {
-  getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<OpfsDirectoryHandleLike>;
+  getDirectoryHandle(
+    name: string,
+    options?: { create?: boolean },
+  ): Promise<OpfsDirectoryHandleLike>;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<OpfsFileHandleLike>;
   removeEntry(name: string): Promise<void>;
 }

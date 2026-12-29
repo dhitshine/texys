@@ -5,12 +5,17 @@ import { resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { sha256Hex } from '@texys/compiler-core';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sha256Hex } from '@texys/compiler-core';
-import type { ProjectSyncState, SyncSnapshot, SyncSummary } from '../src/services/sync-types';
-import type { ProjectData, ProjectFileEntry, ProjectMeta, ProjectStore } from '../src/store/project-db';
 import type { SyncStateStore } from '../src/services/sync-state';
+import type { ProjectSyncState, SyncSnapshot, SyncSummary } from '../src/services/sync-types';
+import type {
+  ProjectData,
+  ProjectFileEntry,
+  ProjectMeta,
+  ProjectStore,
+} from '../src/store/project-db';
 
 const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 const SYNC_CONFIG_KEY = 'texys-webdav-config-v1';
@@ -347,7 +352,9 @@ describe('ProjectsPage', () => {
 
     // Remove the conflict copy
     await user.click(
-      screen.getByRole('button', { name: /remove conflict copy main\.conflict-20261228140000\.tex/i }),
+      screen.getByRole('button', {
+        name: /remove conflict copy main\.conflict-20261228140000\.tex/i,
+      }),
     );
     await waitFor(() => {
       expect(
@@ -420,7 +427,9 @@ describe('ProjectsPage', () => {
 
     // Import ZIP
     const zipBytes = zipSync({
-      'imported-lab/main.tex': strToU8('\\documentclass{article}\n\\begin{document}\nLab\n\\end{document}\n'),
+      'imported-lab/main.tex': strToU8(
+        '\\documentclass{article}\n\\begin{document}\nLab\n\\end{document}\n',
+      ),
     });
     const zipFile = new File([new Uint8Array(zipBytes)], 'imported-lab.zip', {
       type: 'application/zip',
@@ -521,7 +530,9 @@ describe('ProjectsPage', () => {
 
     // Removing conflict copy that was mainFile repairs meta.mainFile back to main.tex
     await user.click(
-      screen.getByRole('button', { name: /remove conflict copy main\.conflict-20261228140000\.tex/i }),
+      screen.getByRole('button', {
+        name: /remove conflict copy main\.conflict-20261228140000\.tex/i,
+      }),
     );
     await waitFor(() => {
       expect(storeState.projects.get('proj-conflict')!.meta.mainFile).toBe('main.tex');
@@ -570,7 +581,9 @@ describe('ProjectsPage', () => {
 
     // Deleting a synced project preserves SyncStateStore so remote tombstones fire on next sync
     await user.click(deleteTrigger);
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
+    );
     await waitFor(() => {
       expect(storeState.projects.has('proj-synced')).toBe(false);
     });
@@ -584,7 +597,9 @@ describe('ProjectsPage', () => {
 
     // Deleting down to 1 remaining project disables the final Delete button
     await user.click(screen.getByRole('button', { name: 'Delete Diverged Notes' }));
-    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
+    );
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(1);
     });
@@ -606,7 +621,10 @@ describe('ProjectsPage', () => {
     syncMocks.engineSyncAll.mockImplementationOnce(async () => {
       storeState.projects.clear();
       storeState.syncStates.clear();
-      return { ...EMPTY_SUMMARY, changedProjectIds: ['proj-synced', 'proj-unsynced', 'proj-conflict'] };
+      return {
+        ...EMPTY_SUMMARY,
+        changedProjectIds: ['proj-synced', 'proj-unsynced', 'proj-conflict'],
+      };
     });
 
     render(
@@ -627,7 +645,9 @@ describe('ProjectsPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'No projects yet' }),
+      ).toBeInTheDocument();
     });
 
     // Stale in-flight sync after disconnect must not display toasts or errors

@@ -39,8 +39,7 @@ export function projectFilePath(projectId: string, filePath: string): string {
   const segments = filePath.split('/');
   if (
     segments.some(
-      (segment) =>
-        segment === '' || segment === '.' || segment === '..' || segment.includes('\0'),
+      (segment) => segment === '' || segment === '.' || segment === '..' || segment.includes('\0'),
     )
   ) {
     throw new Error('Invalid sync file path');
@@ -140,9 +139,7 @@ function parseManifest(raw: string): RemoteProjectManifest {
   } catch {
     throw new Error('Invalid remote project manifest');
   }
-  const candidate = parsed as
-    | { schemaVersion?: unknown; meta?: unknown; files?: unknown }
-    | null;
+  const candidate = parsed as { schemaVersion?: unknown; meta?: unknown; files?: unknown } | null;
   if (
     !candidate ||
     typeof candidate !== 'object' ||
@@ -234,7 +231,13 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
   }> {
     const project = await store.getProject(projectId);
     if (!project) {
-      return { pushed: false, pulled: false, conflictCount: 0, changed: false, indexChanged: false };
+      return {
+        pushed: false,
+        pulled: false,
+        conflictCount: 0,
+        changed: false,
+        indexChanged: false,
+      };
     }
 
     const manifestPath = projectManifestPath(projectId);
@@ -259,11 +262,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
     });
 
     const remotePaths = new Map<string, string>();
-    for (const path of [
-      ...plan.downloadFiles,
-      ...plan.uploadFiles,
-      ...plan.deleteRemoteFiles,
-    ]) {
+    for (const path of [...plan.downloadFiles, ...plan.uploadFiles, ...plan.deleteRemoteFiles]) {
       if (!remotePaths.has(path)) {
         remotePaths.set(path, projectFilePath(projectId, path));
       }
@@ -291,7 +290,11 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       if (!remoteEntry) {
         throw new Error(`Remote manifest missing file: ${path}`);
       }
-      const bytes = await client.getBytes(remotePaths.get(path)!);
+      const remotePath = remotePaths.get(path);
+      if (!remotePath) {
+        throw new Error(`Remote path missing for file: ${path}`);
+      }
+      const bytes = await client.getBytes(remotePath);
       if (bytes === null) {
         throw new Error(`Remote file missing: ${path}`);
       }
@@ -331,7 +334,10 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       if (!entry) {
         throw new Error(`Missing local file for upload: ${path}`);
       }
-      const remotePath = remotePaths.get(path)!;
+      const remotePath = remotePaths.get(path);
+      if (!remotePath) {
+        throw new Error(`Missing remote path for upload: ${path}`);
+      }
       if (entry.isBinary) {
         const body =
           typeof entry.content === 'string'
@@ -348,7 +354,11 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
     }
 
     for (const path of plan.deleteRemoteFiles) {
-      await client.deleteFile(remotePaths.get(path)!);
+      const remotePath = remotePaths.get(path);
+      if (!remotePath) {
+        throw new Error(`Missing remote path for delete: ${path}`);
+      }
+      await client.deleteFile(remotePath);
     }
 
     const manifestFiles: Record<string, SyncFileHash> = {};
@@ -504,7 +514,8 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       for (const projectId of sortedLocalIds) {
         const entry = remoteIndex.projects[projectId];
         if (!entry?.deleted) continue;
-        const meta = localById.get(projectId)!;
+        const meta = localById.get(projectId);
+        if (!meta) continue;
         try {
           if (meta.updatedAt > entry.updatedAt) {
             continue;
@@ -573,9 +584,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       if (summary.errors.length > 0) {
         setSnapshot({
           state: 'error',
-          message: summary.errors
-            .map((error) => `${error.projectId}: ${error.message}`)
-            .join('; '),
+          message: summary.errors.map((error) => `${error.projectId}: ${error.message}`).join('; '),
           conflictCount: summary.conflictCount,
         });
       } else {

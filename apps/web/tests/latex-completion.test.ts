@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { beforeAll, describe, expect, it } from 'vitest';
+
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import type { ProjectFileEntry } from '../src/store/project-db';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   createLatexCompletionSource,
   extractLatexProjectSymbols,
@@ -11,6 +11,7 @@ import {
   isInsideLatexComment,
   isLatexCompletionFile,
 } from '../src/components/latex-completion';
+import type { ProjectFileEntry } from '../src/store/project-db';
 
 beforeAll(() => {
   if (!Range.prototype.getClientRects) {
@@ -69,8 +70,12 @@ describe('latex-completion', () => {
 
   it('extracts labels, citations, custom commands, environments, and categorized files', () => {
     const files: Record<string, ProjectFileEntry> = {
-      'main.tex': textEntry('\\input{chapters/intro}\n\\label{sec:main}\n% \\label{sec:commented}\n'),
-      'chapters/intro.tex': textEntry('\\section{Intro}\n\\label{sec:intro}\n\\bibitem{manual2026} Manual.\n'),
+      'main.tex': textEntry(
+        '\\input{chapters/intro}\n\\label{sec:main}\n% \\label{sec:commented}\n',
+      ),
+      'chapters/intro.tex': textEntry(
+        '\\section{Intro}\n\\label{sec:intro}\n\\bibitem{manual2026} Manual.\n',
+      ),
       'custom.sty': textEntry(
         '\\newcommand{\\texys}{\\textsc{TeXys}}\n\\newcommand{\\pair}[2]{(#1,#2)}\n\\DeclareMathOperator*{\\argmax}{arg\\,max}\n\\newenvironment{keyinsight}{}{}\n',
       ),
@@ -183,7 +188,9 @@ describe('latex-completion', () => {
 
   it('completes BibTeX and bibitem citations with optional args and comma-separated keys', () => {
     const files = {
-      'refs.bib': textEntry('@article{knuth1984, title={TeXbook}}\n@book{lamport1994, title={LaTeX}}\n'),
+      'refs.bib': textEntry(
+        '@article{knuth1984, title={TeXbook}}\n@book{lamport1994, title={LaTeX}}\n',
+      ),
     };
     const doc = 'As shown \\citep[Ch.~2]{knuth1984, lam';
     const res = queryCompletion(doc, doc.length, { files });
@@ -203,23 +210,36 @@ describe('latex-completion', () => {
       'img/arch.png': binaryEntry(),
     };
 
-    const inputRes = queryCompletion('\\input{ch', '\\input{ch'.length, { files, activePath: 'main.tex' });
+    const inputRes = queryCompletion('\\input{ch', '\\input{ch'.length, {
+      files,
+      activePath: 'main.tex',
+    });
     expect(inputRes!.options.map((o) => o.label)).toContain('chapters/intro');
 
-    const imgRes = queryCompletion('\\includegraphics[width=0.5\\linewidth]{img/', '\\includegraphics[width=0.5\\linewidth]{img/'.length, { files });
+    const imgRes = queryCompletion(
+      '\\includegraphics[width=0.5\\linewidth]{img/',
+      '\\includegraphics[width=0.5\\linewidth]{img/'.length,
+      { files },
+    );
     expect(imgRes!.options.map((o) => o.label)).toEqual(['img/arch.png']);
 
     const bibRes = queryCompletion('\\bibliography{re', '\\bibliography{re'.length, { files });
     expect(bibRes!.options.map((o) => o.label)).toEqual(['refs']);
 
-    const biblatexRes = queryCompletion('\\addbibresource{re', '\\addbibresource{re'.length, { files });
+    const biblatexRes = queryCompletion('\\addbibresource{re', '\\addbibresource{re'.length, {
+      files,
+    });
     expect(biblatexRes!.options.map((o) => o.label)).toEqual(['refs.bib']);
 
-    const pkgRes = queryCompletion('\\usepackage{amsmath,cu', '\\usepackage{amsmath,cu'.length, { files });
+    const pkgRes = queryCompletion('\\usepackage{amsmath,cu', '\\usepackage{amsmath,cu'.length, {
+      files,
+    });
     expect(pkgRes!.options[0]?.label).toBe('custom');
     expect(pkgRes!.options.some((o) => o.label === 'graphicx')).toBe(true);
 
-    const clsRes = queryCompletion('\\documentclass[11pt]{th', '\\documentclass[11pt]{th'.length, { files });
+    const clsRes = queryCompletion('\\documentclass[11pt]{th', '\\documentclass[11pt]{th'.length, {
+      files,
+    });
     expect(clsRes!.options[0]?.label).toBe('thesis');
     expect(clsRes!.options.some((o) => o.label === 'article')).toBe(true);
   });
@@ -265,7 +285,9 @@ describe('latex-completion', () => {
     if (typeof descOpt.apply === 'function') {
       descOpt.apply(descView, descOpt, descRes.from, descPos);
     }
-    expect(descView.state.doc.toString()).toBe('\\begin{description}\n  \\item[label] \n\\end{description}');
+    expect(descView.state.doc.toString()).toBe(
+      '\\begin{description}\n  \\item[label] \n\\end{description}',
+    );
     descView.destroy();
 
     // mid-word cursor inside \begin{al|ign} with existing \end{align} does not duplicate \end

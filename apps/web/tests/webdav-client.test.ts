@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createWebDavClient, WebDavHttpError } from '../src/services/webdav-client';
 
-function response(
-  status: number,
-  body: string | ArrayBuffer = '',
-): Response {
+function response(status: number, body: string | ArrayBuffer = ''): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -138,11 +135,7 @@ describe('webdav-client', () => {
     expect(await client.getText('missing.txt')).toBeNull();
     expect(await client.getBytes('missing.bin')).toBeNull();
     await expect(client.deleteFile('missing.txt')).resolves.toBeUndefined();
-    expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual([
-      'GET',
-      'GET',
-      'DELETE',
-    ]);
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual(['GET', 'GET', 'DELETE']);
   });
 
   it('reads text and bytes from successful GET responses', async () => {
@@ -188,25 +181,19 @@ describe('webdav-client', () => {
     );
   });
 
-  it.each([
-    '',
-    '/',
-    'a//b',
-    'a/./b',
-    'a/../b',
-    'a/..',
-    'a\0b',
-    'a/b/',
-  ])('rejects invalid path %j', async (path) => {
-    const fetchImpl = vi.fn();
-    const client = createWebDavClient({
-      url: 'https://cloud.example/dav',
-      username: 'alice',
-      password: 'pw',
-      fetchImpl,
-    });
+  it.each(['', '/', 'a//b', 'a/./b', 'a/../b', 'a/..', 'a\0b', 'a/b/'])(
+    'rejects invalid path %j',
+    async (path) => {
+      const fetchImpl = vi.fn();
+      const client = createWebDavClient({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'pw',
+        fetchImpl,
+      });
 
-    await expect(client.getText(path)).rejects.toThrow('Invalid WebDAV path');
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
+      await expect(client.getText(path)).rejects.toThrow('Invalid WebDAV path');
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
 });

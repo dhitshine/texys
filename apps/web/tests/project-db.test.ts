@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
 import { sha256Hex } from '@texys/compiler-core';
+import { describe, expect, it } from 'vitest';
 import { createProjectStore, type ProjectData } from '../src/store/project-db.js';
 
 let dbSeq = 0;

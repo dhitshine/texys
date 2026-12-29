@@ -51,9 +51,7 @@ function defaultStorage<T>(pick: (storage: Storage) => T): T | null {
   }
 }
 
-export function loadSyncConfig(
-  storage?: Pick<Storage, 'getItem'> | null,
-): WebDavConfig | null {
+export function loadSyncConfig(storage?: Pick<Storage, 'getItem'> | null): WebDavConfig | null {
   const store = storage === undefined ? defaultStorage((s) => s) : storage;
   if (!store) return null;
   try {
@@ -94,9 +92,7 @@ export function saveSyncConfig(
   }
 }
 
-export function clearSyncConfig(
-  storage?: Pick<Storage, 'removeItem'> | null,
-): void {
+export function clearSyncConfig(storage?: Pick<Storage, 'removeItem'> | null): void {
   const store = storage === undefined ? defaultStorage((s) => s) : storage;
   if (!store) return;
   try {

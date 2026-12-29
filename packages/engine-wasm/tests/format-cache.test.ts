@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  type CachedFormatEntry,
+  createOpfsOrIdbDiskBackend,
   DEFAULT_MAX_DISK_BYTES,
   FormatCacheStore,
-  createOpfsOrIdbDiskBackend,
-  type CachedFormatEntry,
   type FormatDiskBackend,
 } from '../src/format-cache.js';
 
@@ -128,7 +128,10 @@ describe('FormatCacheStore', () => {
 
     const side = new Uint8Array(60);
     // Dishonest byteSize of 1 must not bypass maxDiskBytes
-    const entryA = { ...makeEntry('a', { fmtBytes: 60, sideEffects: { 'a.def': side }, lastUsedAt: 10 }), byteSize: 1 };
+    const entryA = {
+      ...makeEntry('a', { fmtBytes: 60, sideEffects: { 'a.def': side }, lastUsedAt: 10 }),
+      byteSize: 1,
+    };
     const entryB = { ...makeEntry('b', { fmtBytes: 100, lastUsedAt: 20 }), byteSize: 1 };
 
     await cache.put(entryA);
@@ -253,7 +256,8 @@ describe('FormatCacheStore', () => {
         let written = new Uint8Array(0);
         return {
           async write(chunk: Uint8Array | string) {
-            written = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
+            written =
+              typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
           },
           async close() {
             files.set(name, written);
@@ -350,7 +354,9 @@ describe('FormatCacheStore', () => {
             return {
               async write(chunk: Uint8Array | string) {
                 written =
-                  typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
+                  typeof chunk === 'string'
+                    ? new TextEncoder().encode(chunk)
+                    : new Uint8Array(chunk);
               },
               async close() {
                 files.set(name, written);
@@ -542,7 +548,9 @@ describe('FormatCacheStore', () => {
                   await indexWriteGate;
                 }
                 written =
-                  typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk);
+                  typeof chunk === 'string'
+                    ? new TextEncoder().encode(chunk)
+                    : new Uint8Array(chunk);
               },
               async close() {
                 files.set(name, written);

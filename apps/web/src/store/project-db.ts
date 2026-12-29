@@ -1,5 +1,5 @@
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { sha256Hex, type TexEngine } from '@texys/compiler-core';
+import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
 export interface ProjectMeta {
   id: string;

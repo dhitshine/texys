@@ -129,7 +129,10 @@ export function parseSyncTex(rawSyncTex: string): SyncTexDocument {
         continue;
       }
       if (line.startsWith('Magnification:')) {
-        magnification = parsePositiveIntOrDefault(line.slice('Magnification:'.length), magnification);
+        magnification = parsePositiveIntOrDefault(
+          line.slice('Magnification:'.length),
+          magnification,
+        );
         scale = (unit * magnification) / (65536 * 1000);
         continue;
       }
@@ -285,8 +288,10 @@ export function syncTexForward(
 }
 
 function distanceSquaredToNode(node: SyncTexNode, xPt: number, yPt: number): number {
-  const dx = xPt < node.x ? node.x - xPt : xPt > node.x + node.width ? xPt - (node.x + node.width) : 0;
-  const dy = yPt < node.y ? node.y - yPt : yPt > node.y + node.height ? yPt - (node.y + node.height) : 0;
+  const dx =
+    xPt < node.x ? node.x - xPt : xPt > node.x + node.width ? xPt - (node.x + node.width) : 0;
+  const dy =
+    yPt < node.y ? node.y - yPt : yPt > node.y + node.height ? yPt - (node.y + node.height) : 0;
   return dx * dx + dy * dy;
 }
 

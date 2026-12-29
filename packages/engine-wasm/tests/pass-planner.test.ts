@@ -24,11 +24,9 @@ describe('pass-planner', () => {
   });
 
   describe('shouldRunBibtex', () => {
-    const auxWithCite = [
-      '\\citation{knuth1984}',
-      '\\bibdata{refs}',
-      '\\bibstyle{plain}',
-    ].join('\n');
+    const auxWithCite = ['\\citation{knuth1984}', '\\bibdata{refs}', '\\bibstyle{plain}'].join(
+      '\n',
+    );
 
     it('skips bibtex8 when no citations are present', () => {
       const result = shouldRunBibtex({

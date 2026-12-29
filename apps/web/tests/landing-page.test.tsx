@@ -184,9 +184,7 @@ describe('LandingPage', () => {
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent('TeXys — a fast LaTeX editor in your browser.');
 
-    expect(
-      screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i)).toBeInTheDocument();
     expect(screen.getByText('180 ms')).toBeInTheDocument();
     expect(screen.getByText('cached .fmt')).toBeInTheDocument();
 
@@ -212,8 +210,12 @@ describe('LandingPage', () => {
     expect(headers.some((h) => /Overleaf Free/i.test(h))).toBe(true);
     expect(headers.some((h) => /Local TeX Live/i.test(h))).toBe(true);
 
-    expect(screen.getByRole('heading', { level: 3, name: /Multi-File \.fmt Caching/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: /Warm VFS & Smart Passes/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: /Multi-File \.fmt Caching/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: /Warm VFS & Smart Passes/i }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 3, name: /Lazy TeX Live 2026 Offline Cache/i }),
     ).toBeInTheDocument();
@@ -434,9 +436,10 @@ describe('Bundle isolation static guards', () => {
 
     for (const pattern of forbiddenStaticImports) {
       expect(appSource, `App.tsx matched forbidden static import ${pattern}`).not.toMatch(pattern);
-      expect(landingSource, `LandingPage.tsx matched forbidden static import ${pattern}`).not.toMatch(
-        pattern,
-      );
+      expect(
+        landingSource,
+        `LandingPage.tsx matched forbidden static import ${pattern}`,
+      ).not.toMatch(pattern);
     }
 
     expect(appSource).toMatch(/lazy\s*\(\s*/);
@@ -470,13 +473,7 @@ describe('EditorPage responsive viewport guard', () => {
       dispatchEvent: () => false,
     }));
 
-    render(
-      <EditorPage
-        theme="dark"
-        onToggleTheme={vi.fn()}
-        onNavigateHome={onNavigateHome}
-      />,
-    );
+    render(<EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={onNavigateHome} />);
 
     expect(
       screen.getByRole('heading', { level: 1, name: /Desktop viewport recommended/i }),

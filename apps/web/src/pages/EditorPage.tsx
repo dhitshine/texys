@@ -1,36 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Desktop, Lightning, SpinnerGap } from '@phosphor-icons/react';
 import {
-  parseSyncTex,
-  syncTexForward,
   type CacheStats,
   type CompileResult,
+  parseSyncTex,
   type SyncTexDocument,
+  syncTexForward,
   type TexEngine,
 } from '@texys/compiler-core';
 import { WasmCompilerAdapter } from '@texys/engine-wasm';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssetPreview } from '../components/AssetPreview';
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer';
-import { EditorPane, type EditorJumpTarget } from '../components/EditorPane';
+import { type EditorJumpTarget, EditorPane } from '../components/EditorPane';
 import { FileTree, type UploadedFileItem } from '../components/FileTree';
 import { PdfPreviewPane, type SyncTexHighlightTarget } from '../components/PdfPreviewPane';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
-import { Toolbar, type ThemeMode } from '../components/Toolbar';
-import {
-  CompileScheduler,
-  type CompileSchedulerSnapshot,
-} from '../services/compile-scheduler';
-import { clearSyncConfig, loadSyncConfig, saveSyncConfig } from '../services/sync-config';
-import type { SyncSnapshot, SyncSummary, WebDavConfig } from '../services/sync-types';
-import { createWebDavClient } from '../services/webdav-client';
-import {
-  createConfiguredWebDavSyncEngine,
-  createDebouncedSyncScheduler,
-  type DebouncedSyncScheduler,
-  type WebDavSyncEngine,
-} from '../services/webdav-sync';
+import { type ThemeMode, Toolbar } from '../components/Toolbar';
+import { CompileScheduler, type CompileSchedulerSnapshot } from '../services/compile-scheduler';
 import {
   createBlankProject,
   downloadBlob,
@@ -40,6 +28,15 @@ import {
   slugifyProjectName,
 } from '../services/project-actions';
 import { cacheRuntimeAssets } from '../services/service-worker';
+import { clearSyncConfig, loadSyncConfig, saveSyncConfig } from '../services/sync-config';
+import type { SyncSnapshot, SyncSummary, WebDavConfig } from '../services/sync-types';
+import { createWebDavClient } from '../services/webdav-client';
+import {
+  createConfiguredWebDavSyncEngine,
+  createDebouncedSyncScheduler,
+  type DebouncedSyncScheduler,
+  type WebDavSyncEngine,
+} from '../services/webdav-sync';
 import {
   createProjectStore,
   type ProjectData,
@@ -138,7 +135,9 @@ function resolveMatchingPath(
 
   const lowerNorm = normalized.toLowerCase();
   const keys = Object.keys(files);
-  const exactInsensitive = keys.find((key) => normalizeProjectPath(key).toLowerCase() === lowerNorm);
+  const exactInsensitive = keys.find(
+    (key) => normalizeProjectPath(key).toLowerCase() === lowerNorm,
+  );
   if (exactInsensitive) return exactInsensitive;
 
   const targetBase = normalized.slice(normalized.lastIndexOf('/') + 1).toLowerCase();
@@ -599,7 +598,8 @@ function EditorWorkspace({
   // Load projects from IndexedDB and seed starter projects on first visit.
   useEffect(() => {
     let cancelled = false;
-    const store = storeRef.current!;
+    const store = storeRef.current;
+    if (!store) return;
 
     void (async () => {
       try {
@@ -686,7 +686,11 @@ function EditorWorkspace({
         if (postSave && postSave.meta.id === projectId) {
           schedulerRef.current?.compileNow(postSave);
         }
-      } else if (options?.compileIfAuto && updatedMeta.autoCompile && !hasPendingWrites(projectId)) {
+      } else if (
+        options?.compileIfAuto &&
+        updatedMeta.autoCompile &&
+        !hasPendingWrites(projectId)
+      ) {
         schedulerRef.current?.scheduleAutoCompile(updatedProject);
       }
     },
@@ -798,10 +802,10 @@ function EditorWorkspace({
   }, [lastValidPdf, schedulerSnapshot.intermediatePdf]);
 
   const handleSelectFile = useCallback((path: string) => {
-    const current = activeProjectRef.current;
-    if (!current || !current.files[path]) return;
+    const file = activeProjectRef.current?.files[path];
+    if (!file) return;
     setActivePath(path);
-    if (!current.files[path].isBinary) {
+    if (!file.isBinary) {
       setOpenTabs((prev) => (prev.includes(path) ? prev : [...prev, path]));
     }
   }, []);
@@ -1235,7 +1239,8 @@ function EditorWorkspace({
         await adapter.clearCache(scope);
         await refreshCacheStats();
         showToast({
-          message: scope === 'formats' ? 'Cleared .fmt format cache.' : 'Cleared all engine caches.',
+          message:
+            scope === 'formats' ? 'Cleared .fmt format cache.' : 'Cleared all engine caches.',
           variant: 'success',
         });
       } catch (err) {
@@ -1288,7 +1293,12 @@ function EditorWorkspace({
         className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground"
       >
         <div className="flex items-center gap-2 font-mono text-sm font-semibold">
-          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <Lightning
+            size={16}
+            weight="fill"
+            className="text-accent-foreground"
+            aria-hidden="true"
+          />
           <span>TeXys</span>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">

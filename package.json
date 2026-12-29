@@ -10,7 +10,14 @@
     "dev": "pnpm --filter @texys/web dev",
     "build": "pnpm --filter @texys/web build",
     "typecheck": "pnpm -r typecheck",
+    "lint": "biome lint",
+    "format": "biome format --write",
+    "check": "biome check",
+    "check:fix": "biome check --write",
     "test:run": "pnpm -r test:run",
     "test:e2e": "pnpm --filter @texys/web test:e2e"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12"
   }
 }

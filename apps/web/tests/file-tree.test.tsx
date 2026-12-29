@@ -4,9 +4,9 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectFileEntry } from '../src/store/project-db';
-import { FileTree, type FileTreeProps } from '../src/components/FileTree';
 import { AssetPreview } from '../src/components/AssetPreview';
+import { FileTree, type FileTreeProps } from '../src/components/FileTree';
+import type { ProjectFileEntry } from '../src/store/project-db';
 
 afterEach(() => {
   cleanup();
@@ -93,8 +93,12 @@ describe('FileTree', () => {
     await user.click(items[1]);
     expect(props.onSelectFile).toHaveBeenCalledWith('chapters/intro.tex');
 
-    expect(screen.queryByRole('button', { name: 'Set figures/plot.png as main file' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Set main.tex as main file' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Set figures/plot.png as main file' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Set main.tex as main file' }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Set chapters/intro.tex as main file' }));
     expect(props.onSetMainFile).toHaveBeenCalledWith('chapters/intro.tex');
@@ -241,7 +245,9 @@ describe('FileTree', () => {
     await user.click(screen.getByRole('button', { name: 'Delete src' }));
     const folderDialog = screen.getByRole('alertdialog');
     expect(folderDialog).toHaveTextContent(/only \.tex file/i);
-    expect(within(folderDialog).queryByRole('button', { name: /^Delete$/i })).not.toBeInTheDocument();
+    expect(
+      within(folderDialog).queryByRole('button', { name: /^Delete$/i }),
+    ).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(props.onDeletePath).not.toHaveBeenCalled();
   });
@@ -321,7 +327,9 @@ describe('FileTree', () => {
     });
 
     await waitFor(() => {
-      expect(props.onUploadFiles).toHaveBeenCalledWith([{ path: 'images/fig.png', file: nestedPng }]);
+      expect(props.onUploadFiles).toHaveBeenCalledWith([
+        { path: 'images/fig.png', file: nestedPng },
+      ]);
     });
   });
 
@@ -418,7 +426,10 @@ describe('FileTree', () => {
     expect(folderRename).toHaveClass('hover:bg-secondary', 'hover:text-foreground');
 
     const folderDelete = screen.getByRole('button', { name: 'Delete chapters' });
-    expect(folderDelete).toHaveClass('hover:bg-destructive/10', 'hover:text-destructive-foreground');
+    expect(folderDelete).toHaveClass(
+      'hover:bg-destructive/10',
+      'hover:text-destructive-foreground',
+    );
     expect(folderDelete).not.toHaveClass('hover:bg-secondary');
     expect(folderDelete).not.toHaveClass('hover:text-foreground');
 
@@ -452,7 +463,10 @@ describe('AssetPreview', () => {
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
 
     rerender(
-      <AssetPreview path="figures/photo.jpg" content={new Uint8Array([255, 216, 255, 224, 0, 16])} />,
+      <AssetPreview
+        path="figures/photo.jpg"
+        content={new Uint8Array([255, 216, 255, 224, 0, 16])}
+      />,
     );
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:texys-1');
     expect(screen.getByRole('img', { name: 'photo.jpg' })).toHaveAttribute('src', 'blob:texys-2');
@@ -476,10 +490,9 @@ describe('AssetPreview', () => {
     const downloadLink = screen.getByRole('link', { name: 'Download' });
     expect(downloadLink).toHaveAttribute('href', 'blob:texys-pdf-1');
     expect(downloadLink).toHaveAttribute('download', 'appendix.pdf');
-    expect(within(objectEl as HTMLElement).getByRole('link', { name: 'Download PDF' })).toHaveAttribute(
-      'href',
-      'blob:texys-pdf-1',
-    );
+    expect(
+      within(objectEl as HTMLElement).getByRole('link', { name: 'Download PDF' }),
+    ).toHaveAttribute('href', 'blob:texys-pdf-1');
 
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:texys-pdf-1');
@@ -566,7 +579,10 @@ describe('AssetPreview', () => {
     expect(screen.getByText('data/archive.bin')).toBeInTheDocument();
     expect(screen.getByText('1.5 KB')).toBeInTheDocument();
     expect(screen.getByText(/no inline preview/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /download/i })).toHaveAttribute('download', 'archive.bin');
+    expect(screen.getByRole('link', { name: /download/i })).toHaveAttribute(
+      'download',
+      'archive.bin',
+    );
 
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:texys-bin-1');

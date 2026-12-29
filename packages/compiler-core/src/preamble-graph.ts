@@ -267,9 +267,8 @@ function scanFileDependencies(
   dependencies: string[],
 ): DynamicInputError | null {
   const commandPattern = new RegExp(COMMAND_PATTERN_SOURCE, 'g');
-  let match: RegExpExecArray | null;
 
-  while ((match = commandPattern.exec(maskedSource)) !== null) {
+  for (const match of maskedSource.matchAll(commandPattern)) {
     const start = match.index;
     if (isEscaped(maskedSource, start)) continue;
 
@@ -391,8 +390,7 @@ export function extractPreambleDependencyGraph(
   const maskedMain = maskCommentsAndIffalse(mainContent);
   const beginDocPattern = /\\begin\s*\{document\}/g;
   let validBeginDoc: RegExpExecArray | null = null;
-  let candidate: RegExpExecArray | null;
-  while ((candidate = beginDocPattern.exec(maskedMain)) !== null) {
+  for (const candidate of maskedMain.matchAll(beginDocPattern)) {
     if (!isEscaped(maskedMain, candidate.index)) {
       validBeginDoc = candidate;
       break;
@@ -418,8 +416,7 @@ function buildResult(
   const beforeBeginDoc = maskedMain.slice(0, beginDocIndex);
   const endOfDumpPattern = /\\endofdump(?![a-zA-Z])/g;
   let splitIndex = beginDocIndex;
-  let endOfDumpMatch: RegExpExecArray | null;
-  while ((endOfDumpMatch = endOfDumpPattern.exec(beforeBeginDoc)) !== null) {
+  for (const endOfDumpMatch of beforeBeginDoc.matchAll(endOfDumpPattern)) {
     if (!isEscaped(beforeBeginDoc, endOfDumpMatch.index)) {
       splitIndex = endOfDumpMatch.index;
       break;

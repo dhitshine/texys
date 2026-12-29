@@ -1,5 +1,5 @@
-import { strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256Hex, type TexEngine } from '@texys/compiler-core';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { ProjectData, ProjectFileEntry } from '../store/project-db.js';
 
 export interface ImportedZipProject {

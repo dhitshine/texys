@@ -20,11 +20,7 @@ export interface FileDelta {
 }
 
 export type FormatCacheStatus =
-  | 'hit-ram'
-  | 'hit-disk'
-  | 'miss-warming'
-  | 'not-applicable'
-  | 'bypassed';
+  'hit-ram' | 'hit-disk' | 'miss-warming' | 'not-applicable' | 'bypassed';
 
 export interface CompileStats {
   totalMs: number;

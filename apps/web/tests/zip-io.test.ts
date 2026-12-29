@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { strToU8, zipSync } from 'fflate';
 import { sha256Hex } from '@texys/compiler-core';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
 import { exportProjectZip, importProjectZip } from '../src/services/zip-io.js';
 import type { ProjectData } from '../src/store/project-db.js';
 

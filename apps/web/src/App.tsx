@@ -1,5 +1,5 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, Lightning } from '@phosphor-icons/react';
+import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
 import { warmEditorServiceWorkerAssets } from './services/service-worker';
@@ -40,7 +40,12 @@ function EditorLoadingSkeleton() {
     >
       <div className="flex h-12 items-center justify-between border-b border-border-subtle bg-card px-3">
         <div className="flex items-center gap-2">
-          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <Lightning
+            size={16}
+            weight="fill"
+            className="text-accent-foreground"
+            aria-hidden="true"
+          />
           <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
           <span className="ml-2 h-6 w-28 animate-pulse rounded-md bg-muted" />
           <span className="h-6 w-20 animate-pulse rounded-md bg-muted" />
@@ -88,7 +93,12 @@ function ProjectsLoadingSkeleton() {
     >
       <div className="flex h-14 items-center justify-between border-b border-border-subtle bg-card px-6">
         <div className="flex items-center gap-2">
-          <Lightning size={16} weight="fill" className="text-accent-foreground" aria-hidden="true" />
+          <Lightning
+            size={16}
+            weight="fill"
+            className="text-accent-foreground"
+            aria-hidden="true"
+          />
           <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
           <span className="ml-2 h-5 w-20 animate-pulse rounded-md bg-muted" />
         </div>
@@ -113,10 +123,7 @@ interface RouteErrorBoundaryState {
   failed: boolean;
 }
 
-class RouteErrorBoundary extends Component<
-  RouteErrorBoundaryProps,
-  RouteErrorBoundaryState
-> {
+class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
   state: RouteErrorBoundaryState = { failed: false };
 
   static getDerivedStateFromError(): RouteErrorBoundaryState {

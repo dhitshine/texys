@@ -40,7 +40,7 @@ async function cacheSameOrigin(cache, url) {
     if (url.origin !== self.location.origin || url.pathname === '/sw.js') return;
     if (await cache.match(url.href, { ignoreVary: true })) return;
     const response = await fetch(url.href);
-    if (response && response.ok) {
+    if (response?.ok) {
       await cache.put(url.href, response);
     }
   } catch {
@@ -55,7 +55,7 @@ async function cacheRuntime(cache, url) {
     if (isEngineCachedAsset(url)) return;
     if (await cache.match(url.href, { ignoreVary: true })) return;
     const response = await fetch(url.href);
-    if (response && response.ok) {
+    if (response?.ok) {
       await cache.put(url.href, response);
     }
   } catch {
@@ -88,7 +88,7 @@ async function handleShellRequest(request) {
 
   try {
     const response = await fetch(request);
-    if (response && response.ok && response.type === 'basic') {
+    if (response?.ok && response.type === 'basic') {
       cache.put(request, response.clone()).catch(() => {});
     }
     return response;
@@ -112,7 +112,7 @@ async function handleRuntimeRequest(request, url) {
 
   try {
     const response = await fetch(request);
-    if (response && response.ok) {
+    if (response?.ok) {
       cache.put(request, response.clone()).catch(() => {});
     }
     return response;
@@ -148,7 +148,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   const message = event.data;
-  if (!message || message.type !== 'CACHE_URLS') return;
+  if (message?.type !== 'CACHE_URLS') return;
 
   const requested = Array.isArray(message.urls)
     ? message.urls.filter((url) => typeof url === 'string')
@@ -183,7 +183,10 @@ self.addEventListener('fetch', (event) => {
   const sameOrigin = url.origin === self.location.origin;
   if (sameOrigin && url.pathname === '/sw.js') return;
 
-  if (sameOrigin && (request.mode === 'navigate' || isAppShellPath(url) || !RUNTIME_ORIGINS.has(url.origin))) {
+  if (
+    sameOrigin &&
+    (request.mode === 'navigate' || isAppShellPath(url) || !RUNTIME_ORIGINS.has(url.origin))
+  ) {
     event.respondWith(handleShellRequest(request));
     return;
   }

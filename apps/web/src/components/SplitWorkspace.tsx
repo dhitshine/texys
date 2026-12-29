@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useRef, useState } from 'react';
 
 export interface SplitWorkspaceProps {
   leftPane: ReactNode;
@@ -143,6 +143,7 @@ export function SplitWorkspace({
         {leftPane}
       </aside>
 
+      {/* biome-ignore lint/a11y/useSemanticElements: interactive WAI-ARIA window splitter requires focusable container with drag handle */}
       <div
         role="separator"
         aria-label="Resize file tree pane"
@@ -176,6 +177,7 @@ export function SplitWorkspace({
         {centerPane}
       </section>
 
+      {/* biome-ignore lint/a11y/useSemanticElements: interactive WAI-ARIA window splitter requires focusable container with drag handle */}
       <div
         role="separator"
         aria-label="Resize preview pane"

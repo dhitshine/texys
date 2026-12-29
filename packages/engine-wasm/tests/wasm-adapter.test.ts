@@ -1,25 +1,25 @@
+import { type CompileResult, type FileDelta, sha256Hex } from '@texys/compiler-core';
 import { describe, expect, it, vi } from 'vitest';
-import { sha256Hex, type CompileResult, type FileDelta } from '@texys/compiler-core';
 import { FormatCacheStore } from '../src/format-cache.js';
 import {
-  TexysWorkerController,
   createBusyTeXModule,
   loadBusyTeXFactory,
+  TexysWorkerController,
   type WorkerInboundMessage,
   type WorkerOutboundMessage,
 } from '../src/texys-worker.js';
 import {
-  WasmCompilerAdapter,
   type BundleManagerLike,
   type CtanFetcherLike,
+  WasmCompilerAdapter,
   type WorkerLike,
 } from '../src/wasm-adapter.js';
 import {
-  TexysVfs,
-  configureTexEnvironment,
   type BusyTeXCallResult,
   type BusyTeXModule,
+  configureTexEnvironment,
   type EmscriptenFS,
+  TexysVfs,
 } from '../src/worker-vfs.js';
 
 // ============ Minimal in-memory Emscripten FS fake ============
@@ -212,12 +212,20 @@ function createStubBundleManager(): BundleManagerLike {
       '/texlive/texmf-dist/tex/latex/base/article.cls': { bundle: 'core', start: 0, end: 10 },
     },
     packageMap: { article: 'core' },
-    bundleDeps: { engines: { pdflatex: { required: ['core'] }, xelatex: { required: ['core'] } }, bundles: {}, deferred: [] },
+    bundleDeps: {
+      engines: { pdflatex: { required: ['core'] }, xelatex: { required: ['core'] } },
+      bundles: {},
+      deferred: [],
+    },
     bundleRegistry: new Set(['core', 'bibtex']),
     loadManifest: vi.fn(async () => ({})),
     loadBundleDeps: vi.fn(async () => ({})),
     checkPackages: vi.fn(() => ({ packages: ['article'], bundles: ['core'] })),
-    prescanForCtanPackages: vi.fn(() => ({ bundledPackages: [], ctanPackages: [], additionalBundles: [] })),
+    prescanForCtanPackages: vi.fn(() => ({
+      bundledPackages: [],
+      ctanPackages: [],
+      additionalBundles: [],
+    })),
     loadBundle: vi.fn(async () => new ArrayBuffer(16)),
     bundleExists: vi.fn((name: string) => name === 'core' || name === 'bibtex'),
     getStats: vi.fn(() => ({ bytesDownloaded: 1024, cacheHits: 1, bundlesCached: 1 })),
@@ -252,7 +260,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -271,7 +279,10 @@ describe('WasmCompilerAdapter', () => {
     const imgBytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
     const initialDelta: FileDelta = {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h-main-1' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Hi\\end{document}',
+          hash: 'h-main-1',
+        },
         'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
         'old.tex': { content: 'legacy', hash: 'h-old-1' },
       },
@@ -281,7 +292,10 @@ describe('WasmCompilerAdapter', () => {
 
     const secondDelta: FileDelta = {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Updated\\end{document}', hash: 'h-main-2' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Updated\\end{document}',
+          hash: 'h-main-2',
+        },
         'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
       },
       remove: ['old.tex', 'never-synced.tex'],
@@ -292,7 +306,11 @@ describe('WasmCompilerAdapter', () => {
       (m): m is Extract<WorkerInboundMessage, { type: 'sync-files' }> => m.type === 'sync-files',
     );
     expect(syncMessages).toHaveLength(2);
-    expect(Object.keys(syncMessages[0].delta.upsert).sort()).toEqual(['figures/plot.png', 'main.tex', 'old.tex']);
+    expect(Object.keys(syncMessages[0].delta.upsert).sort()).toEqual([
+      'figures/plot.png',
+      'main.tex',
+      'old.tex',
+    ]);
     expect(Object.keys(syncMessages[1].delta.upsert)).toEqual(['main.tex']);
     expect(syncMessages[1].delta.upsert['figures/plot.png']).toBeUndefined();
     expect(syncMessages[1].delta.remove).toEqual(['old.tex']);
@@ -300,7 +318,10 @@ describe('WasmCompilerAdapter', () => {
     // Resending the exact same state emits no message at all.
     await adapter.syncProjectFiles('proj-1', {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Updated\\end{document}', hash: 'h-main-2' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Updated\\end{document}',
+          hash: 'h-main-2',
+        },
         'figures/plot.png': { content: imgBytes, hash: 'h-img-1' },
       },
       remove: [],
@@ -322,7 +343,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -332,8 +353,17 @@ describe('WasmCompilerAdapter', () => {
             queueMicrotask(() => w.emit({ type: 'ready' }));
           } else if (msg.type === 'compile') {
             queueMicrotask(() => {
-              w.emit({ type: 'compile-progress', requestId: msg.requestId, stage: 'compile', detail: 'Pass 1/3' });
-              w.emit({ type: 'compile-log', requestId: msg.requestId, chunk: 'Output written on main.pdf' });
+              w.emit({
+                type: 'compile-progress',
+                requestId: msg.requestId,
+                stage: 'compile',
+                detail: 'Pass 1/3',
+              });
+              w.emit({
+                type: 'compile-log',
+                requestId: msg.requestId,
+                chunk: 'Output written on main.pdf',
+              });
               w.emit({
                 type: 'compile-intermediate-pdf',
                 requestId: msg.requestId,
@@ -385,7 +415,10 @@ describe('WasmCompilerAdapter', () => {
     await adapter.init();
     await adapter.syncProjectFiles('proj-1', {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h1' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Hi\\end{document}',
+          hash: 'h1',
+        },
       },
       remove: [],
     });
@@ -435,7 +468,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -479,7 +512,10 @@ describe('WasmCompilerAdapter', () => {
     const imgBytes = new Uint8Array([9, 8, 7, 6]);
     await adapter.syncProjectFiles('proj-1', {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Slow\\end{document}', hash: 'h1' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Slow\\end{document}',
+          hash: 'h1',
+        },
         'chapters/intro.tex': { content: 'Intro', hash: 'h2' },
         'logo.png': { content: imgBytes, hash: 'h3' },
       },
@@ -546,7 +582,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       fetchImpl: fetchMock,
@@ -563,14 +599,27 @@ describe('WasmCompilerAdapter', () => {
     });
 
     await adapter.init();
-    activeWorker!.emit({ type: 'range-fetch-request', requestId: 'r1', bundleName: 'cm-super', start: 0, end: 100 });
-    activeWorker!.emit({ type: 'range-fetch-request', requestId: 'r2', bundleName: 'cm-super', start: 10_000, end: 10_050 });
+    activeWorker!.emit({
+      type: 'range-fetch-request',
+      requestId: 'r1',
+      bundleName: 'cm-super',
+      start: 0,
+      end: 100,
+    });
+    activeWorker!.emit({
+      type: 'range-fetch-request',
+      requestId: 'r2',
+      bundleName: 'cm-super',
+      start: 10_000,
+      end: 10_050,
+    });
 
     await new Promise((r) => setTimeout(r, 30));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const rangeResponses = activeWorker!.posted.filter(
-      (m): m is Extract<WorkerInboundMessage, { type: 'range-fetch-response' }> => m.type === 'range-fetch-response',
+      (m): m is Extract<WorkerInboundMessage, { type: 'range-fetch-response' }> =>
+        m.type === 'range-fetch-response',
     );
     expect(rangeResponses).toHaveLength(2);
     expect(rangeResponses.find((r) => r.requestId === 'r1')?.data?.byteLength).toBe(100);
@@ -609,7 +658,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: 'https://example.test/ctan',
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => bundleManager,
       ctanFetcherFactory: () => ctanFetcher,
       workerFactory: () => {
@@ -647,7 +696,12 @@ describe('WasmCompilerAdapter', () => {
 
     await adapter.init();
     await adapter.syncProjectFiles('proj-1', {
-      upsert: { 'main.tex': { content: '\\documentclass{article}\\usepackage{foo}\\begin{document}Hi\\end{document}', hash: 'h1' } },
+      upsert: {
+        'main.tex': {
+          content: '\\documentclass{article}\\usepackage{foo}\\begin{document}Hi\\end{document}',
+          hash: 'h1',
+        },
+      },
       remove: [],
     });
 
@@ -704,7 +758,9 @@ describe('WasmCompilerAdapter', () => {
       projectMerkleHash: 'sup-2',
     });
     await expect(superseded).rejects.toMatchObject({ name: 'AbortError' });
-    thirdResolvers.forEach((fn) => fn());
+    for (const fn of thirdResolvers) {
+      fn();
+    }
     expect((await winner).success).toBe(true);
 
     adapter.dispose();
@@ -722,7 +778,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -780,7 +836,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: 'https://example.test/ctan',
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => ctanFetcher,
       workerFactory: () => {
@@ -883,7 +939,7 @@ describe('WasmCompilerAdapter', () => {
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({} as WebAssembly.Module),
+      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => bundleManager,
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -923,7 +979,10 @@ describe('WasmCompilerAdapter', () => {
     await adapter.init();
     await adapter.syncProjectFiles('proj-deferred', {
       upsert: {
-        'main.tex': { content: '\\documentclass{article}\\begin{document}Hi\\end{document}', hash: 'h1' },
+        'main.tex': {
+          content: '\\documentclass{article}\\begin{document}Hi\\end{document}',
+          hash: 'h1',
+        },
       },
       remove: [],
     });
@@ -957,13 +1016,16 @@ describe('WasmCompilerAdapter', () => {
 describe('loadBusyTeXFactory', () => {
   it('loads classic Emscripten busytex.js without calling importScripts when importScripts throws TypeError (module worker)', async () => {
     const importScriptsMock = vi.fn(() => {
-      throw new TypeError("Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts().");
+      throw new TypeError(
+        "Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts().",
+      );
     });
     const fakeGlobal: Record<string, unknown> = {};
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,
-      text: async () => 'var busytex = function(cfg) { return Promise.resolve({ cfg }); };\n//# sourceMappingURL=busytex.js.map',
+      text: async () =>
+        'var busytex = function(cfg) { return Promise.resolve({ cfg }); };\n//# sourceMappingURL=busytex.js.map',
     })) as unknown as typeof fetch;
 
     const factory = await loadBusyTeXFactory('https://example.test/busytex.js', {
@@ -983,7 +1045,8 @@ describe('loadBusyTeXFactory', () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,
-      text: async () => 'var f = function(cfg) { return Promise.resolve(cfg); }; if (typeof module === "object") module.exports = f;',
+      text: async () =>
+        'var f = function(cfg) { return Promise.resolve(cfg); }; if (typeof module === "object") module.exports = f;',
     })) as unknown as typeof fetch;
 
     const factory = await loadBusyTeXFactory('https://example.test/busytex-umd.js', {
@@ -1158,7 +1221,10 @@ describe('TexysWorkerController', () => {
       }
 
       if (cmd === 'bibtex8') {
-        fakeFs.fs.writeFile('/paper/main.bbl', '\\begin{thebibliography}{1}\\bibitem{knuth1984}Knuth\\end{thebibliography}\n');
+        fakeFs.fs.writeFile(
+          '/paper/main.bbl',
+          '\\begin{thebibliography}{1}\\bibitem{knuth1984}Knuth\\end{thebibliography}\n',
+        );
         fakeFs.fs.writeFile('/paper/main.blg', 'BibTeX completed.');
         return { exit_code: 0, stdout: '', stderr: '' };
       }
@@ -1228,7 +1294,9 @@ describe('TexysWorkerController', () => {
     expect(iniCall?.args).toContain('--halt-on-error');
     expect(iniCall?.args).toContain('--file-line-error');
     expect(iniCall?.args).toContain('--interaction=nonstopmode');
-    expect(iniSource).toContain('\\PassOptionsToPackage{expansion=false}{microtype}\\documentclass{thesis}');
+    expect(iniSource).toContain(
+      '\\PassOptionsToPackage{expansion=false}{microtype}\\documentclass{thesis}',
+    );
     expect(iniMountedFiles).toContain('/paper/thesis.cls');
     expect(iniMountedFiles).toContain('/paper/preamble.tex');
 
@@ -1272,7 +1340,9 @@ describe('TexysWorkerController', () => {
     // Review Focus #2: exact %\n padding preserves line numbers 1-to-1!
     const passCall = harness.calls.find((c) => c.args[0] === 'pdflatex');
     expect(passCall?.args).toContain('--fmt=/custom.fmt');
-    expect(passCall?.source).toBe(`%\n%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`);
+    expect(passCall?.source).toBe(
+      `%\n%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`,
+    );
     expect(passCall?.source?.split('\n').length).toBe(mainV2.split('\n').length);
 
     // Editing an included preamble file MUST invalidate the preamble cache key.
@@ -1332,7 +1402,12 @@ describe('TexysWorkerController', () => {
     const res1 = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'c1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm1' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'm1',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1344,7 +1419,12 @@ describe('TexysWorkerController', () => {
     const res2 = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'c2',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm2' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'm2',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1366,7 +1446,7 @@ describe('TexysWorkerController', () => {
       }
       if (args.some((a) => a === '--fmt=/custom.fmt')) {
         customFmtAttempts += 1;
-        fakeFs.fs.writeFile('/main.log', '! Fatal format file error; I\'m stymied\n');
+        fakeFs.fs.writeFile('/main.log', "! Fatal format file error; I'm stymied\n");
         return { exit_code: 1, stdout: '', stderr: 'Fatal format file error' };
       }
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
@@ -1387,7 +1467,12 @@ describe('TexysWorkerController', () => {
     const res1 = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'c1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm1' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'm1',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1407,7 +1492,12 @@ describe('TexysWorkerController', () => {
     const res2 = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'c2',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'm2' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'm2',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1421,7 +1511,8 @@ describe('TexysWorkerController', () => {
   });
 
   it('skips xdvipdfmx on non-final XeLaTeX passes and invokes it only on the final converged pass', async () => {
-    const mainTex = '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\n\\ref{sec:a}\n\\section{A}\\label{sec:a}\n\\end{document}';
+    const mainTex =
+      '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\n\\ref{sec:a}\n\\section{A}\\label{sec:a}\n\\end{document}';
     let xetexPass = 0;
 
     const harness = createControllerHarness((args, fakeFs) => {
@@ -1430,7 +1521,10 @@ describe('TexysWorkerController', () => {
         fakeFs.fs.writeFile('/main.xdv', new Uint8Array([1, 2, 3]));
         if (xetexPass === 1) {
           fakeFs.fs.writeFile('/main.aux', '\\relax\n\\newlabel{sec:a}{{1}{1}}\n');
-          fakeFs.fs.writeFile('/main.log', 'LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.\n');
+          fakeFs.fs.writeFile(
+            '/main.log',
+            'LaTeX Warning: Label(s) may have changed. Rerun to get cross-references right.\n',
+          );
         } else {
           fakeFs.fs.writeFile('/main.aux', '\\relax\n\\newlabel{sec:a}{{1}{1}}\n');
           fakeFs.fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
@@ -1456,7 +1550,12 @@ describe('TexysWorkerController', () => {
     const result = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'x1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'xelatex', projectMerkleHash: 'xm1' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'xm1',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1490,7 +1589,12 @@ describe('TexysWorkerController', () => {
     const req = {
       type: 'compile' as const,
       requestId: 'm1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex' as const, projectMerkleHash: 'same-merkle' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex' as const,
+        projectMerkleHash: 'same-merkle',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     };
@@ -1547,7 +1651,12 @@ describe('TexysWorkerController', () => {
     const result = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'b1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'bib-manual' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'bib-manual',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1570,7 +1679,10 @@ describe('TexysWorkerController', () => {
 
     const harness = createControllerHarness((args, fakeFs) => {
       if (args[0] === 'bibtex8') {
-        fakeFs.fs.writeFile('/main.bbl', '\\begin{thebibliography}{1}\\bibitem{k1}K\\end{thebibliography}\n');
+        fakeFs.fs.writeFile(
+          '/main.bbl',
+          '\\begin{thebibliography}{1}\\bibitem{k1}K\\end{thebibliography}\n',
+        );
         fakeFs.fs.writeFile('/main.blg', 'ok');
         return { exit_code: 0, stdout: '', stderr: '' };
       }
@@ -1600,7 +1712,12 @@ describe('TexysWorkerController', () => {
     const result = await harness.controller.handleCompile({
       type: 'compile',
       requestId: 'font-bib-1',
-      request: { projectId: 'p1', mainFile: 'main.tex', engine: 'pdflatex', projectMerkleHash: 'fb1' },
+      request: {
+        projectId: 'p1',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'fb1',
+      },
       bundleNames: [],
       deferredBundleNames: [],
     });
@@ -1691,7 +1808,7 @@ describe('TexysWorkerController', () => {
   it('sets TEXINPUTS to include /texlive/texmf-dist/tex// so XeLaTeX finds tex/xelatex and tex/xetex', () => {
     const env: Record<string, string> = {};
     configureTexEnvironment(env);
-    expect(env['TEXINPUTS']).toBe(
+    expect(env.TEXINPUTS).toBe(
       '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
     );
   });
@@ -1703,7 +1820,13 @@ describe('TexysWorkerController', () => {
 
     const observedContents: unknown[] = [];
     const origMmap = vi.fn(
-      (stream: { node: { contents: unknown } }, _length: number, _position: number, _prot: number, _flags: number) => {
+      (
+        stream: { node: { contents: unknown } },
+        _length: number,
+        _position: number,
+        _prot: number,
+        _flags: number,
+      ) => {
         observedContents.push(stream.node.contents);
         return { mapped: stream.node.contents };
       },
@@ -1727,8 +1850,7 @@ describe('TexysWorkerController', () => {
       const existingParent = nodes.get(parentPath);
       const name = parts[parts.length - 1];
       if (
-        existingParent &&
-        existingParent.contents &&
+        existingParent?.contents &&
         !ArrayBuffer.isView(existingParent.contents) &&
         !Array.isArray(existingParent.contents) &&
         !('__texys_lazy__' in existingParent.contents) &&
@@ -1741,7 +1863,14 @@ describe('TexysWorkerController', () => {
     };
 
     const memfs = fakeFs.fs.filesystems.MEMFS as typeof fakeFs.fs.filesystems.MEMFS & {
-      ops_table?: { file?: { stream?: { read: typeof fakeFs.fs.filesystems.MEMFS.stream_ops.read; mmap?: typeof origMmap } } };
+      ops_table?: {
+        file?: {
+          stream?: {
+            read: typeof fakeFs.fs.filesystems.MEMFS.stream_ops.read;
+            mmap?: typeof origMmap;
+          };
+        };
+      };
     };
     memfs.stream_ops.mmap = origMmap;
     memfs.ops_table = { file: { stream: { read: memfs.stream_ops.read, mmap: origMmap } } };
@@ -1820,7 +1949,9 @@ describe('TexysWorkerController', () => {
       0,
     );
     expect(int8Read).toBe(int8Bytes.length);
-    expect(Array.from(int8Out)).toEqual([0x01, 0x02, 0xff, 0x80, 0x7f, 0x10, 0x20, 0x30, 0x40, 0x50]);
+    expect(Array.from(int8Out)).toEqual([
+      0x01, 0x02, 0xff, 0x80, 0x7f, 0x10, 0x20, 0x30, 0x40, 0x50,
+    ]);
 
     // Also test short read (<= 8 bytes) branch for Int8Array.
     const shortOut = new Uint8Array(4);
@@ -1836,7 +1967,10 @@ describe('TexysWorkerController', () => {
 
     // Simulate MEMFS.expandFileStorage() plain JS Array contents.
     const arrayBytes = [0x41, 0x42, 0xff, 0x80, 0x00];
-    const arrayNode = { contents: arrayBytes as unknown as Uint8Array, usedBytes: arrayBytes.length };
+    const arrayNode = {
+      contents: arrayBytes as unknown as Uint8Array,
+      usedBytes: arrayBytes.length,
+    };
     const arrayOut = new Uint8Array(arrayBytes.length);
     const arrayRead = fakeFs.fs.filesystems.MEMFS.stream_ops.read(
       { node: arrayNode },

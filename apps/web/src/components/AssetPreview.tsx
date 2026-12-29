@@ -1,4 +1,3 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -9,6 +8,7 @@ import {
   TextAa,
   WarningCircle,
 } from '@phosphor-icons/react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export interface AssetPreviewProps {
   path: string;
@@ -78,7 +78,9 @@ function renderKindIcon(kind: AssetKind) {
     case 'image':
       return <FileImage size={16} className="shrink-0 text-ring" aria-hidden="true" />;
     case 'pdf':
-      return <FilePdf size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />;
+      return (
+        <FilePdf size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
+      );
     case 'font':
       return <TextAa size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
     case 'binary':
@@ -120,7 +122,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         URL.revokeObjectURL(url);
       }
     };
-  }, [content, mimeType, path]);
+  }, [content, mimeType]);
 
   useEffect(() => {
     if (kind !== 'font') {
@@ -176,8 +178,9 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         document.fonts.delete(loadedFace);
       }
     };
-  }, [content, ext, kind, path, safeFamilyId]);
+  }, [content, ext, kind, safeFamilyId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset copied state whenever fontSnippet changes
   useEffect(() => {
     setCopied(false);
     return () => {
@@ -295,7 +298,12 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 >
                   {copied ? (
                     <>
-                      <Check size={13} weight="bold" className="text-accent-foreground" aria-hidden="true" />
+                      <Check
+                        size={13}
+                        weight="bold"
+                        className="text-accent-foreground"
+                        aria-hidden="true"
+                      />
                       <span>Copied</span>
                     </>
                   ) : (
@@ -322,7 +330,12 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
 
               {(fontState.status === 'unavailable' || fontState.status === 'error') && (
                 <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-primary px-3 py-2.5 text-xs text-warning-foreground">
-                  <WarningCircle size={15} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <WarningCircle
+                    size={15}
+                    weight="fill"
+                    className="mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>{fontState.reason}</span>
                 </div>
               )}

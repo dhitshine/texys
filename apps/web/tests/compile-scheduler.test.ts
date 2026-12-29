@@ -1,4 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   CacheStats,
   CompileCallbacks,
@@ -7,6 +6,7 @@ import type {
   CompilerAdapter,
   FileDelta,
 } from '@texys/compiler-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompileScheduler } from '../src/services/compile-scheduler.js';
 import type { ProjectData } from '../src/store/project-db.js';
 
@@ -171,7 +171,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     // Start Compile #1
     scheduler.compileNow(makeProject(1));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1,
+    );
     expect(adapter.compile).toHaveBeenCalledTimes(1);
     expect(syncedDeltas[0].delta.upsert['main.tex'].content).toBe('version 1');
 
@@ -188,7 +190,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     // Resolve Compile #1 -> must immediately start Compile #2 with version 4 without publishing stale pdf 1
     deferreds[0].resolve(makeResult(1));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2,
+    );
 
     expect(adapter.compile).toHaveBeenCalledTimes(2);
     expect(syncedDeltas[1].delta.upsert['main.tex'].content).toBe('version 4');
@@ -216,7 +220,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
     const scheduler = new CompileScheduler(adapter);
 
     scheduler.compileNow(makeProject(1, { 'extra.tex': 'keep' }));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1,
+    );
     expect(adapter.compile).toHaveBeenCalledTimes(1);
 
     await scheduler.cancel();
@@ -225,7 +231,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     // Start Compile #2 after cancel — synced hashes were reset so full delta is re-sent
     scheduler.compileNow(makeProject(2, { 'extra.tex': 'keep' }));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2,
+    );
     expect(adapter.compile).toHaveBeenCalledTimes(2);
     expect(Object.keys(syncedDeltas[1].delta.upsert).sort()).toEqual(['extra.tex', 'main.tex']);
 
@@ -246,7 +254,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     const scheduler = new CompileScheduler(adapter);
     scheduler.compileNow(makeProject(1));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1,
+    );
     expect(adapter.compile).toHaveBeenCalledTimes(1);
     expect(scheduler.getSnapshot().status).toBe('compiling');
 
@@ -274,7 +284,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     const scheduler = new CompileScheduler(adapter);
     scheduler.compileNow(makeProject(1));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 1,
+    );
     expect(capturedCallbacks).toBeDefined();
 
     // Advance 15 s, then emit progress — watchdog must re-arm for another 20 s.
@@ -312,7 +324,11 @@ describe('CompileScheduler (Review Focus #4)', () => {
     scheduler.compileNow(makeProject(1, { 'a.tex': 'A', 'b.tex': 'B' }));
     await waitForCondition(() => scheduler.getSnapshot().status === 'ready');
     expect(adapter.compile).toHaveBeenCalledTimes(1);
-    expect(Object.keys(syncedDeltas[0].delta.upsert).sort()).toEqual(['a.tex', 'b.tex', 'main.tex']);
+    expect(Object.keys(syncedDeltas[0].delta.upsert).sort()).toEqual([
+      'a.tex',
+      'b.tex',
+      'main.tex',
+    ]);
     expect(syncedDeltas[0].delta.remove).toEqual([]);
     expect(listener).toHaveBeenCalled();
 
@@ -322,7 +338,9 @@ describe('CompileScheduler (Review Focus #4)', () => {
 
     // Second compile only sends changed/removed files
     scheduler.compileNow(makeProject(1, { 'a.tex': 'A-edited' }));
-    await waitForCondition(() => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2);
+    await waitForCondition(
+      () => (adapter.compile as ReturnType<typeof vi.fn>).mock.calls.length === 2,
+    );
     expect(Object.keys(syncedDeltas[1].delta.upsert)).toEqual(['a.tex']);
     expect(syncedDeltas[1].delta.remove).toEqual(['b.tex']);
 
