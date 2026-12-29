@@ -1,7 +1,11 @@
 import type { ProjectData, ProjectMeta } from '../store/project-db.js';
+import { computeLocalGitHubDiff } from './github-sync.js';
+import type { GitHubRepositoryBinding } from './github-types.js';
 import type { ProjectSyncState, WebDavConfig } from './sync-types.js';
 
 export type ProjectSyncBadgeState = 'local-only' | 'synced' | 'unsynced' | 'conflict' | 'error';
+
+export type ProjectSyncProvider = 'github' | 'webdav' | 'local';
 
 export interface SyncAccountIdentity {
   username: string;
@@ -17,6 +21,11 @@ export interface ProjectDashboardItem {
   syncState: ProjectSyncBadgeState;
   lastSyncedAt: number | null;
   syncError: string | null;
+  syncProvider: ProjectSyncProvider;
+  githubBinding: GitHubRepositoryBinding | null;
+  githubDirtyCount: number;
+  githubRemoteAhead: boolean;
+  githubReadOnly: boolean;
 }
 
 export interface DashboardSyncSummaryCounts {
@@ -89,12 +98,52 @@ export function deriveProjectSyncStatus(input: {
   syncConfig: WebDavConfig | null;
   syncRecord: ProjectSyncState | null;
   syncError?: string | null;
+  githubBinding?: GitHubRepositoryBinding | null;
+  hasGitHubConnection?: boolean;
+  githubError?: string | null;
 }): ProjectDashboardItem {
   const { project, syncConfig, syncRecord } = input;
-  const syncError = input.syncError?.trim() ? input.syncError.trim() : null;
   const paths = Object.keys(project.files);
   const conflictFiles = paths.filter(isConflictFilePath).sort((a, b) => a.localeCompare(b));
 
+  const githubBinding = input.githubBinding ?? null;
+  if (githubBinding) {
+    const githubError = input.githubError?.trim() ? input.githubError.trim() : null;
+    const diff = computeLocalGitHubDiff(project, githubBinding);
+    const githubRemoteAhead =
+      githubBinding.lastCheckedRemoteSha != null &&
+      githubBinding.lastCheckedRemoteSha !== githubBinding.lastCommitSha;
+
+    let syncState: ProjectSyncBadgeState;
+    if (githubError) {
+      syncState = 'error';
+    } else if (conflictFiles.length > 0) {
+      syncState = 'conflict';
+    } else if (diff.isDirty) {
+      syncState = 'unsynced';
+    } else {
+      syncState = 'synced';
+    }
+
+    return {
+      meta: { ...project.meta },
+      fileCount: paths.length,
+      conflictFiles,
+      syncState,
+      lastSyncedAt: githubBinding.lastSyncedAt,
+      syncError: githubError,
+      syncProvider: 'github',
+      githubBinding: {
+        ...githubBinding,
+        syncedHashes: { ...githubBinding.syncedHashes },
+      },
+      githubDirtyCount: diff.dirtyCount,
+      githubRemoteAhead,
+      githubReadOnly: !input.hasGitHubConnection,
+    };
+  }
+
+  const syncError = input.syncError?.trim() ? input.syncError.trim() : null;
   let syncState: ProjectSyncBadgeState;
   if (syncError) {
     syncState = 'error';
@@ -120,6 +169,11 @@ export function deriveProjectSyncStatus(input: {
     syncState,
     lastSyncedAt: syncRecord ? syncRecord.lastSyncedAt : null,
     syncError,
+    syncProvider: syncConfig ? 'webdav' : 'local',
+    githubBinding: null,
+    githubDirtyCount: 0,
+    githubRemoteAhead: false,
+    githubReadOnly: false,
   };
 }
 
@@ -176,9 +230,20 @@ export function filterAndSortDashboardProjects(
     }
 
     if (!trimmedQuery) return true;
-    const haystack = [item.meta.name, item.meta.mainFile, item.meta.engine, ...item.conflictFiles]
-      .join(' ')
-      .toLowerCase();
+    const haystackParts = [
+      item.meta.name,
+      item.meta.mainFile,
+      item.meta.engine,
+      ...item.conflictFiles,
+    ];
+    if (item.githubBinding) {
+      haystackParts.push(`${item.githubBinding.owner}/${item.githubBinding.repo}`);
+      haystackParts.push(item.githubBinding.branch);
+      if (item.githubBinding.basePath) {
+        haystackParts.push(item.githubBinding.basePath);
+      }
+    }
+    const haystack = haystackParts.join(' ').toLowerCase();
     return haystack.includes(trimmedQuery);
   });
 

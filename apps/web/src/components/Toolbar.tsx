@@ -7,6 +7,7 @@ import {
   DotsThreeVertical,
   Export,
   FileZip,
+  GitBranch,
   GithubLogo,
   Lightning,
   Moon,
@@ -33,6 +34,7 @@ import {
 } from 'react';
 import { resolveTeXysLinks } from '../config/links';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
+import type { GitHubRepositoryBinding } from '../services/github-types';
 import type { SyncSnapshot } from '../services/sync-types';
 import type { ProjectMeta } from '../store/project-db';
 
@@ -63,6 +65,9 @@ export interface ToolbarProps {
   syncSnapshot?: SyncSnapshot;
   syncUsername?: string;
   onOpenSync?: () => void;
+  githubBinding?: GitHubRepositoryBinding | null;
+  githubStatusTone?: 'idle' | 'dirty' | 'remote-ahead' | 'conflict';
+  onOpenGitHub?: () => void;
   onOpenProjects?: () => void;
 }
 
@@ -200,6 +205,9 @@ export function Toolbar({
   syncSnapshot,
   syncUsername,
   onOpenSync,
+  githubBinding,
+  githubStatusTone = 'idle',
+  onOpenGitHub,
   onOpenProjects,
 }: ToolbarProps) {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
@@ -326,6 +334,23 @@ export function Toolbar({
   }
 
   const { repoUrl } = resolveTeXysLinks();
+
+  const githubTitle = githubBinding
+    ? (() => {
+        const target = `${githubBinding.owner}/${githubBinding.repo}@${githubBinding.branch}`;
+        if (githubStatusTone === 'conflict') return `${target} (conflicts)`;
+        if (githubStatusTone === 'remote-ahead') return `${target} (remote ahead)`;
+        if (githubStatusTone === 'dirty') return `${target} (local changes)`;
+        return target;
+      })()
+    : 'Connect to GitHub';
+
+  const githubDotClass =
+    githubStatusTone === 'conflict'
+      ? 'bg-warning-foreground'
+      : githubStatusTone === 'dirty' || githubStatusTone === 'remote-ahead'
+        ? 'bg-ring'
+        : null;
 
   const telemetryColorClass =
     telemetry.tone === 'error'
@@ -692,6 +717,24 @@ export function Toolbar({
           >
             <GithubLogo size={16} aria-hidden="true" />
           </a>
+        )}
+
+        {onOpenGitHub && (
+          <button
+            type="button"
+            aria-label="GitHub repository"
+            title={githubTitle}
+            onClick={onOpenGitHub}
+            className={`relative ${iconButtonClass}`}
+          >
+            <GitBranch size={16} aria-hidden="true" />
+            {githubDotClass && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${githubDotClass}`}
+              />
+            )}
+          </button>
         )}
 
         {onOpenSync && (

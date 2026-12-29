@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { sha256Hex } from '@texys/compiler-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GitHubRepositoryBinding } from '../src/services/github-types';
 import type { SyncSummary } from '../src/services/sync-types';
 import type {
   ProjectData,
@@ -40,6 +41,22 @@ const syncMocks = vi.hoisted(() => ({
   schedulerCancel: vi.fn(),
   engineSyncAll: vi.fn(),
   engineDispose: vi.fn(),
+}));
+
+const githubMocks = vi.hoisted(() => ({
+  bindings: new Map<string, GitHubRepositoryBinding>(),
+  bindingDeleteSpy: vi.fn(),
+  checkRemoteStatus: vi.fn(),
+  importRepository: vi.fn(),
+  linkProject: vi.fn(),
+  pullProject: vi.fn(),
+  pushProject: vi.fn(),
+  createBranch: vi.fn(),
+  switchBranch: vi.fn(),
+  unlinkProject: vi.fn(),
+  validateToken: vi.fn(),
+  listUserRepos: vi.fn(),
+  listBranches: vi.fn(),
 }));
 
 const storeState = vi.hoisted(() => ({
@@ -136,6 +153,66 @@ vi.mock('../src/services/compile-scheduler', () => ({
     dispose = schedulerMocks.dispose;
   },
 }));
+
+vi.mock('../src/services/github-binding-store', () => ({
+  createGitHubBindingStore: () => ({
+    async get(projectId: string) {
+      const found = githubMocks.bindings.get(projectId);
+      return found ? { ...found, syncedHashes: { ...found.syncedHashes } } : null;
+    },
+    async put(binding: GitHubRepositoryBinding) {
+      githubMocks.bindings.set(binding.projectId, {
+        ...binding,
+        syncedHashes: { ...binding.syncedHashes },
+      });
+    },
+    async delete(projectId: string) {
+      githubMocks.bindingDeleteSpy(projectId);
+      githubMocks.bindings.delete(projectId);
+    },
+    async list() {
+      return Array.from(githubMocks.bindings.values()).map((b) => ({
+        ...b,
+        syncedHashes: { ...b.syncedHashes },
+      }));
+    },
+    async listBoundProjectIds() {
+      return new Set(githubMocks.bindings.keys());
+    },
+    async findConflict() {
+      return null;
+    },
+    async clear() {
+      githubMocks.bindings.clear();
+    },
+  }),
+}));
+
+vi.mock('../src/services/github-client', () => ({
+  createGitHubClient: vi.fn(() => ({
+    hasToken: () => true,
+    validateToken: (...args: unknown[]) => githubMocks.validateToken(...args),
+    listUserRepos: (...args: unknown[]) => githubMocks.listUserRepos(...args),
+    listBranches: (...args: unknown[]) => githubMocks.listBranches(...args),
+  })),
+}));
+
+vi.mock('../src/services/github-sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/github-sync')>();
+  return {
+    ...actual,
+    createGitHubSyncService: vi.fn(() => ({
+      checkRemoteStatus: (...args: unknown[]) => githubMocks.checkRemoteStatus(...args),
+      importRepository: (...args: unknown[]) => githubMocks.importRepository(...args),
+      linkProject: (...args: unknown[]) => githubMocks.linkProject(...args),
+      pullProject: (...args: unknown[]) => githubMocks.pullProject(...args),
+      pushProject: (...args: unknown[]) => githubMocks.pushProject(...args),
+      createBranch: (...args: unknown[]) => githubMocks.createBranch(...args),
+      switchBranch: (...args: unknown[]) => githubMocks.switchBranch(...args),
+      unlinkProject: (...args: unknown[]) => githubMocks.unlinkProject(...args),
+    })),
+  };
+});
 
 vi.mock('../src/services/webdav-sync', () => ({
   createConfiguredWebDavSyncEngine: vi.fn(() => ({
@@ -257,6 +334,7 @@ vi.mock('../src/components/EditorPane', () => ({
 import { EditorPage } from '../src/pages/EditorPage';
 
 const SYNC_CONFIG_KEY = 'texys-webdav-config-v1';
+const GITHUB_CONFIG_KEY = 'texys-github-config-v1';
 
 function installMemoryLocalStorage(): Map<string, string> {
   const store = new Map<string, string>();
@@ -345,6 +423,28 @@ beforeEach(async () => {
   syncMocks.schedulerCallback = null;
   syncMocks.engineSyncAll.mockReset();
   syncMocks.engineSyncAll.mockResolvedValue(EMPTY_SYNC_SUMMARY);
+  githubMocks.bindings.clear();
+  githubMocks.checkRemoteStatus.mockReset();
+  githubMocks.checkRemoteStatus.mockResolvedValue({
+    remoteHeadSha: 'sha-base',
+    remoteAhead: false,
+    notModified: true,
+    checkedAt: 1000,
+  });
+  githubMocks.linkProject.mockReset();
+  githubMocks.pullProject.mockReset();
+  githubMocks.pushProject.mockReset();
+  githubMocks.createBranch.mockReset();
+  githubMocks.switchBranch.mockReset();
+  githubMocks.unlinkProject.mockReset();
+  githubMocks.validateToken.mockReset();
+  githubMocks.listUserRepos.mockReset();
+  githubMocks.listUserRepos.mockResolvedValue([]);
+  githubMocks.listBranches.mockReset();
+  githubMocks.listBranches.mockResolvedValue([
+    { name: 'main', sha: 'sha-base', protected: false },
+    { name: 'draft', sha: 'sha-draft', protected: false },
+  ]);
   storeState.upsertHandler = null;
   storeState.events.length = 0;
   await seedProjects();
@@ -1068,5 +1168,489 @@ describe('EditorPage regressions', () => {
     await waitFor(() => {
       expect(syncMocks.schedulerSchedule).toHaveBeenCalled();
     });
+  });
+
+  it('checks remote GitHub status passively on open, opens dialog, ignores stale switch results, and swallows errors', async () => {
+    const initialHash = await sha256Hex(INITIAL_TEX);
+    const introHash = await sha256Hex('\\section{Intro}\nInitial.\n');
+    githubMocks.bindings.set('proj-a', {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: { 'main.tex': initialHash, 'intro.tex': introHash },
+      lastSyncedAt: 1000,
+      lastRefEtag: '"etag-1"',
+    });
+
+    const slowStatus = createDeferred<{
+      remoteHeadSha: string;
+      remoteAhead: boolean;
+      notModified: boolean;
+      checkedAt: number;
+    }>();
+    githubMocks.checkRemoteStatus.mockReturnValueOnce(slowStatus.promise);
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(githubMocks.checkRemoteStatus).toHaveBeenCalledWith('proj-a');
+    });
+
+    await act(async () => {
+      slowStatus.resolve({
+        remoteHeadSha: 'sha-2',
+        remoteAhead: true,
+        notModified: false,
+        checkedAt: 5000,
+      });
+      await slowStatus.promise;
+    });
+
+    await waitFor(() => {
+      const ghBtn = screen.getByRole('button', { name: 'GitHub repository' });
+      expect(ghBtn.getAttribute('title')).toContain('alice/paper@main');
+      expect(ghBtn.querySelector('.bg-ring')).not.toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'GitHub repository' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/Remote ahead/i)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close dialog' })[0]);
+
+    // Switching projects ignores stale passive status response from previous project.
+    const staleCheck = createDeferred<{
+      remoteHeadSha: string;
+      remoteAhead: boolean;
+      notModified: boolean;
+      checkedAt: number;
+    }>();
+    githubMocks.bindings.set('proj-b', {
+      projectId: 'proj-b',
+      owner: 'bob',
+      repo: 'slides',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-b1',
+      syncedHashes: {},
+      lastSyncedAt: 1000,
+    });
+    githubMocks.checkRemoteStatus.mockReturnValueOnce(staleCheck.promise);
+
+    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await waitFor(() => {
+      expect(githubMocks.checkRemoteStatus).toHaveBeenCalledWith('proj-b');
+    });
+
+    githubMocks.checkRemoteStatus.mockRejectedValueOnce(new Error('Network down'));
+    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-a' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(githubMocks.checkRemoteStatus).toHaveBeenCalledTimes(3);
+    });
+
+    await act(async () => {
+      staleCheck.resolve({
+        remoteHeadSha: 'sha-b2',
+        remoteAhead: true,
+        notModified: false,
+        checkedAt: 6000,
+      });
+      await staleCheck.promise;
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
+    ).toContain('alice/paper@main');
+    expect(screen.queryByText(/Network down/i)).not.toBeInTheDocument();
+  });
+
+  it('flushes pending upsertFile before pushProject so pushed content includes the latest keystroke', async () => {
+    window.localStorage.setItem(
+      GITHUB_CONFIG_KEY,
+      JSON.stringify({
+        token: 'ghp_test_token',
+        username: 'alice',
+        validatedAt: 1000,
+      }),
+    );
+
+    const initialHash = await sha256Hex(INITIAL_TEX);
+    const introHash = await sha256Hex('\\section{Intro}\nInitial.\n');
+    const midTex = '\\documentclass{article}\n\\begin{document}\nMid\n\\end{document}\n';
+    const midHash = await sha256Hex(midTex);
+    const editedHash = await sha256Hex(EDITED_TEX);
+
+    // Start with main.tex already modified relative to syncedHashes so Push is enabled immediately.
+    storeState.projects.get('proj-a')!.files['main.tex'] = {
+      content: midTex,
+      hash: midHash,
+      isBinary: false,
+    };
+    const binding: GitHubRepositoryBinding = {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: { 'main.tex': initialHash, 'intro.tex': introHash },
+      lastSyncedAt: 1000,
+    };
+    githubMocks.bindings.set('proj-a', binding);
+
+    let pushedContent = '';
+    githubMocks.pushProject.mockImplementation(async (projectId: string, message: string) => {
+      storeState.events.push(`pushProject:${message}`);
+      const persisted = storeState.projects.get(projectId);
+      pushedContent = String(persisted?.files['main.tex']?.content ?? '');
+      const updatedBinding: GitHubRepositoryBinding = {
+        ...binding,
+        lastCommitSha: 'sha-2',
+        syncedHashes: {
+          'main.tex': persisted!.files['main.tex'].hash,
+          'intro.tex': introHash,
+        },
+        lastSyncedAt: 2000,
+      };
+      githubMocks.bindings.set(projectId, updatedBinding);
+      return {
+        binding: updatedBinding,
+        commitSha: 'sha-2',
+        added: [],
+        modified: ['main.tex'],
+        deleted: [],
+      };
+    });
+
+    const slowWrite = createDeferred<ProjectFileEntry>();
+    storeState.upsertHandler = async (projectId, path) => {
+      const entry = await slowWrite.promise;
+      const proj = storeState.projects.get(projectId);
+      if (proj) proj.files[path] = entry;
+      return entry;
+    };
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(midTex);
+      expect(
+        screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
+      ).toContain('alice/paper@main');
+    });
+
+    storeState.events.length = 0;
+    fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
+      target: { value: EDITED_TEX },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Push' }));
+
+    // Push must wait until the in-flight upsertFile finishes.
+    expect(githubMocks.pushProject).not.toHaveBeenCalled();
+
+    await act(async () => {
+      slowWrite.resolve({ content: EDITED_TEX, hash: editedHash, isBinary: false });
+      await slowWrite.promise;
+    });
+
+    await waitFor(() => {
+      expect(githubMocks.pushProject).toHaveBeenCalledTimes(1);
+    });
+
+    expect(storeState.events.indexOf('upsertFile:end:main.tex')).toBeLessThan(
+      storeState.events.indexOf('pushProject:Update main.tex'),
+    );
+    expect(pushedContent).toBe(EDITED_TEX);
+  });
+
+  it('reloads activeProject, openTabs, activePath, and triggers auto-compile after pulling remote changes', async () => {
+    const initialHash = await sha256Hex(INITIAL_TEX);
+    const introHash = await sha256Hex('\\section{Intro}\nInitial.\n');
+    const pulledTex = '\\documentclass{article}\n\\begin{document}\nPulled\n\\end{document}\n';
+    const pulledHash = await sha256Hex(pulledTex);
+    const binding: GitHubRepositoryBinding = {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: { 'main.tex': initialHash, 'intro.tex': introHash },
+      lastSyncedAt: 1000,
+    };
+    githubMocks.bindings.set('proj-a', binding);
+
+    githubMocks.pullProject.mockImplementation(async (projectId: string) => {
+      const proj = storeState.projects.get(projectId)!;
+      proj.meta.updatedAt = 9000;
+      proj.files = {
+        'main.tex': { content: pulledTex, hash: pulledHash, isBinary: false },
+      };
+      const updatedBinding: GitHubRepositoryBinding = {
+        ...binding,
+        lastCommitSha: 'sha-2',
+        syncedHashes: { 'main.tex': pulledHash },
+        lastSyncedAt: 9000,
+      };
+      githubMocks.bindings.set(projectId, updatedBinding);
+      return {
+        binding: updatedBinding,
+        upToDate: false,
+        downloaded: ['main.tex'],
+        deletedLocal: ['intro.tex'],
+        conflictCopies: [],
+        skippedFiles: [],
+      };
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(INITIAL_TEX);
+    });
+
+    // Switch to intro.tex first to verify pull resets activePath/openTabs cleanly.
+    fireEvent.click(within(screen.getByRole('tree')).getByText('intro.tex'));
+    await waitFor(() => {
+      expect(screen.getByTestId('active-path')).toHaveTextContent('intro.tex');
+    });
+
+    schedulerMocks.compileNow.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pull' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-path')).toHaveTextContent('main.tex');
+      expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(pulledTex);
+    });
+
+    expect(within(screen.getByRole('tree')).queryByText('intro.tex')).not.toBeInTheDocument();
+    expect(schedulerMocks.compileNow).toHaveBeenCalledTimes(1);
+    const compiledProject = schedulerMocks.compileNow.mock.calls[0]![0] as ProjectData;
+    expect(compiledProject.files['main.tex'].content).toBe(pulledTex);
+  });
+
+  it('removes Repository Binding when deleting a bound local project without calling GitHub API', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    githubMocks.bindings.set('proj-a', {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: {},
+      lastSyncedAt: 1000,
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete project' }),
+    );
+
+    await waitFor(() => {
+      expect(githubMocks.bindingDeleteSpy).toHaveBeenCalledWith('proj-a');
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+    });
+
+    expect(githubMocks.bindings.has('proj-a')).toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('opens existing project from conflict link error in GitHubProjectDialog', async () => {
+    githubMocks.linkProject.mockRejectedValueOnce(
+      new Error('"alice/slides@main" is already bound to local project "proj-b".'),
+    );
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Owner'), { target: { value: 'alice' } });
+    fireEvent.change(within(dialog).getByLabelText('Repository', { selector: 'input' }), {
+      target: { value: 'slides' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Branch'), { target: { value: 'main' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link repository' }));
+
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole('button', { name: 'Open existing project' }),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open existing project' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+    });
+  });
+
+  it('refreshes githubBinding state from bindingStore after partial empty-repo bootstrap Push failure', async () => {
+    window.localStorage.setItem(
+      GITHUB_CONFIG_KEY,
+      JSON.stringify({
+        token: 'ghp_test_token',
+        username: 'alice',
+        validatedAt: 1000,
+      }),
+    );
+
+    const emptyBinding: GitHubRepositoryBinding = {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'empty-paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: null,
+      syncedHashes: {},
+      lastSyncedAt: null,
+      lastCheckedRemoteSha: null,
+    };
+    githubMocks.bindings.set('proj-a', emptyBinding);
+    githubMocks.checkRemoteStatus.mockResolvedValue({
+      remoteHeadSha: null,
+      remoteAhead: false,
+      notModified: false,
+      checkedAt: 1000,
+    });
+    githubMocks.pushProject.mockImplementationOnce(async (projectId: string) => {
+      const mainHash = await sha256Hex(INITIAL_TEX);
+      githubMocks.bindings.set(projectId, {
+        ...emptyBinding,
+        lastCommitSha: 'sha-bootstrap',
+        lastCheckedRemoteSha: 'sha-bootstrap',
+        syncedHashes: { 'main.tex': mainHash },
+        lastSyncedAt: 2000,
+      });
+      throw new Error('Tree upload failed after bootstrap commit');
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
+      ).toContain('alice/empty-paper@main');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Empty repository/i)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Push' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Tree upload failed after bootstrap commit',
+      );
+      expect(within(dialog).queryByText(/Empty repository/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('completes local project deletion with a warning toast when bindingStore.delete rejects', async () => {
+    githubMocks.bindings.set('proj-a', {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: {},
+      lastSyncedAt: 1000,
+    });
+    githubMocks.bindingDeleteSpy.mockImplementationOnce(() => {
+      throw new Error('Binding store locked');
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete project' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(
+        screen.getByText(/failed to remove its local GitHub binding metadata/i),
+      ).toBeInTheDocument();
+    });
+    expect(storeState.projects.has('proj-a')).toBe(false);
   });
 });

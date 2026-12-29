@@ -432,6 +432,13 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"][^'"]*sync-state/,
       /from\s+['"][^'"]*webdav-sync/,
       /from\s+['"][^'"]*sync-config/,
+      /from\s+['"][^'"]*github-config/,
+      /from\s+['"][^'"]*github-client/,
+      /from\s+['"][^'"]*github-sync/,
+      /from\s+['"][^'"]*github-binding-store/,
+      /from\s+['"][^'"]*GitHubProjectDialog/,
+      /from\s+['"][^'"]*ImportGitHubDialog/,
+      /from\s+['"][^'"]*GitHubConnectionForm/,
     ];
 
     for (const pattern of forbiddenStaticImports) {

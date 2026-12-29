@@ -11,6 +11,7 @@ import {
   FileZip,
   FolderOpen,
   GearSix,
+  GitBranch,
   Lightning,
   MagnifyingGlass,
   Moon,
@@ -35,9 +36,19 @@ import {
   useRef,
   useState,
 } from 'react';
+import { GitHubConnectionForm } from '../components/GitHubConnectionForm';
+import { type GitHubTargetInput, ImportGitHubDialog } from '../components/ImportGitHubDialog';
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import type { ThemeMode } from '../components/Toolbar';
+import {
+  createGitHubBindingStore,
+  type GitHubBindingStore,
+} from '../services/github-binding-store';
+import { createGitHubClient } from '../services/github-client';
+import { clearGitHubConfig, loadGitHubConfig, saveGitHubConfig } from '../services/github-config';
+import { createGitHubSyncService } from '../services/github-sync';
+import type { GitHubConnectionConfig, GitHubRepositoryBinding } from '../services/github-types';
 import {
   createBlankProject,
   duplicateProjectData,
@@ -136,6 +147,51 @@ function syncBadgePresentation(
   }
 }
 
+function githubBadgePresentation(item: ProjectDashboardItem): {
+  label: string;
+  className: string;
+} {
+  if (item.syncState === 'error') {
+    return {
+      label: 'GitHub · Error',
+      className: 'border-destructive/40 bg-destructive/10 text-destructive-foreground',
+    };
+  }
+  if (item.syncState === 'conflict') {
+    return {
+      label: `GitHub · Conflict (${item.conflictFiles.length})`,
+      className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
+    };
+  }
+  if (item.githubRemoteAhead) {
+    return {
+      label: item.githubReadOnly ? 'GitHub · Remote ahead (read-only)' : 'GitHub · Remote ahead',
+      className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
+    };
+  }
+  if (item.syncState === 'unsynced') {
+    return {
+      label: item.githubReadOnly ? 'GitHub · Unsynced (read-only)' : 'GitHub · Unsynced',
+      className: 'border-ring/35 bg-primary text-foreground',
+    };
+  }
+  if (item.githubReadOnly) {
+    return {
+      label: 'GitHub · Read-only',
+      className: 'border-border-subtle bg-primary text-muted-foreground',
+    };
+  }
+  return {
+    label: 'GitHub · Up to date',
+    className: 'border-accent/35 bg-primary text-accent-foreground',
+  };
+}
+
+function formatGitHubTargetLabel(binding: GitHubRepositoryBinding): string {
+  const base = `${binding.owner}/${binding.repo}@${binding.branch}`;
+  return binding.basePath ? `${base}:${binding.basePath}` : base;
+}
+
 function SyncBadgeIcon({ state }: { state: ProjectSyncBadgeState }) {
   switch (state) {
     case 'synced':
@@ -167,9 +223,16 @@ function ProjectsDashboard({
   if (!stateStoreRef.current) {
     stateStoreRef.current = createSyncStateStore();
   }
+  const githubBindingStoreRef = useRef<GitHubBindingStore | null>(null);
+  if (!githubBindingStoreRef.current) {
+    githubBindingStoreRef.current = createGitHubBindingStore();
+  }
 
   const [projects, setProjects] = useState<ProjectData[]>([]);
   const [syncStates, setSyncStates] = useState<Map<string, ProjectSyncState>>(() => new Map());
+  const [githubBindings, setGithubBindings] = useState<Map<string, GitHubRepositoryBinding>>(
+    () => new Map(),
+  );
   const [projectErrors, setProjectErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -177,6 +240,14 @@ function ProjectsDashboard({
   const [syncConfig, setSyncConfig] = useState<WebDavConfig | null>(() => loadSyncConfig());
   const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(DISABLED_SYNC_SNAPSHOT);
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+
+  const [githubConfig, setGithubConfig] = useState<GitHubConnectionConfig | null>(() =>
+    loadGitHubConfig(),
+  );
+  const [githubConnectionDialogOpen, setGithubConnectionDialogOpen] = useState(false);
+  const [importGitHubDialogOpen, setImportGitHubDialogOpen] = useState(false);
+  const githubConfigRef = useRef<GitHubConnectionConfig | null>(githubConfig);
+  githubConfigRef.current = githubConfig;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<DashboardFilter>('all');
@@ -206,12 +277,14 @@ function ProjectsDashboard({
   const newNameInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const cancelDeleteBtnRef = useRef<HTMLButtonElement>(null);
+  const githubCloseBtnRef = useRef<HTMLButtonElement>(null);
 
   const createTitleId = useId();
   const createNameId = useId();
   const createEngineId = useId();
   const deleteTitleId = useId();
   const deleteDescId = useId();
+  const githubConnectionTitleId = useId();
 
   useEffect(() => {
     mountedRef.current = true;
@@ -223,14 +296,16 @@ function ProjectsDashboard({
   const refreshWorkspace = useCallback(async (seedIfEmpty = false) => {
     const store = storeRef.current;
     const stateStore = stateStoreRef.current;
-    if (!store || !stateStore) return;
+    const githubBindingStore = githubBindingStoreRef.current;
+    if (!store || !stateStore || !githubBindingStore) return;
 
     const seq = ++loadSeqRef.current;
     try {
       const metas = seedIfEmpty ? await store.ensureSeeded() : await store.listProjects();
-      const [loadedProjects, storedSyncStates] = await Promise.all([
+      const [loadedProjects, storedSyncStates, storedGitHubBindings] = await Promise.all([
         Promise.all(metas.map((meta) => store.getProject(meta.id))),
         stateStore.list().catch(() => [] as ProjectSyncState[]),
+        githubBindingStore.list().catch(() => [] as GitHubRepositoryBinding[]),
       ]);
 
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
@@ -242,8 +317,13 @@ function ProjectsDashboard({
       for (const record of storedSyncStates) {
         stateMap.set(record.projectId, record);
       }
+      const bindingMap = new Map<string, GitHubRepositoryBinding>();
+      for (const binding of storedGitHubBindings) {
+        bindingMap.set(binding.projectId, binding);
+      }
       setProjects(validProjects);
       setSyncStates(stateMap);
+      setGithubBindings(bindingMap);
       setLoadError(null);
     } catch (err) {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
@@ -407,6 +487,23 @@ function ProjectsDashboard({
     };
   }, [deleteTarget]);
 
+  useEffect(() => {
+    if (!githubConnectionDialogOpen) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    githubCloseBtnRef.current?.focus();
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setGithubConnectionDialogOpen(false);
+      }
+    }
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [githubConnectionDialogOpen]);
+
   const account = useMemo(() => deriveSyncAccount(syncConfig), [syncConfig]);
 
   const dashboardItems = useMemo(
@@ -417,9 +514,16 @@ function ProjectsDashboard({
           syncConfig,
           syncRecord: syncStates.get(project.meta.id) ?? null,
           syncError: projectErrors[project.meta.id] ?? null,
+          githubBinding: githubBindings.get(project.meta.id) ?? null,
+          hasGitHubConnection: Boolean(githubConfig),
         }),
       ),
-    [projectErrors, projects, syncConfig, syncStates],
+    [githubBindings, githubConfig, projectErrors, projects, syncConfig, syncStates],
+  );
+
+  const hasGitHubProjects = useMemo(
+    () => dashboardItems.some((item) => item.syncProvider === 'github'),
+    [dashboardItems],
   );
 
   const summaryCounts = useMemo(() => summarizeDashboardSync(dashboardItems), [dashboardItems]);
@@ -471,6 +575,81 @@ function ProjectsDashboard({
     setSyncConfig(null);
     showToast({ message: 'WebDAV sync disconnected.', variant: 'success' });
   }, [showToast]);
+
+  const handleSaveGitHubConnection = useCallback(
+    async (token: string) => {
+      const client = createGitHubClient({ token });
+      const identity = await client.validateToken();
+      const config: GitHubConnectionConfig = {
+        token,
+        username: identity.username,
+        ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
+        validatedAt: Date.now(),
+      };
+      saveGitHubConfig(config);
+      githubConfigRef.current = config;
+      setGithubConfig(config);
+      showToast({ message: `Connected to GitHub as @${config.username}.`, variant: 'success' });
+      return config;
+    },
+    [showToast],
+  );
+
+  const handleTestGitHubToken = useCallback(async (token: string) => {
+    const client = createGitHubClient({ token });
+    return client.validateToken();
+  }, []);
+
+  const handleDisconnectGitHubConnection = useCallback(() => {
+    clearGitHubConfig();
+    githubConfigRef.current = null;
+    setGithubConfig(null);
+    showToast({ message: 'GitHub Connection disconnected.', variant: 'success' });
+  }, [showToast]);
+
+  const handleListGitHubRepos = useCallback(async () => {
+    const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+    return client.listUserRepos();
+  }, []);
+
+  const handleListGitHubBranches = useCallback(async (owner: string, repo: string) => {
+    const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+    return client.listBranches(owner, repo);
+  }, []);
+
+  const handleImportGitHub = useCallback(
+    async (input: GitHubTargetInput & { projectName?: string }) => {
+      const store = storeRef.current;
+      const bindingStore = githubBindingStoreRef.current;
+      if (!store || !bindingStore) {
+        throw new Error('Project store is not ready.');
+      }
+      const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+      const service = createGitHubSyncService({ store, bindingStore, client });
+      const result = await service.importRepository({
+        owner: input.owner,
+        repo: input.repo,
+        branch: input.branch,
+        basePath: input.basePath,
+        projectName: input.projectName,
+      });
+      await refreshWorkspace(false);
+      showToast({
+        message: `Imported "${result.meta.name}" from ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}.`,
+        variant: 'success',
+      });
+      return result;
+    },
+    [refreshWorkspace, showToast],
+  );
+
+  const handleOpenExistingProject = useCallback(
+    (projectId: string) => {
+      setImportGitHubDialogOpen(false);
+      onOpenProject(projectId);
+    },
+    [onOpenProject],
+  );
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -593,20 +772,44 @@ function ProjectsDashboard({
     setDeleteTarget(null);
     try {
       await store.deleteProject(target.meta.id);
-      setProjectErrors((prev) => {
-        if (!(target.meta.id in prev)) return prev;
-        const next = { ...prev };
-        delete next[target.meta.id];
-        return next;
-      });
-      await refreshWorkspace(false);
-      scheduleAutoSyncIfEnabled();
-      showToast({ message: `Deleted "${target.meta.name}".`, variant: 'info' });
     } catch (err) {
       showToast({
         message: `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
         variant: 'error',
       });
+      return;
+    }
+
+    let bindingDeleteFailed = false;
+    try {
+      await githubBindingStoreRef.current?.delete(target.meta.id);
+    } catch {
+      bindingDeleteFailed = true;
+    }
+
+    setProjectErrors((prev) => {
+      if (!(target.meta.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[target.meta.id];
+      return next;
+    });
+    try {
+      await refreshWorkspace(false);
+    } catch (err) {
+      showToast({
+        message: `Deleted "${target.meta.name}", but failed to refresh projects: ${err instanceof Error ? err.message : String(err)}`,
+        variant: 'error',
+      });
+      return;
+    }
+    scheduleAutoSyncIfEnabled();
+    if (bindingDeleteFailed) {
+      showToast({
+        message: `Deleted "${target.meta.name}", but failed to remove its local GitHub binding metadata.`,
+        variant: 'warning',
+      });
+    } else {
+      showToast({ message: `Deleted "${target.meta.name}".`, variant: 'info' });
     }
   }
 
@@ -651,12 +854,15 @@ function ProjectsDashboard({
   >(
     () => [
       { id: 'all', label: 'All', count: summaryCounts.total },
-      ...(account
+      ...(account || hasGitHubProjects
         ? [
             { id: 'synced' as const, label: 'Synced', count: summaryCounts.synced },
             { id: 'unsynced' as const, label: 'Unsynced', count: summaryCounts.unsynced },
           ]
-        : [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]),
+        : []),
+      ...(!account
+        ? [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]
+        : []),
       { id: 'conflict', label: 'Conflicts', count: summaryCounts.conflicts },
       ...(summaryCounts.errors > 0
         ? [{ id: 'error' as const, label: 'Errors', count: summaryCounts.errors }]
@@ -672,7 +878,7 @@ function ProjectsDashboard({
         count: dashboardItems.filter((i) => i.meta.engine === 'xelatex').length,
       },
     ],
-    [account, dashboardItems, summaryCounts],
+    [account, dashboardItems, hasGitHubProjects, summaryCounts],
   );
 
   useEffect(() => {
@@ -704,6 +910,28 @@ function ProjectsDashboard({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGithubConnectionDialogOpen(true)}
+              aria-label={
+                githubConfig ? `GitHub connection (@${githubConfig.username})` : undefined
+              }
+              className={`inline-flex h-8 max-w-[180px] cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+            >
+              <GitBranch
+                size={15}
+                className={
+                  githubConfig
+                    ? 'shrink-0 text-accent-foreground'
+                    : 'shrink-0 text-muted-foreground'
+                }
+                aria-hidden="true"
+              />
+              <span className="truncate font-mono">
+                {githubConfig ? `@${githubConfig.username}` : 'GitHub'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSyncDialogOpen(true)}
@@ -778,6 +1006,14 @@ function ProjectsDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setImportGitHubDialogOpen(true)}
+              className={secondaryButtonClass}
+            >
+              <GitBranch size={14} aria-hidden="true" />
+              <span>Import from GitHub</span>
+            </button>
             <button
               type="button"
               onClick={() => zipInputRef.current?.click()}
@@ -1007,7 +1243,13 @@ function ProjectsDashboard({
             className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
           >
             {visibleItems.map((item) => {
-              const badge = syncBadgePresentation(item.syncState, item.conflictFiles.length);
+              const isGitHubBound = item.syncProvider === 'github' && item.githubBinding !== null;
+              const badge = isGitHubBound
+                ? githubBadgePresentation(item)
+                : syncBadgePresentation(item.syncState, item.conflictFiles.length);
+              const githubTargetLabel = item.githubBinding
+                ? formatGitHubTargetLabel(item.githubBinding)
+                : null;
               const isRenaming = renamingId === item.meta.id;
 
               return (
@@ -1078,7 +1320,11 @@ function ProjectsDashboard({
                       <span
                         className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
                       >
-                        <SyncBadgeIcon state={item.syncState} />
+                        {isGitHubBound ? (
+                          <GitBranch size={13} className="shrink-0" aria-hidden="true" />
+                        ) : (
+                          <SyncBadgeIcon state={item.syncState} />
+                        )}
                         <span>{badge.label}</span>
                       </span>
                     </div>
@@ -1087,6 +1333,19 @@ function ProjectsDashboard({
                       <span className="rounded-sm border border-border-subtle bg-primary px-1.5 py-0.5 text-foreground">
                         {item.meta.engine === 'xelatex' ? 'XeLaTeX' : 'pdfLaTeX'}
                       </span>
+                      {githubTargetLabel && (
+                        <span
+                          title={githubTargetLabel}
+                          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm border border-border-subtle bg-primary px-1.5 py-0.5 text-foreground"
+                        >
+                          <GitBranch
+                            size={12}
+                            className="shrink-0 text-accent-foreground"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{githubTargetLabel}</span>
+                        </span>
+                      )}
                       <span className="truncate">{item.meta.mainFile}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
@@ -1315,7 +1574,11 @@ function ProjectsDashboard({
                   All files in{' '}
                   <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> will
                   be removed from this browser
-                  {account ? ' and tombstoned on WebDAV during the next sync.' : '.'}
+                  {deleteTarget.syncProvider === 'github'
+                    ? '. The remote GitHub repository will not be affected.'
+                    : account
+                      ? ' and tombstoned on WebDAV during the next sync.'
+                      : '.'}
                 </p>
               </div>
             </div>
@@ -1341,6 +1604,65 @@ function ProjectsDashboard({
           </div>
         </div>
       )}
+
+      {githubConnectionDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close dialog"
+            tabIndex={-1}
+            onClick={() => setGithubConnectionDialogOpen(false)}
+            className="fixed inset-0 bg-background/70"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={githubConnectionTitleId}
+            className="relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+          >
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <GitBranch
+                  size={20}
+                  className="shrink-0 text-accent-foreground"
+                  aria-hidden="true"
+                />
+                <h2 id={githubConnectionTitleId} className="text-sm font-semibold text-foreground">
+                  GitHub Connection
+                </h2>
+              </div>
+              <button
+                ref={githubCloseBtnRef}
+                type="button"
+                aria-label="Close dialog"
+                onClick={() => setGithubConnectionDialogOpen(false)}
+                className={iconButtonClass}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <GitHubConnectionForm
+              config={githubConfig}
+              onSave={handleSaveGitHubConnection}
+              onTestToken={handleTestGitHubToken}
+              onDisconnect={handleDisconnectGitHubConnection}
+            />
+          </div>
+        </div>
+      )}
+
+      <ImportGitHubDialog
+        open={importGitHubDialogOpen}
+        connection={githubConfig}
+        onClose={() => setImportGitHubDialogOpen(false)}
+        onSaveConnection={handleSaveGitHubConnection}
+        onDisconnectConnection={handleDisconnectGitHubConnection}
+        onTestToken={handleTestGitHubToken}
+        onListRepos={handleListGitHubRepos}
+        onListBranches={handleListGitHubBranches}
+        onImport={handleImportGitHub}
+        onOpenExistingProject={handleOpenExistingProject}
+      />
 
       <SyncDialog
         open={syncDialogOpen}

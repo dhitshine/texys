@@ -1,5 +1,6 @@
 import { sha256Hex } from '@texys/compiler-core';
 import type { ProjectFileEntry, ProjectMeta, ProjectStore } from '../store/project-db.js';
+import { createGitHubBindingStore } from './github-binding-store.js';
 import { planProjectSync } from './sync-planner.js';
 import { createSyncStateStore, type SyncStateStore } from './sync-state.js';
 import type {
@@ -52,6 +53,7 @@ export interface WebDavSyncEngineOptions {
   stateStore: SyncStateStore;
   client: WebDavClient;
   now?: () => number;
+  getExcludedProjectIds?: () => Promise<Set<string>>;
 }
 
 export interface WebDavSyncEngine {
@@ -500,6 +502,9 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
     const changed = new Set<string>();
 
     try {
+      const excludedIds = options.getExcludedProjectIds
+        ? await options.getExcludedProjectIds()
+        : new Set<string>();
       await client.ensureDirectory(SYNC_ROOT_FOLDER);
       const remoteIndex = await readRemoteIndex(client);
       const localMetas = await store.listProjects();
@@ -512,6 +517,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       const sortedLocalIds = [...localById.keys()].sort();
 
       for (const projectId of sortedLocalIds) {
+        if (excludedIds.has(projectId)) continue;
         const entry = remoteIndex.projects[projectId];
         if (!entry?.deleted) continue;
         const meta = localById.get(projectId);
@@ -531,6 +537,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       }
 
       for (const projectId of sortedLocalIds) {
+        if (excludedIds.has(projectId)) continue;
         if (deletedLocalIds.has(projectId)) continue;
         try {
           const result = await syncProject(projectId, remoteIndex, syncedAt);
@@ -549,6 +556,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
       );
       for (const state of sortedStates) {
         const projectId = state.projectId;
+        if (excludedIds.has(projectId)) continue;
         if (localById.has(projectId)) continue;
         const entry = remoteIndex.projects[projectId];
         if (!entry || entry.deleted) continue;
@@ -563,6 +571,7 @@ export function createWebDavSyncEngine(options: WebDavSyncEngineOptions): WebDav
 
       const sortedRemoteIds = Object.keys(remoteIndex.projects).sort();
       for (const projectId of sortedRemoteIds) {
+        if (excludedIds.has(projectId)) continue;
         const entry = remoteIndex.projects[projectId];
         if (!entry || entry.deleted) continue;
         if (localById.has(projectId)) continue;
@@ -632,6 +641,7 @@ export function createConfiguredWebDavSyncEngine(
   store: ProjectStore,
   config: WebDavConfig,
 ): WebDavSyncEngine {
+  const bindingStore = createGitHubBindingStore();
   return createWebDavSyncEngine({
     store,
     stateStore: createSyncStateStore(),
@@ -640,6 +650,7 @@ export function createConfiguredWebDavSyncEngine(
       username: config.username,
       password: config.password,
     }),
+    getExcludedProjectIds: () => bindingStore.listBoundProjectIds(),
   });
 }
 

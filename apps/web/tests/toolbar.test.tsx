@@ -372,6 +372,88 @@ describe('Toolbar', () => {
     );
   });
 
+  it('renders GitHub repository button distinct from OSS link with binding tooltip and status dot', async () => {
+    const user = userEvent.setup();
+    const onOpenGitHub = vi.fn();
+    const binding = {
+      projectId: 'proj-1',
+      owner: 'alice',
+      repo: 'thesis',
+      branch: 'feat/intro',
+      basePath: '',
+      lastCommitSha: 'abc1234',
+      syncedHashes: {},
+      lastSyncedAt: 1000,
+    };
+
+    const { rerender, props } = renderToolbar({
+      onOpenGitHub,
+      githubBinding: null,
+      githubStatusTone: 'idle',
+    });
+
+    const sourceLink = screen.getByRole('link', { name: 'View source on GitHub' });
+    const repoBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    expect(sourceLink).toHaveAttribute('href', 'https://github.com/dhitshine/texys');
+    expect(repoBtn).not.toBe(sourceLink);
+    expect(repoBtn).toHaveAttribute('title', 'Connect to GitHub');
+    expect(repoBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
+
+    await user.click(repoBtn);
+    expect(onOpenGitHub).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <Toolbar
+        {...props}
+        onOpenGitHub={onOpenGitHub}
+        githubBinding={binding}
+        githubStatusTone="dirty"
+      />,
+    );
+    const dirtyBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    expect(dirtyBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    expect(dirtyBtn.querySelector('.bg-ring')).not.toBeNull();
+
+    rerender(
+      <Toolbar
+        {...props}
+        onOpenGitHub={onOpenGitHub}
+        githubBinding={binding}
+        githubStatusTone="remote-ahead"
+      />,
+    );
+    const aheadBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    expect(aheadBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    expect(aheadBtn.querySelector('.bg-ring')).not.toBeNull();
+
+    rerender(
+      <Toolbar
+        {...props}
+        onOpenGitHub={onOpenGitHub}
+        githubBinding={binding}
+        githubStatusTone="conflict"
+      />,
+    );
+    const conflictBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    expect(conflictBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    expect(conflictBtn.querySelector('.bg-warning-foreground')).not.toBeNull();
+
+    rerender(
+      <Toolbar
+        {...props}
+        onOpenGitHub={onOpenGitHub}
+        githubBinding={binding}
+        githubStatusTone="idle"
+      />,
+    );
+    const idleBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    expect(idleBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    expect(idleBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
+
+    rerender(<Toolbar {...props} onOpenGitHub={undefined} />);
+    expect(screen.queryByRole('button', { name: 'GitHub repository' })).not.toBeInTheDocument();
+  });
+
   it('gives every icon-only button an explicit aria-label', async () => {
     const user = userEvent.setup();
     const { container } = renderToolbar();

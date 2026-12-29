@@ -8,6 +8,8 @@ import userEvent from '@testing-library/user-event';
 import { sha256Hex } from '@texys/compiler-core';
 import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GitHubBindingStore } from '../src/services/github-binding-store';
+import type { GitHubImportResult, GitHubRepositoryBinding } from '../src/services/github-types';
 import type { SyncStateStore } from '../src/services/sync-state';
 import type { ProjectSyncState, SyncSnapshot, SyncSummary } from '../src/services/sync-types';
 import type {
@@ -19,10 +21,20 @@ import type {
 
 const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 const SYNC_CONFIG_KEY = 'texys-webdav-config-v1';
+const GITHUB_CONFIG_KEY = 'texys-github-config-v1';
 
 const storeState = vi.hoisted(() => ({
   projects: new Map<string, ProjectData>(),
   syncStates: new Map<string, ProjectSyncState>(),
+  githubBindings: new Map<string, GitHubRepositoryBinding>(),
+}));
+
+const githubMocks = vi.hoisted(() => ({
+  validateToken: vi.fn(),
+  listUserRepos: vi.fn(),
+  listBranches: vi.fn(),
+  importRepository: vi.fn(),
+  bindingDelete: vi.fn(),
 }));
 
 const syncMocks = vi.hoisted(() => ({
@@ -116,6 +128,65 @@ vi.mock('../src/services/sync-state', () => ({
   }),
 }));
 
+vi.mock('../src/services/github-binding-store', () => ({
+  createGitHubBindingStore: (): GitHubBindingStore => ({
+    async get(projectId) {
+      const found = storeState.githubBindings.get(projectId);
+      return found ? { ...found, syncedHashes: { ...found.syncedHashes } } : null;
+    },
+    async put(binding) {
+      storeState.githubBindings.set(binding.projectId, {
+        ...binding,
+        syncedHashes: { ...binding.syncedHashes },
+      });
+    },
+    async delete(projectId) {
+      githubMocks.bindingDelete(projectId);
+      storeState.githubBindings.delete(projectId);
+    },
+    async list() {
+      return Array.from(storeState.githubBindings.values()).map((b) => ({
+        ...b,
+        syncedHashes: { ...b.syncedHashes },
+      }));
+    },
+    async listBoundProjectIds() {
+      return new Set(storeState.githubBindings.keys());
+    },
+    async findConflict() {
+      return null;
+    },
+    async clear() {
+      storeState.githubBindings.clear();
+    },
+  }),
+}));
+
+vi.mock('../src/services/github-client', () => ({
+  createGitHubClient: vi.fn(() => ({
+    hasToken: () => true,
+    validateToken: () => githubMocks.validateToken(),
+    listUserRepos: () => githubMocks.listUserRepos(),
+    listBranches: (owner: string, repo: string) => githubMocks.listBranches(owner, repo),
+  })),
+}));
+
+vi.mock('../src/services/github-sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/github-sync')>();
+  return {
+    ...actual,
+    createGitHubSyncService: vi.fn(() => ({
+      importRepository: (input: {
+        owner: string;
+        repo: string;
+        branch: string;
+        basePath?: string;
+        projectName?: string;
+      }) => githubMocks.importRepository(input),
+    })),
+  };
+});
+
 vi.mock('../src/services/webdav-client', () => ({
   createWebDavClient: vi.fn(() => ({
     testConnection: () => syncMocks.testConnection(),
@@ -180,6 +251,7 @@ const EMPTY_SUMMARY: SyncSummary = {
 async function seedDashboardData() {
   storeState.projects.clear();
   storeState.syncStates.clear();
+  storeState.githubBindings.clear();
 
   const paperTex = '\\documentclass{article}\n\\begin{document}\nPaper\n\\end{document}\n';
   const paperHash = await sha256Hex(paperTex);
@@ -259,6 +331,14 @@ beforeEach(async () => {
   syncMocks.engineSyncAll.mockReset();
   syncMocks.engineSyncAll.mockResolvedValue(EMPTY_SUMMARY);
   syncMocks.testConnection.mockResolvedValue(undefined);
+  githubMocks.validateToken.mockReset();
+  githubMocks.validateToken.mockResolvedValue({ username: 'octocat' });
+  githubMocks.listUserRepos.mockReset();
+  githubMocks.listUserRepos.mockResolvedValue([]);
+  githubMocks.listBranches.mockReset();
+  githubMocks.listBranches.mockResolvedValue([{ name: 'main', sha: 'abc123', protected: false }]);
+  githubMocks.importRepository.mockReset();
+  githubMocks.bindingDelete.mockReset();
   await seedDashboardData();
 });
 
@@ -665,5 +745,461 @@ describe('ProjectsPage', () => {
       resolveSync({ ...EMPTY_SUMMARY, errors: [{ projectId: 'p1', message: 'Stale error' }] });
     });
     expect(screen.queryByText('Stale error')).not.toBeInTheDocument();
+  });
+
+  it('renders Import from GitHub next to Import .zip and New project, imports a repo, shows distinct GitHub badge, and opens existing project on conflict', async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-password',
+        autoSync: false,
+      }),
+    );
+    window.localStorage.setItem(
+      GITHUB_CONFIG_KEY,
+      JSON.stringify({
+        token: 'ghp_test',
+        username: 'octocat',
+        validatedAt: 1000,
+      }),
+    );
+
+    const importedTex = '\\documentclass{article}\n\\begin{document}\nGitHub\n\\end{document}\n';
+    const importedHash = await sha256Hex(importedTex);
+    githubMocks.importRepository.mockImplementationOnce(
+      async (input: {
+        owner: string;
+        repo: string;
+        branch: string;
+        basePath?: string;
+        projectName?: string;
+      }): Promise<GitHubImportResult> => {
+        const meta: ProjectMeta = {
+          id: 'proj-gh-imported',
+          name: input.projectName || input.repo,
+          engine: 'pdflatex',
+          mainFile: 'main.tex',
+          autoCompile: true,
+          createdAt: 6000,
+          updatedAt: 6000,
+        };
+        const binding: GitHubRepositoryBinding = {
+          projectId: meta.id,
+          owner: input.owner,
+          repo: input.repo,
+          branch: input.branch,
+          basePath: input.basePath ?? '',
+          lastCommitSha: 'sha-1',
+          lastCheckedRemoteSha: 'sha-1',
+          syncedHashes: { 'main.tex': importedHash },
+          lastSyncedAt: 6000,
+        };
+        storeState.projects.set(meta.id, {
+          meta,
+          files: { 'main.tex': { content: importedTex, hash: importedHash, isBinary: false } },
+        });
+        storeState.githubBindings.set(meta.id, binding);
+        return {
+          meta,
+          binding,
+          importedFiles: ['main.tex'],
+          skippedFiles: [],
+        };
+      },
+    );
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={onOpenProject}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Synced Paper')).toBeInTheDocument();
+    });
+
+    const importGitHubBtn = screen.getByRole('button', { name: /import from github/i });
+    const importZipBtn = screen.getByRole('button', { name: /import \.zip/i });
+    const newProjectBtn = screen.getByRole('button', { name: /new project/i });
+    expect(importGitHubBtn.parentElement).toBe(importZipBtn.parentElement);
+    expect(importZipBtn.parentElement).toBe(newProjectBtn.parentElement);
+
+    await user.click(importGitHubBtn);
+    const dialog = screen.getByRole('dialog');
+    await user.type(
+      within(dialog).getByLabelText(/github url or owner\/repo/i),
+      'https://github.com/acme/paper-repo',
+    );
+    await waitFor(() => {
+      expect(githubMocks.listBranches).toHaveBeenCalledWith('acme', 'paper-repo');
+    });
+    await user.click(within(dialog).getByRole('button', { name: /import repository/i }));
+
+    await waitFor(() => {
+      expect(githubMocks.importRepository).toHaveBeenCalledWith({
+        owner: 'acme',
+        repo: 'paper-repo',
+        branch: 'main',
+        basePath: '',
+      });
+      expect(within(dialog).getByRole('status')).toHaveTextContent(/repository imported/i);
+    });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('paper-repo')).toBeInTheDocument();
+    });
+
+    const ghCard = screen.getByRole('heading', { level: 2, name: 'paper-repo' }).closest('article');
+    expect(ghCard).not.toBeNull();
+    expect(within(ghCard!).getByText('acme/paper-repo@main')).toBeInTheDocument();
+    expect(within(ghCard!).getByText('GitHub · Up to date')).toBeInTheDocument();
+    expect(within(ghCard!).queryByText('Synced')).not.toBeInTheDocument();
+
+    const webdavCard = screen
+      .getByRole('heading', { level: 2, name: 'Synced Paper' })
+      .closest('article');
+    expect(webdavCard).not.toBeNull();
+    expect(within(webdavCard!).getByText('Synced')).toBeInTheDocument();
+    expect(within(webdavCard!).queryByText(/GitHub ·/)).not.toBeInTheDocument();
+
+    // Conflict during import offers Open existing project, closing dialog and navigating
+    githubMocks.importRepository.mockRejectedValueOnce(
+      new Error('"acme/paper-repo@main" is already bound to local project "proj-synced".'),
+    );
+    await user.click(importGitHubBtn);
+    const conflictDialog = screen.getByRole('dialog');
+    await user.type(
+      within(conflictDialog).getByLabelText(/github url or owner\/repo/i),
+      'https://github.com/acme/paper-repo',
+    );
+    await waitFor(() => {
+      expect(within(conflictDialog).getByLabelText('Branch')).toHaveValue('main');
+    });
+    await user.click(within(conflictDialog).getByRole('button', { name: /import repository/i }));
+
+    const openExistingBtn = await within(conflictDialog).findByRole('button', {
+      name: /open existing project/i,
+    });
+    await user.click(openExistingBtn);
+    expect(onOpenProject).toHaveBeenCalledWith('proj-synced');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens GitHub Connection modal from the header alongside Connect sync and renders all GitHub badge states', async () => {
+    const user = userEvent.setup();
+
+    const baseTex = '\\documentclass{article}\n\\begin{document}\nBase\n\\end{document}\n';
+    const baseHash = await sha256Hex(baseTex);
+    const dirtyTex = '\\documentclass{article}\n\\begin{document}\nEdited\n\\end{document}\n';
+    const dirtyHash = await sha256Hex(dirtyTex);
+
+    storeState.projects.clear();
+    storeState.syncStates.clear();
+    storeState.projects.set('gh-clean', {
+      meta: {
+        id: 'gh-clean',
+        name: 'Clean Repo',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 5000,
+      },
+      files: { 'main.tex': { content: baseTex, hash: baseHash, isBinary: false } },
+    });
+    storeState.githubBindings.set('gh-clean', {
+      projectId: 'gh-clean',
+      owner: 'org',
+      repo: 'clean',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': baseHash },
+      lastSyncedAt: 4000,
+    });
+
+    storeState.projects.set('gh-dirty', {
+      meta: {
+        id: 'gh-dirty',
+        name: 'Dirty Repo',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 4000,
+      },
+      files: { 'main.tex': { content: dirtyTex, hash: dirtyHash, isBinary: false } },
+    });
+    storeState.githubBindings.set('gh-dirty', {
+      projectId: 'gh-dirty',
+      owner: 'org',
+      repo: 'dirty',
+      branch: 'feat/draft',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': baseHash },
+      lastSyncedAt: 3000,
+    });
+
+    storeState.projects.set('gh-ahead', {
+      meta: {
+        id: 'gh-ahead',
+        name: 'Ahead Repo',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 3000,
+      },
+      files: { 'main.tex': { content: baseTex, hash: baseHash, isBinary: false } },
+    });
+    storeState.githubBindings.set('gh-ahead', {
+      projectId: 'gh-ahead',
+      owner: 'org',
+      repo: 'ahead',
+      branch: 'main',
+      basePath: 'paper',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-2',
+      syncedHashes: { 'main.tex': baseHash },
+      lastSyncedAt: 2000,
+    });
+
+    storeState.projects.set('gh-conflict', {
+      meta: {
+        id: 'gh-conflict',
+        name: 'Conflict Repo',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      files: {
+        'main.tex': { content: baseTex, hash: baseHash, isBinary: false },
+        'main.conflict-20261229120000.tex': { content: dirtyTex, hash: dirtyHash, isBinary: false },
+      },
+    });
+    storeState.githubBindings.set('gh-conflict', {
+      projectId: 'gh-conflict',
+      owner: 'org',
+      repo: 'conflict',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': baseHash },
+      lastSyncedAt: 1500,
+    });
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Clean Repo')).toBeInTheDocument();
+    });
+
+    // Header has GitHub connection button alongside WebDAV Connect sync
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: /connect sync/i })).toBeInTheDocument();
+    const ghButton = within(header).getByRole('button', { name: /github/i });
+
+    // Without PAT, read-only GitHub cards preserve Unsynced and Remote ahead visibility alongside Read-only
+    const cleanCard = screen
+      .getByRole('heading', { level: 2, name: 'Clean Repo' })
+      .closest('article')!;
+    const dirtyCard = screen
+      .getByRole('heading', { level: 2, name: 'Dirty Repo' })
+      .closest('article')!;
+    const aheadCard = screen
+      .getByRole('heading', { level: 2, name: 'Ahead Repo' })
+      .closest('article')!;
+    const conflictCard = screen
+      .getByRole('heading', { level: 2, name: 'Conflict Repo' })
+      .closest('article')!;
+    expect(within(cleanCard).getByText('GitHub · Read-only')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('GitHub · Unsynced (read-only)')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('GitHub · Remote ahead (read-only)')).toBeInTheDocument();
+    expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
+
+    // Connect GitHub PAT via modal
+    await user.click(ghButton);
+    const modal = screen.getByRole('dialog');
+    expect(within(modal).getByRole('heading', { name: /github connection/i })).toBeInTheDocument();
+    await user.type(within(modal).getByLabelText(/personal access token/i), 'github_pat_secret');
+    await user.click(within(modal).getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(GITHUB_CONFIG_KEY)).toContain('octocat');
+    });
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    // All GitHub badge states render distinctly
+    expect(within(cleanCard).getByText('GitHub · Up to date')).toBeInTheDocument();
+    expect(within(cleanCard).getByText('org/clean@main')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('GitHub · Unsynced')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('org/dirty@feat/draft')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('GitHub · Remote ahead')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('org/ahead@main:paper')).toBeInTheDocument();
+    expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
+
+    // Disconnect clears localStorage config and reverts cards to Read-only
+    await user.click(within(header).getByRole('button', { name: /github/i }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Disconnect' }),
+    );
+    await waitFor(() => {
+      expect(window.localStorage.getItem(GITHUB_CONFIG_KEY)).toBeNull();
+      expect(within(cleanCard).getByText('GitHub · Read-only')).toBeInTheDocument();
+    });
+  });
+
+  it('duplicates a GitHub-bound project as an unbound local copy and deletes its binding only locally', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const boundTex = '\\documentclass{article}\n\\begin{document}\nBound\n\\end{document}\n';
+    const boundHash = await sha256Hex(boundTex);
+    storeState.projects.set('proj-gh', {
+      meta: {
+        id: 'proj-gh',
+        name: 'Thesis Repo',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 5000,
+      },
+      files: { 'main.tex': { content: boundTex, hash: boundHash, isBinary: false } },
+    });
+    storeState.githubBindings.set('proj-gh', {
+      projectId: 'proj-gh',
+      owner: 'alice',
+      repo: 'thesis',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': boundHash },
+      lastSyncedAt: 5000,
+    });
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Thesis Repo')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Duplicate Thesis Repo' }));
+    await waitFor(() => {
+      expect(screen.getByText('Thesis Repo (Copy)')).toBeInTheDocument();
+    });
+
+    const copyCard = screen
+      .getByRole('heading', { level: 2, name: 'Thesis Repo (Copy)' })
+      .closest('article')!;
+    expect(within(copyCard).getByText('Local only')).toBeInTheDocument();
+    expect(within(copyCard).queryByText(/alice\/thesis@main/)).not.toBeInTheDocument();
+    expect(storeState.githubBindings.size).toBe(1);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Thesis Repo' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent(/remote GitHub repository will not be affected/i);
+    await user.click(within(dialog).getByRole('button', { name: /delete project/i }));
+
+    await waitFor(() => {
+      expect(storeState.projects.has('proj-gh')).toBe(false);
+      expect(storeState.githubBindings.has('proj-gh')).toBe(false);
+    });
+    expect(githubMocks.bindingDelete).toHaveBeenCalledWith('proj-gh');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('refreshes local UI and shows warning toast when deleting a project succeeds but bindingStore.delete rejects', async () => {
+    const user = userEvent.setup();
+    githubMocks.bindingDelete.mockImplementationOnce(() => {
+      throw new Error('Binding DB unavailable');
+    });
+
+    const tex = '\\documentclass{article}\n\\begin{document}\nBound\n\\end{document}\n';
+    const hash = await sha256Hex(tex);
+    storeState.projects.set('proj-gh-fail', {
+      meta: {
+        id: 'proj-gh-fail',
+        name: 'Failing Binding Delete',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 5000,
+      },
+      files: { 'main.tex': { content: tex, hash, isBinary: false } },
+    });
+    storeState.githubBindings.set('proj-gh-fail', {
+      projectId: 'proj-gh-fail',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': hash },
+      lastSyncedAt: 5000,
+    });
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Failing Binding Delete')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Delete Failing Binding Delete' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Failing Binding Delete')).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/failed to remove its local GitHub binding metadata/i),
+      ).toBeInTheDocument();
+    });
+    expect(storeState.projects.has('proj-gh-fail')).toBe(false);
   });
 });
