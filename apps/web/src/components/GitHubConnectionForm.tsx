@@ -1,4 +1,11 @@
-import { Check, Key, WarningCircle } from '@phosphor-icons/react';
+import {
+  ArrowSquareOut,
+  CaretDown,
+  CaretRight,
+  Check,
+  Key,
+  WarningCircle,
+} from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { formatGitHubErrorMessage } from '../services/github-config';
 import type { GitHubConnectionConfig } from '../services/github-types';
@@ -31,6 +38,11 @@ const primaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center
 
 const destructiveButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
 
+const FINE_GRAINED_PAT_URL = 'https://github.com/settings/personal-access-tokens/new';
+const CLASSIC_PAT_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=TeXys';
+
+const externalLinkClass = `inline-flex items-center gap-1 font-medium text-accent-foreground underline-offset-2 hover:underline ${focusRingClass}`;
+
 export function GitHubConnectionForm({
   config,
   onSave,
@@ -38,6 +50,7 @@ export function GitHubConnectionForm({
   onDisconnect,
 }: GitHubConnectionFormProps): ReactElement {
   const [tokenDraft, setTokenDraft] = useState<string>(() => config?.token ?? '');
+  const [guideOpen, setGuideOpen] = useState<boolean>(() => config === null);
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
@@ -45,6 +58,7 @@ export function GitHubConnectionForm({
   const prevConfigTokenRef = useRef<string | null>(config?.token ?? null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
   const tokenId = useId();
+  const guidePanelId = useId();
 
   useEffect(() => {
     const nextToken = config?.token ?? null;
@@ -130,6 +144,91 @@ export function GitHubConnectionForm({
           </span>
         </div>
       )}
+
+      <div className="rounded-md border border-border-subtle bg-primary">
+        <button
+          type="button"
+          aria-expanded={guideOpen}
+          aria-controls={guidePanelId}
+          onClick={() => setGuideOpen((open) => !open)}
+          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
+        >
+          <span>How to create and connect a PAT</span>
+          {guideOpen ? (
+            <CaretDown size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : (
+            <CaretRight size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+          )}
+        </button>
+
+        {guideOpen && (
+          <div
+            id={guidePanelId}
+            className="space-y-2.5 border-t border-border-subtle px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+          >
+            <div>
+              <p className="font-medium text-foreground">
+                Option 1 — Fine-grained PAT (recommended)
+              </p>
+              <ol className="mt-1 list-decimal space-y-1 pl-4">
+                <li>
+                  Open{' '}
+                  <a
+                    href={FINE_GRAINED_PAT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={externalLinkClass}
+                  >
+                    <span>GitHub Fine-grained tokens</span>
+                    <ArrowSquareOut size={12} aria-hidden="true" />
+                  </a>
+                  .
+                </li>
+                <li>
+                  Choose your{' '}
+                  <strong className="font-medium text-foreground">Resource owner</strong> (personal
+                  account or one organization) and set{' '}
+                  <strong className="font-medium text-foreground">Repository access</strong> to{' '}
+                  <span className="font-mono text-foreground">Only select repositories</span>.
+                </li>
+                <li>
+                  Under{' '}
+                  <strong className="font-medium text-foreground">Repository permissions</strong>,
+                  set <span className="font-mono text-foreground">Contents</span> to{' '}
+                  <span className="font-mono text-foreground">Read and write</span> (Metadata stays
+                  Read-only).
+                </li>
+                <li>
+                  Click <strong className="font-medium text-foreground">Generate token</strong>,
+                  paste the <span className="font-mono text-foreground">github_pat_...</span> token
+                  below, then click <strong className="font-medium text-foreground">Save</strong>.
+                </li>
+              </ol>
+            </div>
+
+            <div className="border-t border-border-subtle pt-2">
+              <p className="font-medium text-foreground">
+                Option 2 — Classic PAT (personal + multiple organizations)
+              </p>
+              <p className="mt-1">
+                Open{' '}
+                <a
+                  href={CLASSIC_PAT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={externalLinkClass}
+                >
+                  <span>GitHub Classic tokens</span>
+                  <ArrowSquareOut size={12} aria-hidden="true" />
+                </a>{' '}
+                (pre-selects the <span className="font-mono text-foreground">repo</span> scope),
+                generate the <span className="font-mono text-foreground">ghp_...</span> token, paste
+                it below, and click <strong className="font-medium text-foreground">Save</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="flex flex-col gap-1">
         <label htmlFor={tokenId} className="text-xs font-medium text-foreground">

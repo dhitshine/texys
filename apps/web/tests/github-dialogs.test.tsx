@@ -227,6 +227,47 @@ describe('GitHubConnectionForm', () => {
     assertNoIconOnlyMissingLabels(container);
   });
 
+  it('shows step-by-step PAT creation guide expanded when disconnected and collapsed when connected', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderConnectionForm({ config: null });
+
+    const toggle = screen.getByRole('button', { name: /How to create and connect a PAT/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    const fineGrainedLink = screen.getByRole('link', { name: /GitHub Fine-grained tokens/i });
+    expect(fineGrainedLink).toHaveAttribute(
+      'href',
+      'https://github.com/settings/personal-access-tokens/new',
+    );
+    expect(fineGrainedLink).toHaveAttribute('target', '_blank');
+    expect(fineGrainedLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const classicLink = screen.getByRole('link', { name: /GitHub Classic tokens/i });
+    expect(classicLink).toHaveAttribute(
+      'href',
+      'https://github.com/settings/tokens/new?scopes=repo&description=TeXys',
+    );
+    expect(classicLink).toHaveAttribute('target', '_blank');
+    expect(classicLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /GitHub Fine-grained tokens/i })).toBeNull();
+
+    unmount();
+
+    renderConnectionForm({ config: CONNECTION });
+    const connectedToggle = screen.getByRole('button', {
+      name: /How to create and connect a PAT/i,
+    });
+    expect(connectedToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /GitHub Fine-grained tokens/i })).toBeNull();
+
+    await user.click(connectedToggle);
+    expect(connectedToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: /GitHub Fine-grained tokens/i })).toBeInTheDocument();
+  });
+
   it('validates non-empty PAT with role="alert" before testing or saving', async () => {
     const user = userEvent.setup();
     const { props } = renderConnectionForm();
