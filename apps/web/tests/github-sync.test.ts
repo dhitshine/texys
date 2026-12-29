@@ -82,6 +82,7 @@ class FakeGitHubClient implements GitHubClient {
   createBranchCalls: Array<{ newBranch: string; fromSha: string }> = [];
   updateBranchRefCalls: Array<{ branch: string; commitSha: string }> = [];
   getFileBytesCalls: string[] = [];
+  createBlobCount = 0;
 
   activeBlobDownloads = 0;
   maxActiveBlobDownloads = 0;
@@ -309,6 +310,7 @@ class FakeGitHubClient implements GitHubClient {
   }
 
   async createBlob(_owner: string, _repo: string, content: string | Uint8Array): Promise<string> {
+    this.createBlobCount += 1;
     this.activeBlobUploads += 1;
     this.maxActiveBlobUploads = Math.max(this.maxActiveBlobUploads, this.activeBlobUploads);
     try {
@@ -1113,6 +1115,101 @@ describe('github-sync pushProject', () => {
     expect(result.modified).toEqual(['main.tex']);
     expect(result.deleted).toEqual(['old.tex']);
     expect(result.binding.lastCommitSha).toBe(result.commitSha);
+  });
+
+  it('never uploads locally-sourced >10 MB or LFS-pointer files in standard Push or empty-repo bootstrap and leaves project clean', async () => {
+    const lfsPointer =
+      'version https://git-lfs.github.com/spec/v1\noid sha256:1234567890abcdef\nsize 5000000\n';
+    const oversizedBytes = new Uint8Array(MAX_GITHUB_FILE_BYTES + 1);
+
+    const { store, bindingStore, client, service } = setup();
+    const commit1 = client.seedBranch('main', {
+      'main.tex': 'v1',
+      'fig.pdf': 'small synced pdf',
+    });
+    const syncedFigHash = await sha256Hex('small synced pdf');
+    await store.saveProject(
+      await makeProject('p1', {
+        'main.tex': 'v2',
+        'fig.pdf': lfsPointer,
+        'local-big.bin': oversizedBytes,
+        'local-lfs.bin': lfsPointer,
+      }),
+    );
+    const binding: GitHubRepositoryBinding = {
+      projectId: 'p1',
+      owner: 'octocat',
+      repo: 'thesis',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: commit1,
+      syncedHashes: {
+        'main.tex': await sha256Hex('v1'),
+        'fig.pdf': syncedFigHash,
+      },
+      lastSyncedAt: NOW - 1000,
+    };
+    await bindingStore.put(binding);
+
+    const projectBefore = await store.getProject('p1');
+    const diffBefore = computeLocalGitHubDiff(projectBefore as ProjectData, binding);
+    expect(diffBefore).toEqual({
+      added: [],
+      modified: ['main.tex'],
+      deleted: [],
+      conflictFiles: [],
+      isDirty: true,
+      dirtyCount: 1,
+      suggestedCommitMessage: 'Update main.tex',
+    });
+
+    const pushed = await service.pushProject('p1', 'Update main.tex');
+    expect(client.createBlobCount).toBe(1);
+    expect(client.createTreeCalls[0].entries.map((e) => [e.path, e.sha === null])).toEqual([
+      ['main.tex', false],
+    ]);
+    expect(client.getBranchFiles('main')['fig.pdf']).toBe('small synced pdf');
+    expect(client.getBranchFiles('main')['local-big.bin']).toBeUndefined();
+    expect(client.getBranchFiles('main')['local-lfs.bin']).toBeUndefined();
+
+    const projectAfter = await store.getProject('p1');
+    const diffAfter = computeLocalGitHubDiff(projectAfter as ProjectData, pushed.binding);
+    expect(diffAfter.isDirty).toBe(false);
+    expect(diffAfter.dirtyCount).toBe(0);
+
+    // Calling pushProject when only oversized/LFS local files exist throws with skipped paths
+    await expect(service.pushProject('p1', 'Retry')).rejects.toThrow(
+      /local-big\.bin.*local-lfs\.bin/,
+    );
+
+    // Empty-repo bootstrap must also skip oversized/LFS files even if they sort before main.tex
+    const boot = setup();
+    boot.client.emptyRepo = true;
+    await boot.store.saveProject(
+      await makeProject('p2', {
+        'a-big.bin': oversizedBytes,
+        'b-lfs.bin': lfsPointer,
+        'main.tex': 'hello',
+      }),
+    );
+    await boot.bindingStore.put({
+      projectId: 'p2',
+      owner: 'octocat',
+      repo: 'fresh',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: null,
+      syncedHashes: {},
+      lastSyncedAt: null,
+    });
+
+    const bootResult = await boot.service.pushProject('p2', 'Init');
+    expect(boot.client.putContentsCalls.map((c) => c.repoPath)).toEqual(['main.tex']);
+    expect(boot.client.createBlobCount).toBe(0);
+    expect(boot.client.createCommitCalls).toHaveLength(0);
+    expect(bootResult.added).toEqual(['main.tex']);
+    expect(boot.client.getBranchFiles('main')['a-big.bin']).toBeUndefined();
+    expect(boot.client.getBranchFiles('main')['b-lfs.bin']).toBeUndefined();
   });
 
   it('bootstraps empty repo with putContentsFile for first file and 1 atomic commit for remaining files', async () => {

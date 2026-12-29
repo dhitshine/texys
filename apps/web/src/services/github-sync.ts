@@ -36,6 +36,8 @@ import { makeConflictPath } from './sync-planner.js';
 const BLOB_CONCURRENCY = 6;
 const MAX_TOTAL_MB = Math.round(MAX_GITHUB_TOTAL_BYTES / (1024 * 1024));
 const INVALID_BRANCH_CHAR_RE = /[\s~^:?*[\\\0]/;
+const MAX_LFS_POINTER_CHARS = 1024;
+const textEncoder = new TextEncoder();
 
 export interface GitHubSyncService {
   checkRemoteStatus(projectId: string): Promise<GitHubRemoteStatus>;
@@ -242,10 +244,44 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+function isOversizedOrLfsEntry(entry: ProjectFileEntry): 'too-large' | 'lfs' | null {
+  const { content } = entry;
+  if (typeof content !== 'string') {
+    if (content.byteLength > MAX_GITHUB_FILE_BYTES) return 'too-large';
+    if (isLfsPointerBytes(content)) return 'lfs';
+    return null;
+  }
+  if (content.length > MAX_GITHUB_FILE_BYTES) return 'too-large';
+  if (content.length * 3 > MAX_GITHUB_FILE_BYTES) {
+    if (textEncoder.encode(content).byteLength > MAX_GITHUB_FILE_BYTES) return 'too-large';
+  }
+  if (content.length > 0 && content.length <= MAX_LFS_POINTER_CHARS) {
+    if (isLfsPointerBytes(textEncoder.encode(content))) return 'lfs';
+  }
+  return null;
+}
+
+function listPreservedLocalOversizedOrLfs(project: ProjectData): string[] {
+  const skipped: string[] = [];
+  for (const path of Object.keys(project.files)) {
+    if (isConflictFilePath(path) || isIgnoredGitHubPath(path)) continue;
+    if (isOversizedOrLfsEntry(project.files[path]) !== null) {
+      skipped.push(path);
+    }
+  }
+  return skipped.sort(compareStrings);
+}
+
 function buildSyncedHashes(files: Record<string, ProjectFileEntry>): Record<string, string> {
   const hashes: Record<string, string> = {};
   for (const path of Object.keys(files).sort(compareStrings)) {
-    if (isConflictFilePath(path) || isIgnoredGitHubPath(path)) continue;
+    if (
+      isConflictFilePath(path) ||
+      isIgnoredGitHubPath(path) ||
+      isOversizedOrLfsEntry(files[path]) !== null
+    ) {
+      continue;
+    }
     hashes[path] = files[path].hash;
   }
   return hashes;
@@ -484,6 +520,9 @@ export function computeLocalGitHubDiff(
       continue;
     }
     if (isIgnoredGitHubPath(path)) {
+      continue;
+    }
+    if (isOversizedOrLfsEntry(project.files[path]) !== null) {
       continue;
     }
     if (!Object.hasOwn(binding.syncedHashes, path)) {
@@ -925,6 +964,12 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       throw new Error('Resolve and remove conflict copies before pushing.');
     }
     if (!diff.isDirty) {
+      const skipped = listPreservedLocalOversizedOrLfs(project);
+      if (skipped.length > 0) {
+        throw new Error(
+          `No local changes to push (skipped ${skipped.length} oversized or LFS pointer file${skipped.length === 1 ? '' : 's'}: ${skipped.join(', ')}).`,
+        );
+      }
       throw new Error('No local changes to push.');
     }
 
