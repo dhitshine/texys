@@ -13,12 +13,19 @@ import { AssetPreview } from '../components/AssetPreview';
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer';
 import { type EditorJumpTarget, EditorPane } from '../components/EditorPane';
 import { FileTree, type UploadedFileItem } from '../components/FileTree';
+import { GitHubProjectDialog } from '../components/GitHubProjectDialog';
+import type { GitHubTargetInput } from '../components/ImportGitHubDialog';
 import { PdfPreviewPane, type SyncTexHighlightTarget } from '../components/PdfPreviewPane';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import { type ThemeMode, Toolbar } from '../components/Toolbar';
 import { CompileScheduler, type CompileSchedulerSnapshot } from '../services/compile-scheduler';
+import { createGitHubBindingStore } from '../services/github-binding-store';
+import { createGitHubClient } from '../services/github-client';
+import { clearGitHubConfig, loadGitHubConfig, saveGitHubConfig } from '../services/github-config';
+import { computeLocalGitHubDiff, createGitHubSyncService } from '../services/github-sync';
+import type { GitHubConnectionConfig, GitHubRepositoryBinding } from '../services/github-types';
 import {
   createBlankProject,
   downloadBlob,
@@ -231,6 +238,11 @@ function EditorWorkspace({
     storeRef.current = createProjectStore();
   }
 
+  const githubBindingStoreRef = useRef<ReturnType<typeof createGitHubBindingStore> | null>(null);
+  if (!githubBindingStoreRef.current) {
+    githubBindingStoreRef.current = createGitHubBindingStore();
+  }
+
   const adapterRef = useRef<WasmCompilerAdapter | null>(null);
   const schedulerRef = useRef<CompileScheduler | null>(null);
   const activeProjectRef = useRef<ProjectData | null>(null);
@@ -264,13 +276,22 @@ function EditorWorkspace({
   const [syncConfig, setSyncConfig] = useState<WebDavConfig | null>(() => loadSyncConfig());
   const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(DISABLED_SYNC_SNAPSHOT);
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
+  const [githubConfig, setGithubConfig] = useState<GitHubConnectionConfig | null>(() =>
+    loadGitHubConfig(),
+  );
+  const [githubBinding, setGithubBinding] = useState<GitHubRepositoryBinding | null>(null);
+  const [githubRemoteAhead, setGithubRemoteAhead] = useState(false);
+  const [githubDialogOpen, setGithubDialogOpen] = useState(false);
 
   const syncEngineRef = useRef<WebDavSyncEngine | null>(null);
   const syncSchedulerRef = useRef<DebouncedSyncScheduler | null>(null);
   const syncRunRef = useRef<{ engine: WebDavSyncEngine; promise: Promise<void> } | null>(null);
   const suppressedSyncStampRef = useRef<string | null>(null);
+  const githubConfigRef = useRef<GitHubConnectionConfig | null>(githubConfig);
+  const githubStatusCheckSeqRef = useRef(0);
 
   activeProjectRef.current = activeProject;
+  githubConfigRef.current = githubConfig;
 
   const hasPendingWrites = useCallback((projectId: string): boolean => {
     const prefix = `${projectId}:`;
@@ -516,6 +537,277 @@ function EditorWorkspace({
     showToast({ message: 'WebDAV sync disconnected.', variant: 'success' });
   }, [showToast]);
 
+  const createGitHubService = useCallback(() => {
+    const store = storeRef.current;
+    const bindingStore = githubBindingStoreRef.current;
+    if (!store || !bindingStore) {
+      throw new Error('Project storage is not initialized.');
+    }
+    const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+    return createGitHubSyncService({ store, bindingStore, client });
+  }, []);
+
+  const reloadProjectAfterGitHub = useCallback(
+    async (projectId: string) => {
+      const store = storeRef.current;
+      if (!store) return;
+      const [list, loaded] = await Promise.all([store.listProjects(), store.getProject(projectId)]);
+      if (activeProjectRef.current?.meta.id !== projectId) return;
+      suppressedSyncStampRef.current = computeProjectSyncStamp(
+        list,
+        loaded ?? activeProjectRef.current,
+      );
+      setProjects(list);
+      if (loaded) {
+        applyLoadedProject(loaded, true);
+      }
+    },
+    [applyLoadedProject],
+  );
+
+  const activeProjectId = activeProject?.meta.id ?? null;
+
+  // Load Repository Binding and passively check remote status when opening or switching projects.
+  useEffect(() => {
+    const bindingStore = githubBindingStoreRef.current;
+    if (!activeProjectId || !bindingStore) {
+      setGithubBinding(null);
+      setGithubRemoteAhead(false);
+      return;
+    }
+
+    let cancelled = false;
+    const seq = ++githubStatusCheckSeqRef.current;
+    setGithubBinding(null);
+    setGithubRemoteAhead(false);
+
+    void (async () => {
+      let binding: GitHubRepositoryBinding | null = null;
+      try {
+        binding = await bindingStore.get(activeProjectId);
+      } catch {
+        return;
+      }
+      if (
+        cancelled ||
+        seq !== githubStatusCheckSeqRef.current ||
+        activeProjectRef.current?.meta.id !== activeProjectId
+      ) {
+        return;
+      }
+      setGithubBinding(binding);
+      if (!binding) return;
+
+      try {
+        const service = createGitHubService();
+        const status = await service.checkRemoteStatus(activeProjectId);
+        const refreshedBinding = await bindingStore.get(activeProjectId);
+        if (
+          cancelled ||
+          seq !== githubStatusCheckSeqRef.current ||
+          activeProjectRef.current?.meta.id !== activeProjectId
+        ) {
+          return;
+        }
+        setGithubRemoteAhead(status.remoteAhead);
+        if (refreshedBinding) {
+          setGithubBinding(refreshedBinding);
+        }
+      } catch {
+        // Passive remote-ahead checks fail silently on open.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId, createGitHubService]);
+
+  const handleSaveGitHubConnection = useCallback(
+    async (token: string) => {
+      const client = createGitHubClient({ token });
+      const identity = await client.validateToken();
+      const config: GitHubConnectionConfig = {
+        token,
+        username: identity.username,
+        ...(identity.avatarUrl ? { avatarUrl: identity.avatarUrl } : {}),
+        validatedAt: Date.now(),
+      };
+      saveGitHubConfig(config);
+      githubConfigRef.current = config;
+      setGithubConfig(config);
+      showToast({ message: `Connected to GitHub as @${config.username}.`, variant: 'success' });
+      return config;
+    },
+    [showToast],
+  );
+
+  const handleTestGitHubToken = useCallback(async (token: string) => {
+    const client = createGitHubClient({ token });
+    return client.validateToken();
+  }, []);
+
+  const handleDisconnectGitHubConnection = useCallback(() => {
+    clearGitHubConfig();
+    githubConfigRef.current = null;
+    setGithubConfig(null);
+    showToast({ message: 'GitHub Connection disconnected.', variant: 'success' });
+  }, [showToast]);
+
+  const handleListGitHubRepos = useCallback(async () => {
+    const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+    return client.listUserRepos();
+  }, []);
+
+  const handleListGitHubBranches = useCallback(async (owner: string, repo: string) => {
+    const client = createGitHubClient({ token: githubConfigRef.current?.token ?? null });
+    return client.listBranches(owner, repo);
+  }, []);
+
+  const handleLinkGitHub = useCallback(
+    async (input: GitHubTargetInput) => {
+      const current = activeProjectRef.current;
+      if (!current) return undefined;
+      const projectId = current.meta.id;
+      await flushPendingWrites(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return undefined;
+      githubStatusCheckSeqRef.current += 1;
+      const service = createGitHubService();
+      const result = await service.linkProject({
+        projectId,
+        owner: input.owner,
+        repo: input.repo,
+        branch: input.branch,
+        basePath: input.basePath,
+      });
+      if (activeProjectRef.current?.meta.id !== projectId) return result;
+      setGithubBinding(result.binding);
+      setGithubRemoteAhead(false);
+      if (
+        result.pullResult &&
+        !result.pullResult.upToDate &&
+        !result.pullResult.abortedEmptyDeletion
+      ) {
+        await reloadProjectAfterGitHub(projectId);
+      }
+      return result;
+    },
+    [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub],
+  );
+
+  const handleUnlinkGitHub = useCallback(async () => {
+    const current = activeProjectRef.current;
+    if (!current) return;
+    const projectId = current.meta.id;
+    githubStatusCheckSeqRef.current += 1;
+    const service = createGitHubService();
+    await service.unlinkProject(projectId);
+    if (activeProjectRef.current?.meta.id !== projectId) return;
+    setGithubBinding(null);
+    setGithubRemoteAhead(false);
+    showToast({ message: 'Unlinked GitHub repository.', variant: 'info' });
+  }, [createGitHubService, showToast]);
+
+  const handlePullGitHub = useCallback(async () => {
+    const current = activeProjectRef.current;
+    if (!current) return undefined;
+    const projectId = current.meta.id;
+    await flushPendingWrites(projectId);
+    if (activeProjectRef.current?.meta.id !== projectId) return undefined;
+    githubStatusCheckSeqRef.current += 1;
+    const service = createGitHubService();
+    const result = await service.pullProject(projectId);
+    if (activeProjectRef.current?.meta.id !== projectId) return result;
+    if (result.abortedEmptyDeletion) {
+      return result;
+    }
+    setGithubBinding(result.binding);
+    setGithubRemoteAhead(false);
+    if (!result.upToDate) {
+      await reloadProjectAfterGitHub(projectId);
+    }
+    return result;
+  }, [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub]);
+
+  const handlePushGitHub = useCallback(
+    async (commitMessage: string) => {
+      const current = activeProjectRef.current;
+      if (!current) return undefined;
+      const projectId = current.meta.id;
+      await flushPendingWrites(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return undefined;
+      githubStatusCheckSeqRef.current += 1;
+      const service = createGitHubService();
+      const result = await service.pushProject(projectId, commitMessage);
+      if (activeProjectRef.current?.meta.id !== projectId) return result;
+      setGithubBinding(result.binding);
+      setGithubRemoteAhead(false);
+      return result;
+    },
+    [createGitHubService, flushPendingWrites],
+  );
+
+  const handleRefreshGitHubStatus = useCallback(async () => {
+    const current = activeProjectRef.current;
+    const bindingStore = githubBindingStoreRef.current;
+    if (!current || !bindingStore) return undefined;
+    const projectId = current.meta.id;
+    const seq = ++githubStatusCheckSeqRef.current;
+    const service = createGitHubService();
+    const status = await service.checkRemoteStatus(projectId);
+    const updatedBinding = await bindingStore.get(projectId);
+    if (
+      seq !== githubStatusCheckSeqRef.current ||
+      activeProjectRef.current?.meta.id !== projectId
+    ) {
+      return status;
+    }
+    setGithubRemoteAhead(status.remoteAhead);
+    if (updatedBinding) {
+      setGithubBinding(updatedBinding);
+    }
+    return status;
+  }, [createGitHubService]);
+
+  const handleCreateGitHubBranch = useCallback(
+    async (newBranch: string) => {
+      const current = activeProjectRef.current;
+      if (!current) return undefined;
+      const projectId = current.meta.id;
+      await flushPendingWrites(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return undefined;
+      githubStatusCheckSeqRef.current += 1;
+      const service = createGitHubService();
+      const binding = await service.createBranch(projectId, newBranch);
+      if (activeProjectRef.current?.meta.id !== projectId) return binding;
+      setGithubBinding(binding);
+      setGithubRemoteAhead(false);
+      return binding;
+    },
+    [createGitHubService, flushPendingWrites],
+  );
+
+  const handleSwitchGitHubBranch = useCallback(
+    async (targetBranch: string, options?: { discardLocalChanges?: boolean }) => {
+      const current = activeProjectRef.current;
+      if (!current) return undefined;
+      const projectId = current.meta.id;
+      await flushPendingWrites(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return undefined;
+      githubStatusCheckSeqRef.current += 1;
+      const service = createGitHubService();
+      const result = await service.switchBranch(projectId, targetBranch, options);
+      if (activeProjectRef.current?.meta.id !== projectId) return result;
+      setGithubBinding(result.binding);
+      setGithubRemoteAhead(false);
+      if (!result.abortedEmptyDeletion) {
+        await reloadProjectAfterGitHub(projectId);
+      }
+      return result;
+    },
+    [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub],
+  );
+
   // Instantiate WasmCompilerAdapter and CompileScheduler once per workspace mount (StrictMode-safe).
   useEffect(() => {
     let disposed = false;
@@ -740,6 +1032,12 @@ function EditorWorkspace({
       const deleted = projects.find((proj) => proj.id === projectId);
       await schedulerRef.current?.cancel();
       await store.deleteProject(projectId);
+      await githubBindingStoreRef.current?.delete(projectId);
+      if (activeProjectRef.current?.meta.id === projectId) {
+        githubStatusCheckSeqRef.current += 1;
+        setGithubBinding(null);
+        setGithubRemoteAhead(false);
+      }
       const remaining = await store.listProjects();
       setProjects(remaining);
       if (remaining[0]) {
@@ -1267,6 +1565,18 @@ function EditorWorkspace({
   );
   const isCompiling =
     schedulerSnapshot.status === 'warming' || schedulerSnapshot.status === 'compiling';
+  const githubLocalDiff = useMemo(
+    () =>
+      activeProject && githubBinding ? computeLocalGitHubDiff(activeProject, githubBinding) : null,
+    [activeProject, githubBinding],
+  );
+  const githubStatusTone = useMemo<'idle' | 'dirty' | 'remote-ahead' | 'conflict'>(() => {
+    if (!githubBinding) return 'idle';
+    if (githubLocalDiff && githubLocalDiff.conflictFiles.length > 0) return 'conflict';
+    if (githubRemoteAhead) return 'remote-ahead';
+    if (githubLocalDiff?.isDirty) return 'dirty';
+    return 'idle';
+  }, [githubBinding, githubLocalDiff, githubRemoteAhead]);
 
   if (loadError) {
     return (
@@ -1378,6 +1688,9 @@ function EditorWorkspace({
         syncSnapshot={syncSnapshot}
         syncUsername={syncConfig?.username}
         onOpenSync={() => setSyncDialogOpen(true)}
+        githubBinding={githubBinding}
+        githubStatusTone={githubStatusTone}
+        onOpenGitHub={() => setGithubDialogOpen(true)}
         onOpenProjects={onOpenProjects}
       />
 
@@ -1421,6 +1734,31 @@ function EditorWorkspace({
         onTestConnection={handleTestConnection}
         onSyncNow={handleSyncNow}
         onDisconnect={handleDisconnect}
+      />
+
+      <GitHubProjectDialog
+        open={githubDialogOpen}
+        project={activeProject}
+        binding={githubBinding}
+        connection={githubConfig}
+        remoteAhead={githubRemoteAhead}
+        onClose={() => setGithubDialogOpen(false)}
+        onSaveConnection={handleSaveGitHubConnection}
+        onDisconnectConnection={handleDisconnectGitHubConnection}
+        onTestToken={handleTestGitHubToken}
+        onListRepos={handleListGitHubRepos}
+        onListBranches={handleListGitHubBranches}
+        onLink={handleLinkGitHub}
+        onUnlink={handleUnlinkGitHub}
+        onPull={handlePullGitHub}
+        onPush={handlePushGitHub}
+        onRefreshStatus={handleRefreshGitHubStatus}
+        onCreateBranch={handleCreateGitHubBranch}
+        onSwitchBranch={handleSwitchGitHubBranch}
+        onOpenExistingProject={(projectId) => {
+          setGithubDialogOpen(false);
+          void handleSelectProject(projectId);
+        }}
       />
     </div>
   );
