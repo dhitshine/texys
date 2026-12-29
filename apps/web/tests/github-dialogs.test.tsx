@@ -448,6 +448,77 @@ describe('ImportGitHubDialog', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
+
+  it('debounces URL-triggered onListBranches, caches branch lists per owner/repo, and bypasses cache on Refresh', async () => {
+    const user = userEvent.setup();
+    const onListBranches = vi.fn().mockImplementation((targetOwner: string) => {
+      if (targetOwner.toLowerCase() === 'lab-ai') return Promise.resolve(BRANCHES);
+      return Promise.resolve([{ name: 'master', sha: 'sha-master', protected: false }]);
+    });
+
+    renderImportDialog({ connection: CONNECTION, onListBranches });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /lab-ai\/icml-2026/i })).toBeInTheDocument(),
+    );
+
+    const urlInput = screen.getByLabelText('GitHub URL or owner/repo');
+    await user.type(urlInput, 'https://github.com/lab-ai/icml-2026');
+
+    await waitFor(() => {
+      expect(onListBranches).toHaveBeenCalledTimes(1);
+      expect(onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026');
+    });
+
+    // Switch to another repo, then back to lab-ai/icml-2026 (should reuse cached branch list)
+    await user.click(screen.getByRole('button', { name: /alice\/thesis/i }));
+    await waitFor(() => expect(onListBranches).toHaveBeenCalledTimes(2));
+    expect(onListBranches).toHaveBeenLastCalledWith('alice', 'thesis');
+
+    await user.click(screen.getByRole('button', { name: /lab-ai\/icml-2026/i }));
+    expect(onListBranches).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('option', { name: 'feat/intro' })).toBeInTheDocument();
+
+    // Explicit Refresh branches bypasses the cache
+    await user.click(screen.getByRole('button', { name: 'Refresh branches' }));
+    await waitFor(() => expect(onListBranches).toHaveBeenCalledTimes(3));
+    expect(onListBranches).toHaveBeenLastCalledWith('lab-ai', 'icml-2026');
+  });
+
+  it('prevents closing via Escape, backdrop click, or X button while importing', async () => {
+    const user = userEvent.setup();
+    let resolveImport!: () => void;
+    const onImport = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveImport = resolve;
+        }),
+    );
+    const { props } = renderImportDialog({ connection: null, onImport });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'lab-ai/icml-2026' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled(),
+    );
+
+    const closeButtons = screen.getAllByRole('button', { name: 'Close dialog' });
+    expect(closeButtons[0]).toBeDisabled();
+    expect(closeButtons[1]).toBeDisabled();
+    fireEvent.click(closeButtons[0]);
+    fireEvent.click(closeButtons[1]);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    resolveImport();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Import repository' })).toBeEnabled(),
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('GitHubProjectDialog', () => {
@@ -742,6 +813,38 @@ describe('GitHubProjectDialog', () => {
       expect(screen.getByText('Some remote metadata could not be reconciled.')).toBeInTheDocument(),
     );
     expect(screen.getByText('Switched to branch "feat/intro".')).toBeInTheDocument();
+  });
+
+  it('prevents closing via Escape, backdrop click, or X button while a mutation is in flight', async () => {
+    const user = userEvent.setup();
+    let resolvePull!: () => void;
+    const onPull = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePull = resolve;
+        }),
+    );
+    const { props } = renderProjectDialog({
+      project: CLEAN_PROJECT,
+      binding: BINDING,
+      onPull,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling...' })).toBeDisabled());
+
+    const closeButtons = screen.getAllByRole('button', { name: 'Close dialog' });
+    expect(closeButtons[0]).toBeDisabled();
+    expect(closeButtons[1]).toBeDisabled();
+    fireEvent.click(closeButtons[0]);
+    fireEvent.click(closeButtons[1]);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    resolvePull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pull' })).toBeEnabled());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 });
 

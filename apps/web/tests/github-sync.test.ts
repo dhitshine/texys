@@ -1411,4 +1411,126 @@ describe('github-sync branches, status, and unlink', () => {
     expect(await bindingStore.get('p1')).toBeNull();
     expect((await store.getProject('p1'))?.files['main.tex'].content).toBe('v1');
   });
+
+  it('rolls back local project files when bindingStore.put fails in linkProject, pullProject, and switchBranch', async () => {
+    const { store, bindingStore, client, service } = setup();
+    const origContent = '\\documentclass{article}\nLocal original\n';
+    const origHash = await sha256Hex(origContent);
+    const baseProject = await makeProject(
+      'p-rollback',
+      { 'main.tex': origContent, 'local.tex': 'keep me' },
+      { mainFile: 'main.tex' },
+    );
+
+    const origPut = bindingStore.put.bind(bindingStore);
+
+    // 1. linkProject rollback
+    await store.saveProject(baseProject);
+    client.seedBranch('main', {
+      'main.tex': 'remote main content',
+      'remote.tex': 'remote added file',
+    });
+    bindingStore.put = async () => {
+      throw new Error('binding write failed on link');
+    };
+    await expect(
+      service.linkProject({
+        projectId: 'p-rollback',
+        owner: 'octocat',
+        repo: 'thesis',
+        branch: 'main',
+      }),
+    ).rejects.toThrow('binding write failed on link');
+    const afterFailedLink = await store.getProject('p-rollback');
+    expect(afterFailedLink?.meta.mainFile).toBe('main.tex');
+    expect(Object.keys(afterFailedLink?.files ?? {}).sort()).toEqual(['local.tex', 'main.tex']);
+    expect(afterFailedLink?.files['main.tex'].content).toBe(origContent);
+    expect(afterFailedLink?.files['main.tex'].hash).toBe(origHash);
+
+    // 2. pullProject rollback
+    bindingStore.put = origPut;
+    const commit1 = client.seedBranch('main', {
+      'main.tex': origContent,
+      'local.tex': 'keep me',
+    });
+    await bindingStore.put({
+      projectId: 'p-rollback',
+      owner: 'octocat',
+      repo: 'thesis',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: commit1,
+      syncedHashes: { 'main.tex': origHash, 'local.tex': await sha256Hex('keep me') },
+      lastSyncedAt: NOW - 1000,
+    });
+    client.seedBranch('main', {
+      'main.tex': 'remote updated',
+      'brand-new.tex': 'new remote file',
+    });
+    bindingStore.put = async () => {
+      throw new Error('binding write failed on pull');
+    };
+    await expect(service.pullProject('p-rollback')).rejects.toThrow('binding write failed on pull');
+    const afterFailedPull = await store.getProject('p-rollback');
+    expect(afterFailedPull?.meta.mainFile).toBe('main.tex');
+    expect(Object.keys(afterFailedPull?.files ?? {}).sort()).toEqual(['local.tex', 'main.tex']);
+    expect(afterFailedPull?.files['main.tex'].content).toBe(origContent);
+
+    // 3. switchBranch rollback
+    client.seedBranch('alt', { 'alt.tex': 'alternate branch doc' });
+    await expect(service.switchBranch('p-rollback', 'alt')).rejects.toThrow(
+      'binding write failed on pull',
+    );
+    const afterFailedSwitch = await store.getProject('p-rollback');
+    expect(afterFailedSwitch?.meta.mainFile).toBe('main.tex');
+    expect(Object.keys(afterFailedSwitch?.files ?? {}).sort()).toEqual(['local.tex', 'main.tex']);
+    expect(afterFailedSwitch?.files['main.tex'].content).toBe(origContent);
+    bindingStore.put = origPut;
+  });
+
+  it('formats 401, rate-limit, and 404 push errors with actionable messages while preserving rateLimitResetAt', async () => {
+    const { store, bindingStore, client, service } = setup();
+    const commit1 = client.seedBranch('main', { 'main.tex': 'v1' });
+    await store.saveProject(await makeProject('p-err', { 'main.tex': 'v2' }));
+    await bindingStore.put({
+      projectId: 'p-err',
+      owner: 'octocat',
+      repo: 'thesis',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: commit1,
+      syncedHashes: { 'main.tex': await sha256Hex('v1') },
+      lastSyncedAt: NOW - 1000,
+    });
+
+    client.updateBranchRefError = new GitHubApiError('Bad credentials', {
+      status: 401,
+      code: 'unauthorized',
+    });
+    await expect(service.pushProject('p-err', 'msg')).rejects.toMatchObject({
+      code: 'unauthorized',
+      message: expect.stringMatching(/GitHub Connection/i),
+    });
+
+    const resetAt = Date.UTC(2026, 11, 29, 16, 45, 0);
+    client.updateBranchRefError = new GitHubApiError('rate limit exceeded', {
+      status: 429,
+      code: 'rate_limited',
+      rateLimitResetAt: resetAt,
+    });
+    await expect(service.pushProject('p-err', 'msg')).rejects.toMatchObject({
+      code: 'rate_limited',
+      rateLimitResetAt: resetAt,
+      message: expect.stringMatching(/rate limit.*try again after/i),
+    });
+
+    client.updateBranchRefError = new GitHubApiError('Not Found', {
+      status: 404,
+      code: 'not_found',
+    });
+    await expect(service.pushProject('p-err', 'msg')).rejects.toMatchObject({
+      code: 'not_found',
+      message: expect.stringMatching(/Base Path.*not found/i),
+    });
+  });
 });

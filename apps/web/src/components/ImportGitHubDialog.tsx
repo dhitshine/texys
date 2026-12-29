@@ -6,8 +6,9 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  formatGitHubErrorMessage,
   normalizeBasePath,
   parseGitHubTargetUrl,
   resolveTreeTailAgainstBranches,
@@ -44,6 +45,8 @@ export interface ImportGitHubDialogProps {
 }
 
 type ActiveTab = 'import' | 'connection';
+
+const BRANCH_FETCH_DEBOUNCE_MS = 300;
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
@@ -124,6 +127,10 @@ export function ImportGitHubDialog({
   const onListBranchesRef = useRef(onListBranches);
   const reposLoadedTokenRef = useRef<string | null>(null);
   const branchRequestIdRef = useRef(0);
+  const branchCacheRef = useRef<Map<string, GitHubBranchSummary[]>>(new Map());
+  const branchDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevConnectionTokenRef = useRef<string | null>(connection?.token ?? null);
+  const importingRef = useRef(false);
   const activeRawTreeTailRef = useRef<string | null>(null);
   const branchRef = useRef('');
 
@@ -131,6 +138,14 @@ export function ImportGitHubDialog({
   onListReposRef.current = onListRepos;
   onListBranchesRef.current = onListBranches;
   branchRef.current = branch;
+  importingRef.current = importing;
+
+  const clearBranchDebounce = useCallback(() => {
+    if (branchDebounceTimerRef.current !== null) {
+      clearTimeout(branchDebounceTimerRef.current);
+      branchDebounceTimerRef.current = null;
+    }
+  }, []);
 
   const titleId = useId();
   const urlId = useId();
@@ -141,8 +156,16 @@ export function ImportGitHubDialog({
   const basePathId = useId();
   const projectNameId = useId();
 
+  const connectionToken = connection?.token ?? null;
+
   useEffect(() => {
+    if (prevConnectionTokenRef.current !== connectionToken) {
+      prevConnectionTokenRef.current = connectionToken;
+      branchCacheRef.current.clear();
+    }
     if (open && !wasOpenRef.current) {
+      clearBranchDebounce();
+      branchCacheRef.current.clear();
       setActiveTab('import');
       setUrlInput('');
       setOwner('');
@@ -162,11 +185,19 @@ export function ImportGitHubDialog({
       activeRawTreeTailRef.current = null;
       reposLoadedTokenRef.current = null;
     } else if (!open && wasOpenRef.current) {
+      clearBranchDebounce();
+      branchCacheRef.current.clear();
       branchRequestIdRef.current += 1;
       reposLoadedTokenRef.current = null;
     }
     wasOpenRef.current = open;
-  }, [open]);
+  }, [open, connectionToken, clearBranchDebounce]);
+
+  useEffect(() => {
+    return () => {
+      clearBranchDebounce();
+    };
+  }, [clearBranchDebounce]);
 
   useEffect(() => {
     if (!open) return;
@@ -182,6 +213,7 @@ export function ImportGitHubDialog({
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (importingRef.current) return;
         onCloseRef.current();
       }
     }
@@ -212,7 +244,7 @@ export function ImportGitHubDialog({
       })
       .catch((error) => {
         if (!cancelled) {
-          setReposError(error instanceof Error ? error.message : String(error));
+          setReposError(formatGitHubErrorMessage(error));
         }
       })
       .finally(() => {
@@ -249,10 +281,42 @@ export function ImportGitHubDialog({
     targetRepo: string,
     rawTreeTail: string | null,
     defaultBranchHint?: string,
+    options?: { bypassCache?: boolean },
   ) {
     const cleanOwner = targetOwner.trim();
     const cleanRepo = targetRepo.trim();
     if (!cleanOwner || !cleanRepo) return;
+
+    const cacheKey = `${cleanOwner.toLowerCase()}/${cleanRepo.toLowerCase()}`;
+
+    const applyBranchList = (list: GitHubBranchSummary[]) => {
+      setBranches(list);
+      const branchNames = list.map((item) => item.name);
+
+      if (rawTreeTail && activeRawTreeTailRef.current === rawTreeTail) {
+        const resolved = resolveTreeTailAgainstBranches(rawTreeTail, branchNames);
+        if (resolved) {
+          setBranch(resolved.branch);
+          setBasePath(resolved.basePath);
+        }
+        return;
+      }
+
+      if (!branchRef.current && list.length > 0) {
+        const preferred =
+          (defaultBranchHint && branchNames.includes(defaultBranchHint)
+            ? defaultBranchHint
+            : null) ?? (branchNames.includes('main') ? 'main' : list[0].name);
+        setBranch(preferred);
+      }
+    };
+
+    if (!options?.bypassCache && branchCacheRef.current.has(cacheKey)) {
+      branchRequestIdRef.current += 1;
+      setLoadingBranches(false);
+      applyBranchList(branchCacheRef.current.get(cacheKey) ?? []);
+      return;
+    }
 
     const requestId = branchRequestIdRef.current + 1;
     branchRequestIdRef.current = requestId;
@@ -262,25 +326,8 @@ export function ImportGitHubDialog({
       .current(cleanOwner, cleanRepo)
       .then((list) => {
         if (requestId !== branchRequestIdRef.current) return;
-        setBranches(list);
-        const branchNames = list.map((item) => item.name);
-
-        if (rawTreeTail && activeRawTreeTailRef.current === rawTreeTail) {
-          const resolved = resolveTreeTailAgainstBranches(rawTreeTail, branchNames);
-          if (resolved) {
-            setBranch(resolved.branch);
-            setBasePath(resolved.basePath);
-          }
-          return;
-        }
-
-        if (!branchRef.current && list.length > 0) {
-          const preferred =
-            (defaultBranchHint && branchNames.includes(defaultBranchHint)
-              ? defaultBranchHint
-              : null) ?? (branchNames.includes('main') ? 'main' : list[0].name);
-          setBranch(preferred);
-        }
+        branchCacheRef.current.set(cacheKey, list);
+        applyBranchList(list);
       })
       .catch(() => {
         if (requestId !== branchRequestIdRef.current) return;
@@ -294,6 +341,7 @@ export function ImportGitHubDialog({
   }
 
   function handleUrlChange(value: string) {
+    clearBranchDebounce();
     setUrlInput(value);
     setAlert(null);
     setConflictProjectId(null);
@@ -338,19 +386,23 @@ export function ImportGitHubDialog({
 
     setBasePath(target.basePath ?? '');
 
-    activeRawTreeTailRef.current = target.rawTreeTail ?? null;
-    fetchBranchesFor(
-      target.owner,
-      target.repo,
-      target.rawTreeTail ?? null,
-      knownRepo?.defaultBranch,
-    );
+    const rawTreeTail = target.rawTreeTail ?? null;
+    activeRawTreeTailRef.current = rawTreeTail;
+    const targetOwner = target.owner;
+    const targetRepo = target.repo;
+    const defaultBranchHint = knownRepo?.defaultBranch;
+    branchDebounceTimerRef.current = setTimeout(() => {
+      branchDebounceTimerRef.current = null;
+      fetchBranchesFor(targetOwner, targetRepo, rawTreeTail, defaultBranchHint);
+    }, BRANCH_FETCH_DEBOUNCE_MS);
   }
 
   function handleSelectRepo(selected: GitHubRepoSummary) {
+    clearBranchDebounce();
     activeRawTreeTailRef.current = null;
     setOwner(selected.owner);
     setRepo(selected.name);
+    branchRef.current = selected.defaultBranch;
     setBranch(selected.defaultBranch);
     setBasePath('');
     setUrlInput(selected.htmlUrl);
@@ -369,7 +421,7 @@ export function ImportGitHubDialog({
     void onListReposRef
       .current()
       .then((items) => setRepos(items))
-      .catch((error) => setReposError(error instanceof Error ? error.message : String(error)))
+      .catch((error) => setReposError(formatGitHubErrorMessage(error)))
       .finally(() => setLoadingRepos(false));
   }
 
@@ -417,7 +469,7 @@ export function ImportGitHubDialog({
           : 'Repository imported.',
       );
     } catch (error) {
-      setAlert(error instanceof Error ? error.message : String(error));
+      setAlert(formatGitHubErrorMessage(error));
       setConflictProjectId(extractConflictProjectId(error));
     } finally {
       setImporting(false);
@@ -430,7 +482,10 @@ export function ImportGitHubDialog({
         type="button"
         aria-label="Close dialog"
         tabIndex={-1}
-        onClick={onClose}
+        disabled={importing}
+        onClick={() => {
+          if (!importing) onClose();
+        }}
         className="fixed inset-0 bg-background/70"
       />
       <div
@@ -449,7 +504,10 @@ export function ImportGitHubDialog({
           <button
             type="button"
             aria-label="Close dialog"
-            onClick={onClose}
+            disabled={importing}
+            onClick={() => {
+              if (!importing) onClose();
+            }}
             className={iconButtonClass}
           >
             <X size={14} aria-hidden="true" />
@@ -612,6 +670,7 @@ export function ImportGitHubDialog({
                   type="text"
                   value={owner}
                   onChange={(event) => {
+                    clearBranchDebounce();
                     activeRawTreeTailRef.current = null;
                     setOwner(event.target.value);
                   }}
@@ -628,6 +687,7 @@ export function ImportGitHubDialog({
                   type="text"
                   value={repo}
                   onChange={(event) => {
+                    clearBranchDebounce();
                     activeRawTreeTailRef.current = null;
                     setRepo(event.target.value);
                   }}
@@ -646,7 +706,12 @@ export function ImportGitHubDialog({
                   <button
                     type="button"
                     aria-label="Refresh branches"
-                    onClick={() => fetchBranchesFor(owner, repo, null, branch || undefined)}
+                    onClick={() => {
+                      clearBranchDebounce();
+                      fetchBranchesFor(owner, repo, null, branch || undefined, {
+                        bypassCache: true,
+                      });
+                    }}
                     disabled={loadingBranches || importing || !owner.trim() || !repo.trim()}
                     className={iconButtonClass}
                   >

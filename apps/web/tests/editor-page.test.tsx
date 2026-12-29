@@ -1539,4 +1539,116 @@ describe('EditorPage regressions', () => {
       expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
     });
   });
+
+  it('refreshes githubBinding state from bindingStore after partial empty-repo bootstrap Push failure', async () => {
+    window.localStorage.setItem(
+      GITHUB_CONFIG_KEY,
+      JSON.stringify({
+        token: 'ghp_test_token',
+        username: 'alice',
+        validatedAt: 1000,
+      }),
+    );
+
+    const emptyBinding: GitHubRepositoryBinding = {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'empty-paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: null,
+      syncedHashes: {},
+      lastSyncedAt: null,
+      lastCheckedRemoteSha: null,
+    };
+    githubMocks.bindings.set('proj-a', emptyBinding);
+    githubMocks.checkRemoteStatus.mockResolvedValue({
+      remoteHeadSha: null,
+      remoteAhead: false,
+      notModified: false,
+      checkedAt: 1000,
+    });
+    githubMocks.pushProject.mockImplementationOnce(async (projectId: string) => {
+      const mainHash = await sha256Hex(INITIAL_TEX);
+      githubMocks.bindings.set(projectId, {
+        ...emptyBinding,
+        lastCommitSha: 'sha-bootstrap',
+        lastCheckedRemoteSha: 'sha-bootstrap',
+        syncedHashes: { 'main.tex': mainHash },
+        lastSyncedAt: 2000,
+      });
+      throw new Error('Tree upload failed after bootstrap commit');
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
+      ).toContain('alice/empty-paper@main');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Empty repository/i)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Push' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Tree upload failed after bootstrap commit',
+      );
+      expect(within(dialog).queryByText(/Empty repository/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('completes local project deletion with a warning toast when bindingStore.delete rejects', async () => {
+    githubMocks.bindings.set('proj-a', {
+      projectId: 'proj-a',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      syncedHashes: {},
+      lastSyncedAt: 1000,
+    });
+    githubMocks.bindingDeleteSpy.mockImplementationOnce(() => {
+      throw new Error('Binding store locked');
+    });
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete project' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(
+        screen.getByText(/failed to remove its local GitHub binding metadata/i),
+      ).toBeInTheDocument();
+    });
+    expect(storeState.projects.has('proj-a')).toBe(false);
+  });
 });

@@ -3,6 +3,7 @@ import {
   bindingsOverlap,
   classifyGitHubTreeEntry,
   clearGitHubConfig,
+  formatGitHubErrorMessage,
   GITHUB_CONFIG_STORAGE_KEY,
   isIgnoredGitHubPath,
   isLfsPointerBytes,
@@ -17,6 +18,7 @@ import {
   scopeRepoPath,
   unscopeRepoPath,
 } from '../src/services/github-config';
+import { GitHubApiError } from '../src/services/github-types';
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -289,5 +291,63 @@ describe('github-config', () => {
     expect(unscopeRepoPath('paper', 'paper/main.tex')).toBe('main.tex');
     expect(unscopeRepoPath('paper', 'paper-2/main.tex')).toBeNull();
     expect(unscopeRepoPath('paper', 'other/main.tex')).toBeNull();
+  });
+
+  it('formats actionable error messages for all GitHub API error codes', () => {
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('Bad credentials', { status: 401, code: 'unauthorized' }),
+      ),
+    ).toMatch(/401.*PAT.*GitHub Connection/i);
+
+    const resetAt = Date.UTC(2026, 11, 29, 15, 30, 0);
+    const rateLimitedWithReset = formatGitHubErrorMessage(
+      new GitHubApiError('API rate limit exceeded', {
+        status: 429,
+        code: 'rate_limited',
+        rateLimitResetAt: resetAt,
+      }),
+    );
+    expect(rateLimitedWithReset).toMatch(/rate limit/i);
+    expect(rateLimitedWithReset).toMatch(/try again after/i);
+    const expectedMinute = String(new Date(resetAt).getMinutes()).padStart(2, '0');
+    expect(rateLimitedWithReset).toContain(expectedMinute);
+
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('API rate limit exceeded', { status: 403, code: 'rate_limited' }),
+      ),
+    ).toMatch(/rate limit.*wait/i);
+
+    expect(
+      formatGitHubErrorMessage(new GitHubApiError('Not Found', { status: 404, code: 'not_found' })),
+    ).toMatch(/repository, branch, or Base Path.*not found.*PAT/i);
+
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('Update is not a fast forward', {
+          status: 422,
+          code: 'non_fast_forward',
+        }),
+      ),
+    ).toMatch(/Pull first/i);
+
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('Protected branch', { status: 403, code: 'protected_branch' }),
+      ),
+    ).toMatch(/Create a new branch.*Pull Request/i);
+
+    expect(
+      formatGitHubErrorMessage(new GitHubApiError('Forbidden', { status: 403, code: 'forbidden' })),
+    ).toMatch(/Contents: Read and write/i);
+
+    expect(
+      formatGitHubErrorMessage(
+        new GitHubApiError('Network failure', { status: 0, code: 'network_error' }),
+      ),
+    ).toBe('Network failure');
+    expect(formatGitHubErrorMessage(new Error('Boom'))).toBe('Boom');
+    expect(formatGitHubErrorMessage('plain string')).toBe('plain string');
   });
 });

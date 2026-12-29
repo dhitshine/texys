@@ -664,6 +664,18 @@ function EditorWorkspace({
     return client.listBranches(owner, repo);
   }, []);
 
+  const refreshGitHubBindingAfterError = useCallback(async (projectId: string) => {
+    const bindingStore = githubBindingStoreRef.current;
+    if (!bindingStore) return;
+    try {
+      const latestBinding = await bindingStore.get(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return;
+      setGithubBinding(latestBinding);
+    } catch {
+      // Preserve existing state if reading persisted binding metadata fails.
+    }
+  }, []);
+
   const handleLinkGitHub = useCallback(
     async (input: GitHubTargetInput) => {
       const current = activeProjectRef.current;
@@ -673,26 +685,36 @@ function EditorWorkspace({
       if (activeProjectRef.current?.meta.id !== projectId) return undefined;
       githubStatusCheckSeqRef.current += 1;
       const service = createGitHubService();
-      const result = await service.linkProject({
-        projectId,
-        owner: input.owner,
-        repo: input.repo,
-        branch: input.branch,
-        basePath: input.basePath,
-      });
-      if (activeProjectRef.current?.meta.id !== projectId) return result;
-      setGithubBinding(result.binding);
-      setGithubRemoteAhead(false);
-      if (
-        result.pullResult &&
-        !result.pullResult.upToDate &&
-        !result.pullResult.abortedEmptyDeletion
-      ) {
-        await reloadProjectAfterGitHub(projectId);
+      try {
+        const result = await service.linkProject({
+          projectId,
+          owner: input.owner,
+          repo: input.repo,
+          branch: input.branch,
+          basePath: input.basePath,
+        });
+        if (activeProjectRef.current?.meta.id !== projectId) return result;
+        setGithubBinding(result.binding);
+        setGithubRemoteAhead(false);
+        if (
+          result.pullResult &&
+          !result.pullResult.upToDate &&
+          !result.pullResult.abortedEmptyDeletion
+        ) {
+          await reloadProjectAfterGitHub(projectId);
+        }
+        return result;
+      } catch (error) {
+        await refreshGitHubBindingAfterError(projectId);
+        throw error;
       }
-      return result;
     },
-    [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub],
+    [
+      createGitHubService,
+      flushPendingWrites,
+      refreshGitHubBindingAfterError,
+      reloadProjectAfterGitHub,
+    ],
   );
 
   const handleUnlinkGitHub = useCallback(async () => {
@@ -716,18 +738,28 @@ function EditorWorkspace({
     if (activeProjectRef.current?.meta.id !== projectId) return undefined;
     githubStatusCheckSeqRef.current += 1;
     const service = createGitHubService();
-    const result = await service.pullProject(projectId);
-    if (activeProjectRef.current?.meta.id !== projectId) return result;
-    if (result.abortedEmptyDeletion) {
+    try {
+      const result = await service.pullProject(projectId);
+      if (activeProjectRef.current?.meta.id !== projectId) return result;
+      if (result.abortedEmptyDeletion) {
+        return result;
+      }
+      setGithubBinding(result.binding);
+      setGithubRemoteAhead(false);
+      if (!result.upToDate) {
+        await reloadProjectAfterGitHub(projectId);
+      }
       return result;
+    } catch (error) {
+      await refreshGitHubBindingAfterError(projectId);
+      throw error;
     }
-    setGithubBinding(result.binding);
-    setGithubRemoteAhead(false);
-    if (!result.upToDate) {
-      await reloadProjectAfterGitHub(projectId);
-    }
-    return result;
-  }, [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub]);
+  }, [
+    createGitHubService,
+    flushPendingWrites,
+    refreshGitHubBindingAfterError,
+    reloadProjectAfterGitHub,
+  ]);
 
   const handlePushGitHub = useCallback(
     async (commitMessage: string) => {
@@ -738,13 +770,18 @@ function EditorWorkspace({
       if (activeProjectRef.current?.meta.id !== projectId) return undefined;
       githubStatusCheckSeqRef.current += 1;
       const service = createGitHubService();
-      const result = await service.pushProject(projectId, commitMessage);
-      if (activeProjectRef.current?.meta.id !== projectId) return result;
-      setGithubBinding(result.binding);
-      setGithubRemoteAhead(false);
-      return result;
+      try {
+        const result = await service.pushProject(projectId, commitMessage);
+        if (activeProjectRef.current?.meta.id !== projectId) return result;
+        setGithubBinding(result.binding);
+        setGithubRemoteAhead(false);
+        return result;
+      } catch (error) {
+        await refreshGitHubBindingAfterError(projectId);
+        throw error;
+      }
     },
-    [createGitHubService, flushPendingWrites],
+    [createGitHubService, flushPendingWrites, refreshGitHubBindingAfterError],
   );
 
   const handleRefreshGitHubStatus = useCallback(async () => {
@@ -778,13 +815,18 @@ function EditorWorkspace({
       if (activeProjectRef.current?.meta.id !== projectId) return undefined;
       githubStatusCheckSeqRef.current += 1;
       const service = createGitHubService();
-      const binding = await service.createBranch(projectId, newBranch);
-      if (activeProjectRef.current?.meta.id !== projectId) return binding;
-      setGithubBinding(binding);
-      setGithubRemoteAhead(false);
-      return binding;
+      try {
+        const binding = await service.createBranch(projectId, newBranch);
+        if (activeProjectRef.current?.meta.id !== projectId) return binding;
+        setGithubBinding(binding);
+        setGithubRemoteAhead(false);
+        return binding;
+      } catch (error) {
+        await refreshGitHubBindingAfterError(projectId);
+        throw error;
+      }
     },
-    [createGitHubService, flushPendingWrites],
+    [createGitHubService, flushPendingWrites, refreshGitHubBindingAfterError],
   );
 
   const handleSwitchGitHubBranch = useCallback(
@@ -796,16 +838,26 @@ function EditorWorkspace({
       if (activeProjectRef.current?.meta.id !== projectId) return undefined;
       githubStatusCheckSeqRef.current += 1;
       const service = createGitHubService();
-      const result = await service.switchBranch(projectId, targetBranch, options);
-      if (activeProjectRef.current?.meta.id !== projectId) return result;
-      setGithubBinding(result.binding);
-      setGithubRemoteAhead(false);
-      if (!result.abortedEmptyDeletion) {
-        await reloadProjectAfterGitHub(projectId);
+      try {
+        const result = await service.switchBranch(projectId, targetBranch, options);
+        if (activeProjectRef.current?.meta.id !== projectId) return result;
+        setGithubBinding(result.binding);
+        setGithubRemoteAhead(false);
+        if (!result.abortedEmptyDeletion) {
+          await reloadProjectAfterGitHub(projectId);
+        }
+        return result;
+      } catch (error) {
+        await refreshGitHubBindingAfterError(projectId);
+        throw error;
       }
-      return result;
     },
-    [createGitHubService, flushPendingWrites, reloadProjectAfterGitHub],
+    [
+      createGitHubService,
+      flushPendingWrites,
+      refreshGitHubBindingAfterError,
+      reloadProjectAfterGitHub,
+    ],
   );
 
   // Instantiate WasmCompilerAdapter and CompileScheduler once per workspace mount (StrictMode-safe).
@@ -1032,7 +1084,14 @@ function EditorWorkspace({
       const deleted = projects.find((proj) => proj.id === projectId);
       await schedulerRef.current?.cancel();
       await store.deleteProject(projectId);
-      await githubBindingStoreRef.current?.delete(projectId);
+
+      let bindingDeleteFailed = false;
+      try {
+        await githubBindingStoreRef.current?.delete(projectId);
+      } catch {
+        bindingDeleteFailed = true;
+      }
+
       if (activeProjectRef.current?.meta.id === projectId) {
         githubStatusCheckSeqRef.current += 1;
         setGithubBinding(null);
@@ -1047,7 +1106,14 @@ function EditorWorkspace({
         }
       }
       if (deleted) {
-        showToast({ message: `Deleted "${deleted.name}".`, variant: 'info' });
+        showToast(
+          bindingDeleteFailed
+            ? {
+                message: `Deleted "${deleted.name}", but failed to remove its local GitHub binding metadata.`,
+                variant: 'warning',
+              }
+            : { message: `Deleted "${deleted.name}".`, variant: 'info' },
+        );
       }
     },
     [applyLoadedProject, projects, showToast],

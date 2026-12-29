@@ -882,6 +882,9 @@ describe('ProjectsPage', () => {
       within(conflictDialog).getByLabelText(/github url or owner\/repo/i),
       'https://github.com/acme/paper-repo',
     );
+    await waitFor(() => {
+      expect(within(conflictDialog).getByLabelText('Branch')).toHaveValue('main');
+    });
     await user.click(within(conflictDialog).getByRole('button', { name: /import repository/i }));
 
     const openExistingBtn = await within(conflictDialog).findByRole('button', {
@@ -1019,14 +1022,22 @@ describe('ProjectsPage', () => {
     expect(within(header).getByRole('button', { name: /connect sync/i })).toBeInTheDocument();
     const ghButton = within(header).getByRole('button', { name: /github/i });
 
-    // Without PAT, bound non-conflict projects show Read-only and conflict shows Conflict
+    // Without PAT, read-only GitHub cards preserve Unsynced and Remote ahead visibility alongside Read-only
     const cleanCard = screen
       .getByRole('heading', { level: 2, name: 'Clean Repo' })
+      .closest('article')!;
+    const dirtyCard = screen
+      .getByRole('heading', { level: 2, name: 'Dirty Repo' })
+      .closest('article')!;
+    const aheadCard = screen
+      .getByRole('heading', { level: 2, name: 'Ahead Repo' })
       .closest('article')!;
     const conflictCard = screen
       .getByRole('heading', { level: 2, name: 'Conflict Repo' })
       .closest('article')!;
     expect(within(cleanCard).getByText('GitHub · Read-only')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('GitHub · Unsynced (read-only)')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('GitHub · Remote ahead (read-only)')).toBeInTheDocument();
     expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
 
     // Connect GitHub PAT via modal
@@ -1045,12 +1056,6 @@ describe('ProjectsPage', () => {
     });
 
     // All GitHub badge states render distinctly
-    const dirtyCard = screen
-      .getByRole('heading', { level: 2, name: 'Dirty Repo' })
-      .closest('article')!;
-    const aheadCard = screen
-      .getByRole('heading', { level: 2, name: 'Ahead Repo' })
-      .closest('article')!;
     expect(within(cleanCard).getByText('GitHub · Up to date')).toBeInTheDocument();
     expect(within(cleanCard).getByText('org/clean@main')).toBeInTheDocument();
     expect(within(dirtyCard).getByText('GitHub · Unsynced')).toBeInTheDocument();
@@ -1137,5 +1142,64 @@ describe('ProjectsPage', () => {
     expect(githubMocks.bindingDelete).toHaveBeenCalledWith('proj-gh');
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it('refreshes local UI and shows warning toast when deleting a project succeeds but bindingStore.delete rejects', async () => {
+    const user = userEvent.setup();
+    githubMocks.bindingDelete.mockImplementationOnce(() => {
+      throw new Error('Binding DB unavailable');
+    });
+
+    const tex = '\\documentclass{article}\n\\begin{document}\nBound\n\\end{document}\n';
+    const hash = await sha256Hex(tex);
+    storeState.projects.set('proj-gh-fail', {
+      meta: {
+        id: 'proj-gh-fail',
+        name: 'Failing Binding Delete',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 5000,
+      },
+      files: { 'main.tex': { content: tex, hash, isBinary: false } },
+    });
+    storeState.githubBindings.set('proj-gh-fail', {
+      projectId: 'proj-gh-fail',
+      owner: 'alice',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': hash },
+      lastSyncedAt: 5000,
+    });
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Failing Binding Delete')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Delete Failing Binding Delete' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Failing Binding Delete')).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/failed to remove its local GitHub binding metadata/i),
+      ).toBeInTheDocument();
+    });
+    expect(storeState.projects.has('proj-gh-fail')).toBe(false);
   });
 });

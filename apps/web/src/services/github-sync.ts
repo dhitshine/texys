@@ -4,6 +4,7 @@ import type { GitHubBindingConflict, GitHubBindingStore } from './github-binding
 import type { GitHubClient, GitHubScopedTreeResult } from './github-client.js';
 import {
   classifyGitHubTreeEntry,
+  formatGitHubErrorMessage,
   isIgnoredGitHubPath,
   isLfsPointerBytes,
   MAX_GITHUB_FILE_BYTES,
@@ -91,6 +92,17 @@ function cloneFileEntry(entry: ProjectFileEntry): ProjectFileEntry {
     content: entry.content instanceof Uint8Array ? new Uint8Array(entry.content) : entry.content,
     hash: entry.hash,
     isBinary: entry.isBinary,
+  };
+}
+
+function cloneProjectData(project: ProjectData): ProjectData {
+  const files: Record<string, ProjectFileEntry> = {};
+  for (const [path, entry] of Object.entries(project.files)) {
+    files[path] = cloneFileEntry(entry);
+  }
+  return {
+    meta: { ...project.meta },
+    files,
   };
 }
 
@@ -185,32 +197,30 @@ function buildUpdatedBinding(
 
 function formatPushError(error: unknown): unknown {
   if (!(error instanceof GitHubApiError)) return error;
-  if (error.code === 'non_fast_forward') {
-    return new GitHubApiError('Remote branch has new commits — Pull first before pushing.', {
-      status: error.status || 422,
-      code: 'non_fast_forward',
+  if (
+    error.code === 'non_fast_forward' ||
+    error.code === 'protected_branch' ||
+    error.code === 'forbidden' ||
+    error.code === 'unauthorized' ||
+    error.code === 'rate_limited' ||
+    error.code === 'not_found'
+  ) {
+    const fallbackStatus =
+      error.code === 'non_fast_forward'
+        ? 422
+        : error.code === 'unauthorized'
+          ? 401
+          : error.code === 'rate_limited'
+            ? 429
+            : error.code === 'not_found'
+              ? 404
+              : 403;
+    return new GitHubApiError(formatGitHubErrorMessage(error), {
+      status: error.status || fallbackStatus,
+      code: error.code,
+      ...(error.rateLimitResetAt !== undefined ? { rateLimitResetAt: error.rateLimitResetAt } : {}),
       cause: error,
     });
-  }
-  if (error.code === 'protected_branch') {
-    return new GitHubApiError(
-      'This branch is protected. Create a new branch to keep your changes and open a Pull Request.',
-      {
-        status: error.status || 403,
-        code: 'protected_branch',
-        cause: error,
-      },
-    );
-  }
-  if (error.code === 'forbidden') {
-    return new GitHubApiError(
-      'Push was rejected by GitHub. Create a new branch or verify your PAT has Contents: Read and write permission.',
-      {
-        status: error.status || 403,
-        code: 'forbidden',
-        cause: error,
-      },
-    );
   }
   return error;
 }
@@ -820,11 +830,17 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastCheckedRemoteSha: ref.sha,
     };
 
+    const previousProject = cloneProjectData(project);
     await store.saveProject({
       meta: { ...project.meta, mainFile: nextMainFile, updatedAt: now },
       files: reconciled.nextFiles,
     });
-    await bindingStore.put(binding);
+    try {
+      await bindingStore.put(binding);
+    } catch (error) {
+      await store.saveProject(previousProject).catch(() => undefined);
+      throw error;
+    }
 
     const warning = formatSkippedFilesWarning(remote.skippedFiles);
     const pullResult: GitHubPullResult = {
@@ -928,11 +944,17 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastCheckedRemoteSha: ref.sha,
     });
 
+    const previousProject = cloneProjectData(project);
     await store.saveProject({
       meta: { ...project.meta, mainFile: nextMainFile, updatedAt: now },
       files: reconciled.nextFiles,
     });
-    await bindingStore.put(nextBinding);
+    try {
+      await bindingStore.put(nextBinding);
+    } catch (error) {
+      await store.saveProject(previousProject).catch(() => undefined);
+      throw error;
+    }
 
     const warning = formatSkippedFilesWarning(remote.skippedFiles);
     return {
@@ -1264,11 +1286,17 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       lastCheckedRemoteSha: ref.sha,
     });
 
+    const previousProject = cloneProjectData(project);
     await store.saveProject({
       meta: { ...project.meta, mainFile: nextMainFile, updatedAt: now },
       files: remote.files,
     });
-    await bindingStore.put(nextBinding);
+    try {
+      await bindingStore.put(nextBinding);
+    } catch (error) {
+      await store.saveProject(previousProject).catch(() => undefined);
+      throw error;
+    }
 
     const warning = formatSkippedFilesWarning(remote.skippedFiles);
     return {

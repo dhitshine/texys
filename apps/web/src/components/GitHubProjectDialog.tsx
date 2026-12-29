@@ -11,8 +11,9 @@ import {
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
-import { type ReactElement, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  formatGitHubErrorMessage,
   normalizeBasePath,
   parseGitHubTargetUrl,
   resolveTreeTailAgainstBranches,
@@ -75,6 +76,8 @@ export interface GitHubProjectDialogProps {
 type ActiveTab = 'repository' | 'connection';
 type PendingAction =
   'link' | 'unlink' | 'pull' | 'push' | 'refresh' | 'createBranch' | 'switchBranch' | null;
+
+const BRANCH_FETCH_DEBOUNCE_MS = 300;
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
@@ -192,6 +195,11 @@ export function GitHubProjectDialog({
   const onListBranchesRef = useRef(onListBranches);
   const reposLoadedTokenRef = useRef<string | null>(null);
   const branchRequestIdRef = useRef(0);
+  const branchCacheRef = useRef<Map<string, GitHubBranchSummary[]>>(new Map());
+  const branchDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevConnectionTokenRef = useRef<string | null>(connection?.token ?? null);
+  const boundBranchesTokenRef = useRef<string | null>(connection?.token ?? null);
+  const busyRef = useRef(false);
   const activeRawTreeTailRef = useRef<string | null>(null);
   const branchRef = useRef('');
   const commitMessageEditedRef = useRef(false);
@@ -207,6 +215,14 @@ export function GitHubProjectDialog({
   onListBranchesRef.current = onListBranches;
   branchRef.current = branch;
   pendingSwitchBranchRef.current = pendingSwitchBranch;
+  busyRef.current = pending !== null;
+
+  const clearBranchDebounce = useCallback(() => {
+    if (branchDebounceTimerRef.current !== null) {
+      clearTimeout(branchDebounceTimerRef.current);
+      branchDebounceTimerRef.current = null;
+    }
+  }, []);
 
   const titleId = useId();
   const urlId = useId();
@@ -230,9 +246,17 @@ export function GitHubProjectDialog({
   const boundBranch = binding?.branch ?? null;
   const statusKey = `${binding?.projectId ?? ''}:${boundBranch ?? ''}:${binding?.lastCommitSha ?? ''}:${remoteAhead}`;
 
+  const connectionToken = connection?.token ?? null;
+
   // Reset transient state only on open transition
   useEffect(() => {
+    if (prevConnectionTokenRef.current !== connectionToken) {
+      prevConnectionTokenRef.current = connectionToken;
+      branchCacheRef.current.clear();
+    }
     if (open && !wasOpenRef.current) {
+      clearBranchDebounce();
+      branchCacheRef.current.clear();
       setActiveTab('repository');
       setUrlInput('');
       setOwner('');
@@ -260,11 +284,19 @@ export function GitHubProjectDialog({
         binding ? computeLocalGitHubDiff(project, binding).suggestedCommitMessage : '',
       );
     } else if (!open && wasOpenRef.current) {
+      clearBranchDebounce();
+      branchCacheRef.current.clear();
       branchRequestIdRef.current += 1;
       reposLoadedTokenRef.current = null;
     }
     wasOpenRef.current = open;
-  }, [open, binding, project]);
+  }, [open, binding, project, connectionToken, clearBranchDebounce]);
+
+  useEffect(() => {
+    return () => {
+      clearBranchDebounce();
+    };
+  }, [clearBranchDebounce]);
 
   // Keep commit message pre-filled unless user edited it manually
   useEffect(() => {
@@ -304,6 +336,7 @@ export function GitHubProjectDialog({
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault();
+        if (busyRef.current) return;
         if (pendingSwitchBranchRef.current !== null) {
           setPendingSwitchBranch(null);
           return;
@@ -336,7 +369,7 @@ export function GitHubProjectDialog({
         if (!cancelled) setRepos(items);
       })
       .catch((error) => {
-        if (!cancelled) setReposError(error instanceof Error ? error.message : String(error));
+        if (!cancelled) setReposError(formatGitHubErrorMessage(error));
       })
       .finally(() => {
         if (!cancelled) setLoadingRepos(false);
@@ -349,6 +382,17 @@ export function GitHubProjectDialog({
   // Load branches when bound
   useEffect(() => {
     if (!open || !boundOwner || !boundRepo) return;
+    if (boundBranchesTokenRef.current !== connectionToken) {
+      boundBranchesTokenRef.current = connectionToken;
+      branchCacheRef.current.clear();
+    }
+    const cacheKey = `${boundOwner.toLowerCase()}/${boundRepo.toLowerCase()}`;
+    const cached = branchCacheRef.current.get(cacheKey);
+    if (cached) {
+      setBranches(cached);
+      setLoadingBranches(false);
+      return;
+    }
     const requestId = branchRequestIdRef.current + 1;
     branchRequestIdRef.current = requestId;
     setLoadingBranches(true);
@@ -356,6 +400,7 @@ export function GitHubProjectDialog({
       .current(boundOwner, boundRepo)
       .then((list) => {
         if (requestId === branchRequestIdRef.current) {
+          branchCacheRef.current.set(cacheKey, list);
           setBranches(list);
         }
       })
@@ -369,7 +414,7 @@ export function GitHubProjectDialog({
           setLoadingBranches(false);
         }
       });
-  }, [open, boundOwner, boundRepo]);
+  }, [open, boundOwner, boundRepo, connectionToken]);
 
   const filteredRepos = useMemo(() => {
     const query = repoQuery.trim().toLowerCase();
@@ -403,10 +448,42 @@ export function GitHubProjectDialog({
     targetRepo: string,
     rawTreeTail: string | null,
     defaultBranchHint?: string,
+    options?: { bypassCache?: boolean },
   ) {
     const cleanOwner = targetOwner.trim();
     const cleanRepo = targetRepo.trim();
     if (!cleanOwner || !cleanRepo) return;
+
+    const cacheKey = `${cleanOwner.toLowerCase()}/${cleanRepo.toLowerCase()}`;
+
+    const applyBranchList = (list: GitHubBranchSummary[]) => {
+      setBranches(list);
+      const branchNames = list.map((item) => item.name);
+
+      if (rawTreeTail && activeRawTreeTailRef.current === rawTreeTail) {
+        const resolved = resolveTreeTailAgainstBranches(rawTreeTail, branchNames);
+        if (resolved) {
+          setBranch(resolved.branch);
+          setBasePath(resolved.basePath);
+        }
+        return;
+      }
+
+      if (!branchRef.current && list.length > 0) {
+        const preferred =
+          (defaultBranchHint && branchNames.includes(defaultBranchHint)
+            ? defaultBranchHint
+            : null) ?? (branchNames.includes('main') ? 'main' : list[0].name);
+        setBranch(preferred);
+      }
+    };
+
+    if (!options?.bypassCache && branchCacheRef.current.has(cacheKey)) {
+      branchRequestIdRef.current += 1;
+      setLoadingBranches(false);
+      applyBranchList(branchCacheRef.current.get(cacheKey) ?? []);
+      return;
+    }
 
     const requestId = branchRequestIdRef.current + 1;
     branchRequestIdRef.current = requestId;
@@ -416,25 +493,8 @@ export function GitHubProjectDialog({
       .current(cleanOwner, cleanRepo)
       .then((list) => {
         if (requestId !== branchRequestIdRef.current) return;
-        setBranches(list);
-        const branchNames = list.map((item) => item.name);
-
-        if (rawTreeTail && activeRawTreeTailRef.current === rawTreeTail) {
-          const resolved = resolveTreeTailAgainstBranches(rawTreeTail, branchNames);
-          if (resolved) {
-            setBranch(resolved.branch);
-            setBasePath(resolved.basePath);
-          }
-          return;
-        }
-
-        if (!branchRef.current && list.length > 0) {
-          const preferred =
-            (defaultBranchHint && branchNames.includes(defaultBranchHint)
-              ? defaultBranchHint
-              : null) ?? (branchNames.includes('main') ? 'main' : list[0].name);
-          setBranch(preferred);
-        }
+        branchCacheRef.current.set(cacheKey, list);
+        applyBranchList(list);
       })
       .catch(() => {
         if (requestId !== branchRequestIdRef.current) return;
@@ -448,6 +508,7 @@ export function GitHubProjectDialog({
   }
 
   function handleUrlChange(value: string) {
+    clearBranchDebounce();
     setUrlInput(value);
     setAlert(null);
     setConflictProjectId(null);
@@ -493,19 +554,23 @@ export function GitHubProjectDialog({
 
     setBasePath(target.basePath ?? '');
 
-    activeRawTreeTailRef.current = target.rawTreeTail ?? null;
-    fetchBranchesFor(
-      target.owner,
-      target.repo,
-      target.rawTreeTail ?? null,
-      knownRepo?.defaultBranch,
-    );
+    const rawTreeTail = target.rawTreeTail ?? null;
+    activeRawTreeTailRef.current = rawTreeTail;
+    const targetOwner = target.owner;
+    const targetRepo = target.repo;
+    const defaultBranchHint = knownRepo?.defaultBranch;
+    branchDebounceTimerRef.current = setTimeout(() => {
+      branchDebounceTimerRef.current = null;
+      fetchBranchesFor(targetOwner, targetRepo, rawTreeTail, defaultBranchHint);
+    }, BRANCH_FETCH_DEBOUNCE_MS);
   }
 
   function handleSelectRepo(selected: GitHubRepoSummary) {
+    clearBranchDebounce();
     activeRawTreeTailRef.current = null;
     setOwner(selected.owner);
     setRepo(selected.name);
+    branchRef.current = selected.defaultBranch;
     setBranch(selected.defaultBranch);
     setBasePath('');
     setUrlInput(selected.htmlUrl);
@@ -523,7 +588,7 @@ export function GitHubProjectDialog({
     void onListReposRef
       .current()
       .then((items) => setRepos(items))
-      .catch((error) => setReposError(error instanceof Error ? error.message : String(error)))
+      .catch((error) => setReposError(formatGitHubErrorMessage(error)))
       .finally(() => setLoadingRepos(false));
   }
 
@@ -537,7 +602,7 @@ export function GitHubProjectDialog({
     try {
       await task();
     } catch (error) {
-      setAlert(error instanceof Error ? error.message : String(error));
+      setAlert(formatGitHubErrorMessage(error));
       setConflictProjectId(extractConflictProjectId(error));
     } finally {
       setPending(null);
@@ -660,7 +725,7 @@ export function GitHubProjectDialog({
       setNewBranchName('');
       setStatus(`Created and switched to branch "${trimmed}".`);
       if (binding) {
-        fetchBranchesFor(binding.owner, binding.repo, null, trimmed);
+        fetchBranchesFor(binding.owner, binding.repo, null, trimmed, { bypassCache: true });
       }
     });
   }
@@ -711,7 +776,10 @@ export function GitHubProjectDialog({
         type="button"
         aria-label="Close dialog"
         tabIndex={-1}
-        onClick={onClose}
+        disabled={busy}
+        onClick={() => {
+          if (!busy) onClose();
+        }}
         className="fixed inset-0 bg-background/70"
       />
       <div
@@ -734,7 +802,10 @@ export function GitHubProjectDialog({
             ref={closeButtonRef}
             type="button"
             aria-label="Close dialog"
-            onClick={onClose}
+            disabled={busy}
+            onClick={() => {
+              if (!busy) onClose();
+            }}
             className={iconButtonClass}
           >
             <X size={14} aria-hidden="true" />
@@ -912,6 +983,7 @@ export function GitHubProjectDialog({
                   type="text"
                   value={owner}
                   onChange={(event) => {
+                    clearBranchDebounce();
                     activeRawTreeTailRef.current = null;
                     setOwner(event.target.value);
                   }}
@@ -928,6 +1000,7 @@ export function GitHubProjectDialog({
                   type="text"
                   value={repo}
                   onChange={(event) => {
+                    clearBranchDebounce();
                     activeRawTreeTailRef.current = null;
                     setRepo(event.target.value);
                   }}
@@ -946,7 +1019,12 @@ export function GitHubProjectDialog({
                   <button
                     type="button"
                     aria-label="Refresh branches"
-                    onClick={() => fetchBranchesFor(owner, repo, null, branch || undefined)}
+                    onClick={() => {
+                      clearBranchDebounce();
+                      fetchBranchesFor(owner, repo, null, branch || undefined, {
+                        bypassCache: true,
+                      });
+                    }}
                     disabled={loadingBranches || busy || !owner.trim() || !repo.trim()}
                     className={iconButtonClass}
                   >
@@ -1259,7 +1337,9 @@ export function GitHubProjectDialog({
                   type="button"
                   aria-label="Refresh branches"
                   onClick={() =>
-                    fetchBranchesFor(binding.owner, binding.repo, null, binding.branch)
+                    fetchBranchesFor(binding.owner, binding.repo, null, binding.branch, {
+                      bypassCache: true,
+                    })
                   }
                   disabled={loadingBranches || busy}
                   className={iconButtonClass}

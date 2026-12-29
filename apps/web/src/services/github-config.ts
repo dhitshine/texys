@@ -1,7 +1,8 @@
-import type {
-  GitHubConnectionConfig,
-  GitHubRepositoryBinding,
-  ParsedGitHubTarget,
+import {
+  GitHubApiError,
+  type GitHubConnectionConfig,
+  type GitHubRepositoryBinding,
+  type ParsedGitHubTarget,
 } from './github-types.js';
 
 export const GITHUB_CONFIG_STORAGE_KEY = 'texys-github-config-v1';
@@ -94,6 +95,48 @@ export function clearGitHubConfig(storage?: Pick<Storage, 'removeItem'> | null):
     store.removeItem(GITHUB_CONFIG_STORAGE_KEY);
   } catch {
     // ignore storage errors
+  }
+}
+
+function formatRateLimitResetTime(resetAtMs: number): string {
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(resetAtMs));
+  } catch {
+    return new Date(resetAtMs).toISOString();
+  }
+}
+
+/**
+ * Formats GitHub API and sync errors into actionable user-facing messages.
+ */
+export function formatGitHubErrorMessage(error: unknown): string {
+  if (!(error instanceof GitHubApiError)) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  switch (error.code) {
+    case 'unauthorized':
+      return 'GitHub authentication failed (401). Update or reconnect your GitHub PAT in GitHub Connection.';
+    case 'rate_limited': {
+      if (error.rateLimitResetAt !== undefined && Number.isFinite(error.rateLimitResetAt)) {
+        return `GitHub API rate limit exceeded. Try again after ${formatRateLimitResetTime(error.rateLimitResetAt)}.`;
+      }
+      return 'GitHub API rate limit exceeded. Wait a few minutes and try again.';
+    }
+    case 'not_found':
+      return 'Repository, branch, or Base Path was not found, or is inaccessible with your current PAT.';
+    case 'non_fast_forward':
+      return 'Remote branch has new commits — Pull first before pushing.';
+    case 'protected_branch':
+      return 'This branch is protected. Create a new branch to keep your changes and open a Pull Request.';
+    case 'forbidden':
+      return 'Push was rejected by GitHub. Create a new branch or verify your PAT has Contents: Read and write permission.';
+    default:
+      return error.message || 'GitHub request failed.';
   }
 }
 

@@ -1,5 +1,6 @@
 import { Check, Key, WarningCircle } from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { formatGitHubErrorMessage } from '../services/github-config';
 import type { GitHubConnectionConfig } from '../services/github-types';
 
 export interface GitHubConnectionFormProps {
@@ -71,7 +72,7 @@ export function GitHubConnectionForm({
     try {
       await task();
     } catch (error) {
-      setAlert(error instanceof Error ? error.message : String(error));
+      setAlert(formatGitHubErrorMessage(error));
     } finally {
       setPending(null);
     }

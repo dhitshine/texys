@@ -163,22 +163,22 @@ function githubBadgePresentation(item: ProjectDashboardItem): {
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
-  if (item.githubReadOnly) {
-    return {
-      label: 'GitHub · Read-only',
-      className: 'border-border-subtle bg-primary text-muted-foreground',
-    };
-  }
   if (item.githubRemoteAhead) {
     return {
-      label: 'GitHub · Remote ahead',
+      label: item.githubReadOnly ? 'GitHub · Remote ahead (read-only)' : 'GitHub · Remote ahead',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
   if (item.syncState === 'unsynced') {
     return {
-      label: 'GitHub · Unsynced',
+      label: item.githubReadOnly ? 'GitHub · Unsynced (read-only)' : 'GitHub · Unsynced',
       className: 'border-ring/35 bg-primary text-foreground',
+    };
+  }
+  if (item.githubReadOnly) {
+    return {
+      label: 'GitHub · Read-only',
+      className: 'border-border-subtle bg-primary text-muted-foreground',
     };
   }
   return {
@@ -772,21 +772,36 @@ function ProjectsDashboard({
     setDeleteTarget(null);
     try {
       await store.deleteProject(target.meta.id);
-      await githubBindingStoreRef.current?.delete(target.meta.id);
-      setProjectErrors((prev) => {
-        if (!(target.meta.id in prev)) return prev;
-        const next = { ...prev };
-        delete next[target.meta.id];
-        return next;
-      });
-      await refreshWorkspace(false);
-      scheduleAutoSyncIfEnabled();
-      showToast({ message: `Deleted "${target.meta.name}".`, variant: 'info' });
     } catch (err) {
       showToast({
         message: `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
         variant: 'error',
       });
+      return;
+    }
+
+    let bindingDeleteFailed = false;
+    try {
+      await githubBindingStoreRef.current?.delete(target.meta.id);
+    } catch {
+      bindingDeleteFailed = true;
+    }
+
+    setProjectErrors((prev) => {
+      if (!(target.meta.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[target.meta.id];
+      return next;
+    });
+    await refreshWorkspace(false);
+    scheduleAutoSyncIfEnabled();
+    if (bindingDeleteFailed) {
+      showToast({
+        message: `Deleted "${target.meta.name}", but failed to remove its local GitHub binding metadata.`,
+        variant: 'warning',
+      });
+    } else {
+      showToast({ message: `Deleted "${target.meta.name}".`, variant: 'info' });
     }
   }
 
