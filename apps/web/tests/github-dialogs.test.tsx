@@ -1,0 +1,620 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { useState } from 'react';
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  GitHubConnectionForm,
+  type GitHubConnectionFormProps,
+} from '../src/components/GitHubConnectionForm';
+import {
+  GitHubProjectDialog,
+  type GitHubProjectDialogProps,
+} from '../src/components/GitHubProjectDialog';
+import {
+  ImportGitHubDialog,
+  type ImportGitHubDialogProps,
+} from '../src/components/ImportGitHubDialog';
+import type {
+  GitHubBranchSummary,
+  GitHubConnectionConfig,
+  GitHubImportResult,
+  GitHubPullResult,
+  GitHubRepoSummary,
+  GitHubRepositoryBinding,
+} from '../src/services/github-types';
+import type { ProjectData } from '../src/store/project-db';
+
+afterEach(() => {
+  cleanup();
+});
+
+const CONNECTION: GitHubConnectionConfig = {
+  token: 'github_pat_valid_123',
+  username: 'alice',
+  validatedAt: 1_700_000_000_000,
+};
+
+const REPOS: GitHubRepoSummary[] = [
+  {
+    owner: 'lab-ai',
+    name: 'icml-2026',
+    fullName: 'lab-ai/icml-2026',
+    defaultBranch: 'main',
+    private: true,
+    htmlUrl: 'https://github.com/lab-ai/icml-2026',
+    description: 'ICML submission',
+  },
+  {
+    owner: 'alice',
+    name: 'thesis',
+    fullName: 'alice/thesis',
+    defaultBranch: 'master',
+    private: false,
+    htmlUrl: 'https://github.com/alice/thesis',
+    description: 'PhD thesis LaTeX sources',
+  },
+];
+
+const BRANCHES: GitHubBranchSummary[] = [
+  { name: 'main', sha: 'sha-main', protected: false },
+  { name: 'feat/intro', sha: 'sha-feat-intro', protected: false },
+];
+
+const CLEAN_PROJECT: ProjectData = {
+  meta: {
+    id: 'proj-1',
+    name: 'ICML Paper',
+    engine: 'pdflatex',
+    mainFile: 'main.tex',
+    autoCompile: true,
+    createdAt: 100,
+    updatedAt: 200,
+  },
+  files: {
+    'main.tex': { content: '\\documentclass{article}', hash: 'h-main', isBinary: false },
+    'refs.bib': { content: '@article{a}', hash: 'h-refs', isBinary: false },
+  },
+};
+
+const DIRTY_PROJECT: ProjectData = {
+  ...CLEAN_PROJECT,
+  files: {
+    'main.tex': {
+      content: '\\documentclass{article}\n% edit',
+      hash: 'h-main-new',
+      isBinary: false,
+    },
+    'appendix.tex': { content: '\\section{Appendix}', hash: 'h-app', isBinary: false },
+  },
+};
+
+const CONFLICT_PROJECT: ProjectData = {
+  ...CLEAN_PROJECT,
+  files: {
+    ...CLEAN_PROJECT.files,
+    'main.conflict-20261229120000.tex': {
+      content: 'local conflict copy',
+      hash: 'h-conflict',
+      isBinary: false,
+    },
+  },
+};
+
+const BINDING: GitHubRepositoryBinding = {
+  projectId: 'proj-1',
+  owner: 'lab-ai',
+  repo: 'icml-2026',
+  branch: 'main',
+  basePath: 'paper',
+  lastCommitSha: 'abcdef1234567890',
+  syncedHashes: {
+    'main.tex': 'h-main',
+    'refs.bib': 'h-refs',
+  },
+  lastSyncedAt: 1_700_000_000_000,
+  lastCheckedRemoteSha: 'abcdef1234567890',
+};
+
+function assertNoIconOnlyMissingLabels(container: HTMLElement) {
+  const buttons = container.querySelectorAll('button');
+  for (const button of buttons) {
+    const visibleText = (button.textContent ?? '').trim();
+    const ariaLabel = button.getAttribute('aria-label')?.trim() ?? '';
+    if (!visibleText) {
+      expect(
+        ariaLabel.length,
+        `Icon-only button missing aria-label: ${button.outerHTML}`,
+      ).toBeGreaterThan(0);
+    }
+  }
+}
+
+function assertNoEmoji(container: HTMLElement) {
+  expect(container.textContent ?? '').not.toMatch(/\p{Extended_Pictographic}/u);
+}
+
+function renderConnectionForm(overrides: Partial<GitHubConnectionFormProps> = {}) {
+  const props: GitHubConnectionFormProps = {
+    config: null,
+    onSave: vi.fn().mockResolvedValue(CONNECTION),
+    onTestToken: vi.fn().mockResolvedValue({ username: 'alice' }),
+    onDisconnect: vi.fn().mockResolvedValue(undefined),
+    ...overrides,
+  };
+  return { ...render(<GitHubConnectionForm {...props} />), props };
+}
+
+function renderImportDialog(overrides: Partial<ImportGitHubDialogProps> = {}) {
+  const props: ImportGitHubDialogProps = {
+    open: true,
+    connection: null,
+    onClose: vi.fn(),
+    onSaveConnection: vi.fn().mockResolvedValue(CONNECTION),
+    onDisconnectConnection: vi.fn().mockResolvedValue(undefined),
+    onTestToken: vi.fn().mockResolvedValue({ username: 'alice' }),
+    onListRepos: vi.fn().mockResolvedValue(REPOS),
+    onListBranches: vi.fn().mockResolvedValue(BRANCHES),
+    onImport: vi.fn().mockResolvedValue(undefined),
+    onOpenExistingProject: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<ImportGitHubDialog {...props} />), props };
+}
+
+function renderProjectDialog(overrides: Partial<GitHubProjectDialogProps> = {}) {
+  const props: GitHubProjectDialogProps = {
+    open: true,
+    project: CLEAN_PROJECT,
+    binding: null,
+    connection: CONNECTION,
+    remoteAhead: false,
+    onClose: vi.fn(),
+    onSaveConnection: vi.fn().mockResolvedValue(CONNECTION),
+    onDisconnectConnection: vi.fn().mockResolvedValue(undefined),
+    onTestToken: vi.fn().mockResolvedValue({ username: 'alice' }),
+    onListRepos: vi.fn().mockResolvedValue(REPOS),
+    onListBranches: vi.fn().mockResolvedValue(BRANCHES),
+    onLink: vi.fn().mockResolvedValue(undefined),
+    onUnlink: vi.fn().mockResolvedValue(undefined),
+    onPull: vi.fn().mockResolvedValue(undefined),
+    onPush: vi.fn().mockResolvedValue(undefined),
+    onRefreshStatus: vi.fn().mockResolvedValue(undefined),
+    onCreateBranch: vi.fn().mockResolvedValue(BINDING),
+    onSwitchBranch: vi.fn().mockResolvedValue(undefined),
+    onOpenExistingProject: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<GitHubProjectDialog {...props} />), props };
+}
+
+function ImportFocusHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open import
+      </button>
+      <ImportGitHubDialog
+        open={open}
+        connection={null}
+        onClose={() => setOpen(false)}
+        onSaveConnection={vi.fn()}
+        onDisconnectConnection={vi.fn()}
+        onTestToken={vi.fn()}
+        onListRepos={vi.fn().mockResolvedValue([])}
+        onListBranches={vi.fn().mockResolvedValue([])}
+        onImport={vi.fn()}
+      />
+    </>
+  );
+}
+
+describe('GitHubConnectionForm', () => {
+  it('shows localStorage security warning covering Fine-grained vs Classic PATs', () => {
+    const { container } = renderConnectionForm();
+
+    const warning = screen.getByText(/localStorage/i).closest('p');
+    expect(warning).not.toBeNull();
+    expect(warning?.textContent).toMatch(/Fine-grained PAT/i);
+    expect(warning?.textContent).toMatch(/Contents: Read and write/i);
+    expect(warning?.textContent).toMatch(/single resource owner/i);
+    expect(warning?.textContent).toMatch(/Classic PAT/i);
+    expect(warning?.textContent).toMatch(/\brepo\b/i);
+    assertNoEmoji(container);
+    assertNoIconOnlyMissingLabels(container);
+  });
+
+  it('validates non-empty PAT with role="alert" before testing or saving', async () => {
+    const user = userEvent.setup();
+    const { props } = renderConnectionForm();
+
+    await user.click(screen.getByRole('button', { name: 'Test token' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/personal access token/i);
+    expect(props.onTestToken).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/personal access token/i);
+    expect(props.onSave).not.toHaveBeenCalled();
+  });
+
+  it('calls onTestToken, onSave, and onDisconnect with status and error handling', async () => {
+    const user = userEvent.setup();
+    const onTestToken = vi
+      .fn()
+      .mockResolvedValueOnce({ username: 'alice' })
+      .mockRejectedValueOnce(new Error('Bad credentials'));
+    const { props } = renderConnectionForm({ config: CONNECTION, onTestToken });
+
+    expect(screen.getByText(/@alice/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Personal access token')).toHaveValue(CONNECTION.token);
+
+    await user.click(screen.getByRole('button', { name: 'Test token' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/alice/i));
+    expect(props.onTestToken).toHaveBeenCalledWith(CONNECTION.token);
+
+    await user.click(screen.getByRole('button', { name: 'Test token' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Bad credentials'));
+
+    const input = screen.getByLabelText('Personal access token');
+    await user.clear(input);
+    await user.type(input, '  ghp_new_token  ');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith('ghp_new_token'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/saved/i));
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(props.onDisconnect).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps edited draft when rerendered with a new config object holding the same token', async () => {
+    const user = userEvent.setup();
+    const { rerender, props } = renderConnectionForm({ config: CONNECTION });
+
+    const input = screen.getByLabelText('Personal access token');
+    await user.clear(input);
+    await user.type(input, 'ghp_draft_override');
+
+    rerender(<GitHubConnectionForm {...props} config={{ ...CONNECTION }} />);
+    expect(screen.getByLabelText('Personal access token')).toHaveValue('ghp_draft_override');
+  });
+});
+
+describe('ImportGitHubDialog', () => {
+  it('auto-parses pasted URL, shows read-only notice when disconnected, and imports public repo', async () => {
+    const user = userEvent.setup();
+    const { props, container } = renderImportDialog({ connection: null });
+
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByText(/read-only/i)).toBeInTheDocument();
+
+    const urlInput = screen.getByLabelText('GitHub URL or owner/repo');
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
+    });
+
+    expect(screen.getByLabelText('Owner')).toHaveValue('lab-ai');
+    expect(screen.getByLabelText('Repository')).toHaveValue('icml-2026');
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+    await waitFor(() =>
+      expect(props.onImport).toHaveBeenCalledWith({
+        owner: 'lab-ai',
+        repo: 'icml-2026',
+        branch: 'main',
+        basePath: 'paper',
+      }),
+    );
+
+    assertNoEmoji(container);
+    assertNoIconOnlyMissingLabels(container);
+  });
+
+  it('resolves slash-containing branches via resolveTreeTailAgainstBranches when onListBranches resolves', async () => {
+    renderImportDialog({
+      connection: null,
+      onListBranches: vi.fn().mockResolvedValue(BRANCHES),
+    });
+
+    const urlInput = screen.getByLabelText('GitHub URL or owner/repo');
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+    });
+  });
+
+  it('shows searchable repo picker and branch dropdown when connected', async () => {
+    const user = userEvent.setup();
+    const { props } = renderImportDialog({ connection: CONNECTION });
+
+    await waitFor(() => expect(props.onListRepos).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /lab-ai\/icml-2026/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /alice\/thesis/i })).toBeInTheDocument();
+
+    const searchInput = screen.getByLabelText('Search repositories');
+    await user.type(searchInput, 'thesis');
+    expect(screen.queryByRole('button', { name: /lab-ai\/icml-2026/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /alice\/thesis/i }));
+
+    expect(screen.getByLabelText('Owner')).toHaveValue('alice');
+    expect(screen.getByLabelText('Repository')).toHaveValue('thesis');
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('alice', 'thesis'));
+
+    const branchSelect = screen.getByLabelText('Branch');
+    expect(branchSelect.tagName).toBe('SELECT');
+    await user.selectOptions(branchSelect, 'feat/intro');
+    expect(branchSelect).toHaveValue('feat/intro');
+  });
+
+  it('displays skipped LFS and > 10 MB warnings from onImport result', async () => {
+    const user = userEvent.setup();
+    const importResult: GitHubImportResult = {
+      meta: CLEAN_PROJECT.meta,
+      binding: BINDING,
+      importedFiles: ['main.tex'],
+      skippedFiles: [
+        { path: 'figures/model.pdf', reason: 'lfs', size: 132 },
+        { path: 'figures/dataset.bin', reason: 'too-large', size: 12 * 1024 * 1024 },
+        { path: '.gitignore', reason: 'ignored' },
+      ],
+    };
+    renderImportDialog({
+      connection: CONNECTION,
+      onImport: vi.fn().mockResolvedValue(importResult),
+    });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'lab-ai/icml-2026' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('figures/model.pdf (LFS pointer)')).toBeInTheDocument();
+      expect(screen.getByText('figures/dataset.bin (> 10 MB)')).toBeInTheDocument();
+    });
+  });
+
+  it('shows Open existing project button on duplicate binding conflict', async () => {
+    const user = userEvent.setup();
+    const conflictError = new Error(
+      '"lab-ai/icml-2026@main:paper" is already bound to local project "proj-existing".',
+    );
+    const { props } = renderImportDialog({
+      connection: CONNECTION,
+      onImport: vi.fn().mockRejectedValue(conflictError),
+    });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('proj-existing'));
+    await user.click(screen.getByRole('button', { name: 'Open existing project' }));
+    expect(props.onOpenExistingProject).toHaveBeenCalledWith('proj-existing');
+  });
+
+  it('closes on Escape and restores focus to trigger', async () => {
+    const user = userEvent.setup();
+    render(<ImportFocusHarness />);
+
+    const trigger = screen.getByRole('button', { name: 'Open import' });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText('GitHub URL or owner/repo')).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+});
+
+describe('GitHubProjectDialog', () => {
+  it('renders unbound Link form, external Create new repo link, and Connection tab', async () => {
+    const user = userEvent.setup();
+    const { props, container } = renderProjectDialog({ binding: null });
+
+    const createLink = screen.getByRole('link', { name: /Create new repo on GitHub/i });
+    expect(createLink).toHaveAttribute('href', 'https://github.com/new');
+    expect(createLink).toHaveAttribute('target', '_blank');
+    expect(createLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Link repository' }));
+    await waitFor(() =>
+      expect(props.onLink).toHaveBeenCalledWith({
+        owner: 'lab-ai',
+        repo: 'icml-2026',
+        branch: 'feat/intro',
+        basePath: 'paper',
+      }),
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'GitHub Connection' }));
+    expect(screen.getByText(/localStorage/i)).toBeInTheDocument();
+
+    assertNoEmoji(container);
+    assertNoIconOnlyMissingLabels(container);
+  });
+
+  it('shows Open existing project on overlapping link conflict', async () => {
+    const user = userEvent.setup();
+    const conflictError = new Error(
+      'Base Path for "lab-ai/icml-2026@main:paper/sub" overlaps existing binding "lab-ai/icml-2026@main:paper" on project "proj-parent".',
+    );
+    const { props } = renderProjectDialog({
+      binding: null,
+      onLink: vi.fn().mockRejectedValue(conflictError),
+    });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper/sub' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await user.click(screen.getByRole('button', { name: 'Link repository' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('proj-parent'));
+    await user.click(screen.getByRole('button', { name: 'Open existing project' }));
+    expect(props.onOpenExistingProject).toHaveBeenCalledWith('proj-parent');
+  });
+
+  it('renders bound status, remote-ahead banner, refresh, pull warnings, and unlink', async () => {
+    const user = userEvent.setup();
+    const pullResult: GitHubPullResult = {
+      binding: BINDING,
+      upToDate: false,
+      downloaded: ['main.tex'],
+      deletedLocal: [],
+      conflictCopies: [],
+      skippedFiles: [{ path: 'big.bin', reason: 'too-large', size: 15 * 1024 * 1024 }],
+      warning: 'Skipped 1 file (LFS pointer or > 10 MB): big.bin.',
+    };
+    const { props, container } = renderProjectDialog({
+      project: CLEAN_PROJECT,
+      binding: BINDING,
+      remoteAhead: true,
+      onPull: vi.fn().mockResolvedValue(pullResult),
+    });
+
+    expect(screen.getByText('lab-ai/icml-2026@main')).toBeInTheDocument();
+    expect(screen.getByText('paper')).toBeInTheDocument();
+    expect(screen.getByText(/Remote ahead/i)).toBeInTheDocument();
+
+    const pushButton = screen.getByRole('button', { name: 'Push' });
+    expect(pushButton).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+    expect(props.onRefreshStatus).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    await waitFor(() => expect(props.onPull).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText(/big\.bin/)).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    expect(props.onUnlink).toHaveBeenCalledTimes(1);
+
+    assertNoEmoji(container);
+    assertNoIconOnlyMissingLabels(container);
+  });
+
+  it('lists Added/Modified/Deleted files, pre-fills commit message, and pushes edited message', async () => {
+    const user = userEvent.setup();
+    const { props } = renderProjectDialog({
+      project: DIRTY_PROJECT,
+      binding: BINDING,
+      onPush: vi.fn().mockResolvedValue({
+        binding: { ...BINDING, lastCommitSha: 'newsha123456' },
+        commitSha: 'newsha123456',
+        added: ['appendix.tex'],
+        modified: ['main.tex'],
+        deleted: ['refs.bib'],
+      }),
+    });
+
+    expect(screen.getByText('appendix.tex')).toBeInTheDocument();
+    expect(screen.getByText('main.tex')).toBeInTheDocument();
+    expect(screen.getByText('refs.bib')).toBeInTheDocument();
+
+    const commitInput = screen.getByLabelText('Commit message');
+    expect(commitInput).toHaveValue('Update 3 files');
+
+    await user.clear(commitInput);
+    await user.type(commitInput, 'Add appendix and revise intro');
+    await user.click(screen.getByRole('button', { name: 'Push' }));
+
+    await waitFor(() => expect(props.onPush).toHaveBeenCalledWith('Add appendix and revise intro'));
+  });
+
+  it('blocks Push with role="alert" when conflict copy exists or when disconnected (read-only)', () => {
+    const { rerender, props } = renderProjectDialog({
+      project: CONFLICT_PROJECT,
+      binding: BINDING,
+      connection: CONNECTION,
+    });
+
+    expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/conflict/i);
+
+    rerender(<GitHubProjectDialog {...props} project={DIRTY_PROJECT} connection={null} />);
+
+    expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/PAT|read-only/i);
+  });
+
+  it('guards dirty branch switch with Push / Create branch / Discard confirmation and supports creating branch', async () => {
+    const user = userEvent.setup();
+    const { props } = renderProjectDialog({
+      project: DIRTY_PROJECT,
+      binding: BINDING,
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+
+    const branchSelect = screen.getByLabelText('Switch branch');
+    await user.selectOptions(branchSelect, 'feat/intro');
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    expect(props.onSwitchBranch).not.toHaveBeenCalled();
+    const guard = screen.getByRole('alertdialog');
+    expect(within(guard).getByRole('button', { name: 'Push first' })).toBeInTheDocument();
+    expect(within(guard).getByRole('button', { name: 'Create new branch' })).toBeInTheDocument();
+    await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
+
+    await waitFor(() =>
+      expect(props.onSwitchBranch).toHaveBeenCalledWith('feat/intro', {
+        discardLocalChanges: true,
+      }),
+    );
+
+    await user.type(screen.getByLabelText('New branch name'), 'feat/camera-ready');
+    await user.click(screen.getByRole('button', { name: 'Create branch' }));
+    await waitFor(() => expect(props.onCreateBranch).toHaveBeenCalledWith('feat/camera-ready'));
+  });
+
+  it('switches branch immediately when clean and closes on Escape', async () => {
+    const user = userEvent.setup();
+    const { props } = renderProjectDialog({
+      project: CLEAN_PROJECT,
+      binding: BINDING,
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    await waitFor(() => expect(props.onSwitchBranch).toHaveBeenCalledWith('feat/intro'));
+
+    await user.keyboard('{Escape}');
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GitHub dialog design-system constraints', () => {
+  it('contains zero raw hex color literals across the three component files', () => {
+    const componentDir = resolve(__dirname, '../src/components');
+    const files = ['GitHubConnectionForm.tsx', 'ImportGitHubDialog.tsx', 'GitHubProjectDialog.tsx'];
+    for (const file of files) {
+      const source = readFileSync(resolve(componentDir, file), 'utf8');
+      expect(source, `${file} must not contain raw hex color literals`).not.toMatch(
+        /#[0-9a-fA-F]{3,8}\b/,
+      );
+    }
+  });
+});
