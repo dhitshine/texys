@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
 import { sha256Hex } from '@texys/compiler-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGitHubBindingStore } from '../src/services/github-binding-store';
 import { createSyncStateStore } from '../src/services/sync-state';
 import { createWebDavClient, type WebDavClient } from '../src/services/webdav-client';
 import {
+  createConfiguredWebDavSyncEngine,
   createDebouncedSyncScheduler,
   createWebDavSyncEngine,
   projectFilePath,
@@ -83,16 +85,23 @@ async function makeProject(
   return { meta: makeMeta({ id, ...metaOverrides }), files: entries };
 }
 
-function setupEngine(now = () => NOW) {
+function setupEngine(now = () => NOW, getExcludedProjectIds?: () => Promise<Set<string>>) {
   const store = createProjectStore(nextDbName());
   const stateStore = createSyncStateStore(nextDbName());
   const client = new InMemoryWebDavClient();
-  const engine = createWebDavSyncEngine({ store, stateStore, client, now });
+  const engine = createWebDavSyncEngine({
+    store,
+    stateStore,
+    client,
+    now,
+    ...(getExcludedProjectIds ? { getExcludedProjectIds } : {}),
+  });
   return { store, stateStore, client, engine };
 }
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('webdav sync path helpers', () => {
@@ -585,6 +594,219 @@ describe('webdav sync engine', () => {
     const second = engine.syncAll();
     expect(second).toBe(first);
     await first;
+  });
+
+  it('syncs unbound projects and completely skips excluded (GitHub-bound) projects', async () => {
+    const { store, stateStore, client, engine } = setupEngine(
+      () => NOW,
+      async () => new Set(['p-bound']),
+    );
+    await store.saveProject(await makeProject('p-unbound', { 'main.tex': 'unbound' }));
+    await store.saveProject(await makeProject('p-bound', { 'main.tex': 'bound' }));
+
+    const summary = await engine.syncAll();
+    expect(summary.errors).toEqual([]);
+    expect(summary.pushedProjects).toBe(1);
+    expect(summary.pulledProjects).toBe(0);
+
+    expect(client.files.has(projectManifestPath('p-unbound'))).toBe(true);
+    expect(client.files.get(projectFilePath('p-unbound', 'main.tex'))).toBe('unbound');
+    expect(await stateStore.get('p-unbound')).not.toBeNull();
+
+    expect(client.files.has(projectManifestPath('p-bound'))).toBe(false);
+    expect(client.files.has(projectFilePath('p-bound', 'main.tex'))).toBe(false);
+    expect(await stateStore.get('p-bound')).toBeNull();
+    expect(client.dirs).not.toContain('texys-sync/p-bound');
+
+    const index = JSON.parse(client.files.get(SYNC_INDEX_PATH) as string);
+    expect(Object.keys(index.projects)).toEqual(['p-unbound']);
+  });
+
+  it('does not tombstone prior WebDAV backups or apply remote tombstones to excluded projects', async () => {
+    const { store, stateStore, client, engine } = setupEngine(
+      () => NOW,
+      async () => new Set(['p-prev', 'p-tombstoned', 'p-missing-local', 'p-remote-only']),
+    );
+    const prevHash = await sha256Hex('prev-remote');
+    const missingHash = await sha256Hex('missing-local-backup');
+    const remoteOnlyHash = await sha256Hex('remote-only-content');
+
+    // Local project p-unbound (so index gets written) + p-prev (edited locally after binding)
+    // + p-tombstoned (remote tombstone newer than local updatedAt)
+    await store.saveProject(await makeProject('p-unbound', { 'main.tex': 'unbound' }));
+    await store.saveProject(
+      await makeProject('p-prev', { 'main.tex': 'prev-local-edit' }, { updatedAt: 500 }),
+    );
+    await store.saveProject(
+      await makeProject('p-tombstoned', { 'main.tex': 'keep-me' }, { updatedAt: 100 }),
+    );
+
+    const prevState = {
+      projectId: 'p-prev',
+      syncedHashes: { 'main.tex': prevHash },
+      lastSyncedAt: 100,
+    };
+    const tombstonedState = {
+      projectId: 'p-tombstoned',
+      syncedHashes: { 'main.tex': await sha256Hex('keep-me') },
+      lastSyncedAt: 100,
+    };
+    const missingState = {
+      projectId: 'p-missing-local',
+      syncedHashes: { 'main.tex': missingHash },
+      lastSyncedAt: 100,
+    };
+    await stateStore.put(prevState);
+    await stateStore.put(tombstonedState);
+    await stateStore.put(missingState);
+
+    client.files.set(
+      SYNC_INDEX_PATH,
+      JSON.stringify({
+        schemaVersion: 1,
+        projects: {
+          'p-prev': { name: 'Prev', updatedAt: 100 },
+          'p-tombstoned': { name: 'Tombstoned', updatedAt: NOW + 1000, deleted: true },
+          'p-missing-local': { name: 'Missing Local', updatedAt: 100 },
+          'p-remote-only': { name: 'Remote Only', updatedAt: 100 },
+        },
+      }),
+    );
+    client.files.set(
+      projectManifestPath('p-prev'),
+      JSON.stringify({
+        schemaVersion: 1,
+        meta: makeMeta({ id: 'p-prev', name: 'Prev', updatedAt: 100 }),
+        files: { 'main.tex': { hash: prevHash, isBinary: false } },
+      }),
+    );
+    client.files.set(projectFilePath('p-prev', 'main.tex'), 'prev-remote');
+    client.files.set(
+      projectManifestPath('p-missing-local'),
+      JSON.stringify({
+        schemaVersion: 1,
+        meta: makeMeta({ id: 'p-missing-local', name: 'Missing Local', updatedAt: 100 }),
+        files: { 'main.tex': { hash: missingHash, isBinary: false } },
+      }),
+    );
+    client.files.set(projectFilePath('p-missing-local', 'main.tex'), 'missing-local-backup');
+    client.files.set(
+      projectManifestPath('p-remote-only'),
+      JSON.stringify({
+        schemaVersion: 1,
+        meta: makeMeta({ id: 'p-remote-only', name: 'Remote Only', updatedAt: 100 }),
+        files: { 'main.tex': { hash: remoteOnlyHash, isBinary: false } },
+      }),
+    );
+    client.files.set(projectFilePath('p-remote-only', 'main.tex'), 'remote-only-content');
+
+    const summary = await engine.syncAll();
+    expect(summary.errors).toEqual([]);
+    expect(summary.pushedProjects).toBe(1);
+    expect(summary.pulledProjects).toBe(0);
+    expect(summary.changedProjectIds).toEqual([]);
+    expect(client.deleted).toEqual([]);
+
+    // Loop (a): remote tombstone was NOT applied to local project p-tombstoned
+    expect((await store.getProject('p-tombstoned'))?.files['main.tex'].content).toBe('keep-me');
+    expect(await stateStore.get('p-tombstoned')).toEqual(tombstonedState);
+
+    // Loop (b): p-prev was NOT uploaded, downloaded, or updated in state/index
+    expect(client.files.get(projectFilePath('p-prev', 'main.tex'))).toBe('prev-remote');
+    expect((await store.getProject('p-prev'))?.files['main.tex'].content).toBe('prev-local-edit');
+    expect(await stateStore.get('p-prev')).toEqual(prevState);
+
+    // Loop (c): p-missing-local was NOT tombstoned or deleted on WebDAV
+    expect(client.files.has(projectManifestPath('p-missing-local'))).toBe(true);
+    expect(client.files.get(projectFilePath('p-missing-local', 'main.tex'))).toBe(
+      'missing-local-backup',
+    );
+    expect(await stateStore.get('p-missing-local')).toEqual(missingState);
+
+    // Loop (d): p-remote-only was NOT pulled into local store
+    expect(await store.getProject('p-remote-only')).toBeNull();
+    expect(await stateStore.get('p-remote-only')).toBeNull();
+
+    // Index preserved untouched entries for excluded projects alongside the new p-unbound entry
+    const index = JSON.parse(client.files.get(SYNC_INDEX_PATH) as string);
+    expect(index.projects['p-prev']).toEqual({ name: 'Prev', updatedAt: 100 });
+    expect(index.projects['p-tombstoned']).toEqual({
+      name: 'Tombstoned',
+      updatedAt: NOW + 1000,
+      deleted: true,
+    });
+    expect(index.projects['p-missing-local']).toEqual({ name: 'Missing Local', updatedAt: 100 });
+    expect(index.projects['p-remote-only']).toEqual({ name: 'Remote Only', updatedAt: 100 });
+    expect(index.projects['p-unbound']).toEqual({ name: 'Paper', updatedAt: 100 });
+  });
+
+  it('resumes WebDAV sync once an excluded project is unlinked', async () => {
+    const excluded = new Set(['p-toggle']);
+    const { store, stateStore, client, engine } = setupEngine(
+      () => NOW,
+      async () => new Set(excluded),
+    );
+    await store.saveProject(await makeProject('p-toggle', { 'main.tex': 'draft' }));
+
+    const first = await engine.syncAll();
+    expect(first.errors).toEqual([]);
+    expect(first.pushedProjects).toBe(0);
+    expect(client.files.has(SYNC_INDEX_PATH)).toBe(false);
+    expect(client.files.has(projectManifestPath('p-toggle'))).toBe(false);
+    expect(await stateStore.get('p-toggle')).toBeNull();
+
+    excluded.delete('p-toggle');
+    const second = await engine.syncAll();
+    expect(second.errors).toEqual([]);
+    expect(second.pushedProjects).toBe(1);
+    expect(client.files.has(projectManifestPath('p-toggle'))).toBe(true);
+    expect(client.files.get(projectFilePath('p-toggle', 'main.tex'))).toBe('draft');
+    expect(await stateStore.get('p-toggle')).not.toBeNull();
+  });
+
+  it('wires createConfiguredWebDavSyncEngine to exclude projects stored in GitHubBindingStore', async () => {
+    const bindingStore = createGitHubBindingStore();
+    await bindingStore.clear();
+    const store = createProjectStore(nextDbName());
+    await store.saveProject(await makeProject('p-gh-bound', { 'main.tex': 'github' }));
+    await bindingStore.put({
+      projectId: 'p-gh-bound',
+      owner: 'octo',
+      repo: 'paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'abc123',
+      syncedHashes: { 'main.tex': await sha256Hex('github') },
+      lastSyncedAt: NOW,
+    });
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      requestedUrls.push(`${method} ${url}`);
+      return {
+        ok: method !== 'GET',
+        status: method === 'GET' ? 404 : 201,
+        text: async () => '',
+        arrayBuffer: async () => new ArrayBuffer(0),
+      } as unknown as Response;
+    });
+
+    try {
+      const engine = createConfiguredWebDavSyncEngine(store, {
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-password',
+        autoSync: false,
+      });
+      const summary = await engine.syncAll();
+      expect(summary.errors).toEqual([]);
+      expect(summary.pushedProjects).toBe(0);
+      expect(requestedUrls.some((entry) => entry.includes('p-gh-bound'))).toBe(false);
+    } finally {
+      await bindingStore.clear();
+    }
   });
 });
 

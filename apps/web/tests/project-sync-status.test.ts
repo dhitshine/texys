@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { GitHubRepositoryBinding } from '../src/services/github-types';
 import {
   deriveProjectSyncStatus,
   deriveSyncAccount,
@@ -250,5 +251,185 @@ describe('project-sync-status', () => {
         sort: 'updated-desc',
       }).map((i) => i.meta.id),
     ).toEqual(['p1']);
+  });
+
+  it('derives GitHub provider status, dirty count, remote-ahead, read-only, and ignores WebDAV config', () => {
+    const baseBinding: GitHubRepositoryBinding = {
+      projectId: 'p-gh',
+      owner: 'octo-lab',
+      repo: 'thesis-src',
+      branch: 'feat/intro',
+      basePath: 'papers/icml',
+      lastCommitSha: 'sha-1',
+      syncedHashes: { 'main.tex': 'h1', 'refs.bib': 'h2' },
+      lastSyncedAt: 7000,
+      lastCheckedRemoteSha: 'sha-1',
+    };
+
+    // Clean bound project with connection (even when WebDAV is configured and has a WebDAV error)
+    const clean = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', { 'main.tex': 'h1', 'refs.bib': 'h2' }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+      syncError: 'WebDAV HTTP 500',
+      githubBinding: baseBinding,
+      hasGitHubConnection: true,
+    });
+    expect(clean.syncProvider).toBe('github');
+    expect(clean.syncState).toBe('synced');
+    expect(clean.githubBinding).toEqual(baseBinding);
+    expect(clean.githubDirtyCount).toBe(0);
+    expect(clean.githubRemoteAhead).toBe(false);
+    expect(clean.githubReadOnly).toBe(false);
+    expect(clean.lastSyncedAt).toBe(7000);
+    expect(clean.syncError).toBeNull();
+
+    // Dirty bound project counts added + modified + deleted, ignoring build artifacts
+    const dirty = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', {
+        'main.tex': 'h1-edited',
+        'intro.tex': 'h3-new',
+        'main.aux': 'h-ignored',
+      }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+      githubBinding: baseBinding,
+      hasGitHubConnection: true,
+    });
+    expect(dirty.syncProvider).toBe('github');
+    expect(dirty.syncState).toBe('unsynced');
+    expect(dirty.githubDirtyCount).toBe(3);
+
+    // Conflict Copy sets syncState to conflict
+    const conflict = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', {
+        'main.tex': 'h1',
+        'refs.bib': 'h2',
+        'main.conflict-20261229120000.tex': 'h-conflict',
+      }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: baseBinding,
+      hasGitHubConnection: true,
+    });
+    expect(conflict.syncProvider).toBe('github');
+    expect(conflict.syncState).toBe('conflict');
+    expect(conflict.conflictFiles).toEqual(['main.conflict-20261229120000.tex']);
+    expect(conflict.githubDirtyCount).toBe(0);
+
+    // githubError takes precedence over conflict and dirty
+    const errored = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', {
+        'main.tex': 'h1-edited',
+        'main.conflict-20261229120000.tex': 'h-conflict',
+      }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: baseBinding,
+      hasGitHubConnection: true,
+      githubError: 'GitHub rate limit exceeded',
+    });
+    expect(errored.syncState).toBe('error');
+    expect(errored.syncError).toBe('GitHub rate limit exceeded');
+
+    // Remote ahead and read-only without GitHub Connection (even when WebDAV is configured)
+    const remoteAheadReadOnly = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', { 'main.tex': 'h1', 'refs.bib': 'h2' }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+      githubBinding: { ...baseBinding, lastCheckedRemoteSha: 'sha-2' },
+      hasGitHubConnection: false,
+    });
+    expect(remoteAheadReadOnly.syncProvider).toBe('github');
+    expect(remoteAheadReadOnly.githubRemoteAhead).toBe(true);
+    expect(remoteAheadReadOnly.githubReadOnly).toBe(true);
+
+    // Missing or null lastCheckedRemoteSha is not remote-ahead
+    const unchecked = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', { 'main.tex': 'h1', 'refs.bib': 'h2' }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: { ...baseBinding, lastCheckedRemoteSha: undefined },
+    });
+    expect(unchecked.githubRemoteAhead).toBe(false);
+    expect(unchecked.githubReadOnly).toBe(true);
+
+    const nullChecked = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Thesis', { 'main.tex': 'h1', 'refs.bib': 'h2' }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: { ...baseBinding, lastCheckedRemoteSha: null },
+      hasGitHubConnection: true,
+    });
+    expect(nullChecked.githubRemoteAhead).toBe(false);
+
+    // Unbound projects report webdav or local providers
+    const localOnly = deriveProjectSyncStatus({
+      project: makeProject('p-local', 'Local', { 'main.tex': 'h1' }),
+      syncConfig: null,
+      syncRecord: null,
+    });
+    expect(localOnly.syncProvider).toBe('local');
+    expect(localOnly.githubBinding).toBeNull();
+    expect(localOnly.githubDirtyCount).toBe(0);
+    expect(localOnly.githubRemoteAhead).toBe(false);
+    expect(localOnly.githubReadOnly).toBe(false);
+
+    const webdavItem = deriveProjectSyncStatus({
+      project: makeProject('p-dav', 'WebDAV', { 'main.tex': 'h1' }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+    });
+    expect(webdavItem.syncProvider).toBe('webdav');
+    expect(webdavItem.githubBinding).toBeNull();
+  });
+
+  it('matches owner/repo, branch, and basePath in dashboard search', () => {
+    const boundItem = deriveProjectSyncStatus({
+      project: makeProject('p-gh', 'Quantum Paper', { 'main.tex': 'h1' }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: {
+        projectId: 'p-gh',
+        owner: 'octo-lab',
+        repo: 'thesis-src',
+        branch: 'feat/intro',
+        basePath: 'papers/icml',
+        lastCommitSha: 'sha-1',
+        syncedHashes: { 'main.tex': 'h1' },
+        lastSyncedAt: 7000,
+      },
+      hasGitHubConnection: true,
+    });
+    const localItem = deriveProjectSyncStatus({
+      project: makeProject('p-local', 'Other Notes', { 'main.tex': 'h2' }),
+      syncConfig: null,
+      syncRecord: null,
+    });
+    const items = [boundItem, localItem];
+
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: 'OCTO-LAB/THESIS-SRC',
+        filter: 'all',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['p-gh']);
+
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: 'feat/intro',
+        filter: 'all',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['p-gh']);
+
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: 'papers/icml',
+        filter: 'all',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['p-gh']);
   });
 });
