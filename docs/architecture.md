@@ -13,17 +13,23 @@ Related documentation:
 ```mermaid
 flowchart TB
   subgraph BrowserMain["Browser Main Thread — apps/web (Vite + React 19 + Tailwind v4)"]
-    Router["router.tsx (/ vs /editor)"]
-    Landing["LandingPage (isolated chunk, 0 IDE/WASM imports)"]
-    IDE["EditorPage (lazy chunk: Toolbar, FileTree, CodeMirror 6, PDF.js)"]
+    Router["router.tsx (/, /projects, /editor)"]
+    Landing["LandingPage (isolated chunk, 0 IDE/WASM/sync imports)"]
+    Dashboard["ProjectsPage (lazy chunk: dashboard, WebDAV & GitHub import/badges)"]
+    IDE["EditorPage (lazy chunk: Toolbar, FileTree, CodeMirror 6, PDF.js, Sync/GitHub)"]
     Store["project-db.ts (IndexedDB: texys-projects-v1)"]
-    Zip["zip-io.ts (fflate .zip import/export)"]
+    Zip["zip-io.ts + project-detect.ts (fflate .zip & % !TEX detection)"]
+    Sync["webdav-sync.ts & github-sync.ts (opt-in BYOS WebDAV & GitHub Git Data API)"]
     Sched["CompileScheduler (350ms debounce, coalesce, 20s timeout)"]
 
     Router --> Landing
+    Router --> Dashboard
     Router --> IDE
+    Dashboard <--> Store
+    Dashboard <--> Sync
     IDE <--> Store
     IDE <--> Zip
+    IDE <--> Sync
     IDE <--> Sched
   end
 
@@ -71,8 +77,8 @@ flowchart TB
 texys/
 ├── apps/web/                   # Vite 6 + React 19 + Tailwind v4 SPA
 │   ├── src/pages/              # LandingPage (/), lazy ProjectsPage (/projects), and lazy EditorPage (/editor)
-│   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, SyncDialog, ToastProvider
-│   ├── src/services/           # CompileScheduler, fflate ZIP archive I/O, optional BYOS WebDAV sync
+│   ├── src/components/         # Toolbar, FileTree, EditorPane, PdfPreviewPane, DiagnosticsDrawer, SplitWorkspace, SyncDialog, GitHub dialogs, ToastProvider
+│   ├── src/services/           # CompileScheduler, project-detect, fflate ZIP I/O, optional BYOS WebDAV sync, optional GitHub repository integration
 │   ├── src/store/              # IndexedDB multi-project store (idb)
 │   ├── src/templates/          # Multi-file pdfLaTeX & XeLaTeX starter projects + bundled DejaVuSans.ttf subset
 │   └── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
@@ -194,11 +200,12 @@ sequenceDiagram
 - **Single-slot coalescing:** While a compile is in flight, newer edits overwrite a single `pendingRequest` slot rather than queuing unbounded compiles (latest edit always wins).
 - **Timeout safeguard:** `20_000 ms` watchdog triggers adapter cancellation and transitions cleanly to an actionable error state.
 
-### 6.3 Persistence & `.zip` I/O (`store/project-db.ts`, `services/zip-io.ts`)
+### 6.3 Persistence, Metadata Detection & `.zip` I/O (`store/project-db.ts`, `services/project-detect.ts`, `services/zip-io.ts`)
 
 - **IndexedDB (`texys-projects-v1`):** Two object stores (`projects` indexed by `updatedAt`, `files` keyed by `[projectId, path]`), storing UTF-8 source files and binary `Uint8Array` assets with per-file SHA-256 hashes.
 - **Starter seeding:** First launch seeds two curated multi-file starter projects (`pdfLaTeX` academic paper and `XeLaTeX` Unicode + custom font showcase using a bundled subset of `DejaVuSans.ttf`).
-- **`.zip` import/export:** Client-side `fflate` archive handling that unwraps single root directories, strips `__MACOSX/` metadata, rejects path traversal (`../`, absolute paths, NUL bytes), detects the main `.tex` file, and auto-selects `XeLaTeX` when `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont` appear.
+- **Shared metadata detection (`project-detect.ts`):** Shared by `.zip` import and GitHub import/pull. Decodes text vs. binary payloads, parses leading LaTeX magic comments (`% !TEX program = pdflatex|xelatex` and `% !TEX root = <path>`), and falls back to `\documentclass`/`\begin{document}` main-file ranking and `XeLaTeX` package/command heuristics (`fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, `\setmainfont`).
+- **`.zip` import/export (`zip-io.ts`):** Client-side `fflate` archive handling that unwraps single root directories, strips `__MACOSX/` metadata, rejects path traversal (`../`, absolute paths, NUL bytes), and delegates file decoding and `mainFile`/`engine` detection to `project-detect.ts`.
 
 ### 6.4 Editor & Crisp PDF Preview (`EditorPane.tsx`, `PdfPreviewPane.tsx`)
 
@@ -214,7 +221,21 @@ sequenceDiagram
 - **Local-first & opt-in:** Disabled by default; IndexedDB (`texys-projects-v1`) remains the primary source of truth. All sync modules are imported only from the lazy `EditorPage` and `ProjectsPage` chunks so `/` landing-page bundle isolation stays intact.
 - **Configuration & state:** `sync-config.ts` validates HTTP(S) WebDAV URLs (rejecting embedded credentials, queries, and fragments) and stores settings in `localStorage` (`texys-webdav-config-v1`, with a UI warning to use a dedicated app password rather than a main account password). `sync-state.ts` persists last-synced per-file base hashes in IndexedDB (`texys-sync-state-v1`).
 - **Client & three-way planner:** `webdav-client.ts` performs UTF-8 Basic Auth over `fetch` (`MKCOL`, `GET`, `PUT`, `DELETE`), URI-encoding path segments and rejecting invalid or traversal segments before any network call. `sync-planner.ts` runs a pure three-way comparison across local hashes, last-synced base hashes, and remote manifests, preserving diverged edits as `<stem>.conflict-<YYYYMMDDHHmmss><ext>` copies while downloading the remote original.
-- **Sync engine & UI:** `webdav-sync.ts` coordinates project-level sync against `texys-sync/index.json` (with deletion tombstones to prevent resurrecting deleted projects), verifies SHA-256 hashes of downloaded files before saving locally, and provides a `1500 ms` debounced auto-sync scheduler. `project-sync-status.ts` derives the connected WebDAV account identity and per-project sync state (`local-only`, `synced`, `unsynced`, `conflict`, `error`) for the lazy `/projects` dashboard (`ProjectsPage.tsx`), while `SyncDialog.tsx` and the `Toolbar` cloud sync / dashboard buttons connect the editor and dashboard views.
+- **Sync engine & UI:** `webdav-sync.ts` coordinates project-level sync against `texys-sync/index.json` (with deletion tombstones to prevent resurrecting deleted projects), skips any project bound to GitHub across all four sync loops so pre-existing WebDAV backups are never tombstoned, verifies SHA-256 hashes of downloaded files before saving locally, and provides a `1500 ms` debounced auto-sync scheduler. `project-sync-status.ts` derives the connected WebDAV account identity and per-project sync state (`local-only`, `synced`, `unsynced`, `conflict`, `error`, plus GitHub binding status) for the lazy `/projects` dashboard (`ProjectsPage.tsx`), while `SyncDialog.tsx` and the `Toolbar` cloud sync / dashboard buttons connect the editor and dashboard views.
+
+### 6.6 Optional GitHub Repository Integration (`services/github-*.ts`, `GitHub*Dialog.tsx`)
+
+- **Per-project repository binding:** Each local project can bind 1-to-1 to `(owner, repo, branch, basePath)` in a dedicated IndexedDB store (`texys-github-bindings-v1`), supporting dedicated single-paper repos, monorepo subfolders (`paper/`), or multi-folder personal repos (`cv/`, `cover-letter/`). Duplicate bindings and parent/child overlapping `basePath`s on the same `(owner, repo, branch)` are blocked locally.
+- **Zero-server authentication (`github-config.ts`, `GitHubConnectionForm.tsx`):** A single workspace-level GitHub PAT is validated against `GET /user` and stored in `localStorage` (`texys-github-config-v1`) alongside an inline step-by-step setup guide for Fine-grained (`Contents: Read and write`) and Classic (`repo`) tokens. Public repositories can also be imported read-only without a PAT.
+- **Git Data API & CORS-safe public blobs (`github-client.ts`):**
+  - Authenticated reads/writes use `api.github.com` Git Data API (`GET /git/ref`, non-recursive subtree walk to `basePath` followed by `?recursive=1`, chunked base64 `GET`/`POST /git/blobs`, `POST /git/trees` with `base_tree`, `POST /git/commits`, and `PATCH /git/refs/heads/{branch}` with `force: false`), plus a `PUT /contents/{path}` bootstrap path for empty repositories (`409`).
+  - Unauthenticated public imports download file blobs via header-free simple CORS `GET https://raw.githubusercontent.com/{owner}/{repo}/{commitSha}/{path}` requests, avoiding `codeload.github.com` CORS blocks and conserving the 60 req/hr unauthenticated API quota.
+- **Ignore-and-Preserve & three-way sync (`github-sync.ts`):**
+  - Dotfiles/CI (`.github/**`, `.gitignore`, `.vscode/**`), submodules (`160000`), symlinks (`120000`), Git LFS pointers, files `> 10 MB`, and temporary LaTeX build artifacts (`.aux`, `.log`, `.out`, `.fls`, `.fdb_latexmk`, `.synctex.gz`, `.toc`, `.nav`, `.snm`) are ignored on Pull/Import and preserved untouched on Push (including `preservedRemotePaths` tracking so deleting a local file whose remote counterpart became LFS / `> 10 MB` never emits `sha: null`). Vector `.pdf` figures and `.bbl` files stay synced.
+  - Enforces 500-file / 100 MB per-`basePath` caps, aborts safely on `truncated: true` trees, rolls back `ProjectStore` writes if IndexedDB binding persistence fails, guards against 0-file remote deletions, and re-detects `mainFile` if removed remotely.
+  - `Pull` reconciles via three-way hashing (preserving diverged local edits as `<stem>.conflict-<YYYYMMDDHHmmss><ext>`); `Push` is explicit and manual (diff preview + commit message), rejects remote-ahead branches (requiring Pull first), and blocks whenever `*.conflict-*` files exist locally.
+  - Supports **Create Branch** (preserves uncommitted local edits for PR workflows), **Switch Branch** (guarded when local edits or conflicts exist), passive `If-None-Match` ETag (`304`) remote-ahead checks, and write-before-sync flushing in `EditorPage.tsx`.
+- **IDE touchpoints:** Dedicated `GitBranch` toolbar action (`Toolbar.tsx`, separate from the `GithubLogo` OSS source link) opens `GitHubProjectDialog.tsx` on `/editor`, while `ProjectsPage.tsx` adds `Import from GitHub` (`ImportGitHubDialog.tsx`), header `GitHub Connection` access, and per-project GitHub badges. All GitHub modules stay strictly isolated from `/`.
 
 ---
 
@@ -224,7 +245,8 @@ sequenceDiagram
 |----------|-------------|
 | **TeX Execution Flags** | `--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1` inside isolated Web Worker MEMFS. |
 | **Path Safety** | `project-db.ts`, `zip-io.ts`, `FileTree.tsx`, and `worker-vfs.ts` reject leading `/`, Windows drive prefixes, `..` traversal segments, and NUL bytes. |
-| **WebDAV Sync Safety** | `sync-config.ts`, `webdav-client.ts`, and `webdav-sync.ts` restrict URLs to `http:`/`https:` without embedded credentials/query/hash, validate project IDs and path segments before `fetch`, and verify downloaded file SHA-256 hashes against the remote manifest before writing locally. |
+| **WebDAV Sync Safety** | `sync-config.ts`, `webdav-client.ts`, and `webdav-sync.ts` restrict URLs to `http:`/`https:` without embedded credentials/query/hash, validate project IDs and path segments before `fetch`, skip GitHub-bound project IDs without tombstoning, and verify downloaded file SHA-256 hashes against the remote manifest before writing locally. |
+| **GitHub Integration Safety** | `github-config.ts`, `github-client.ts`, and `github-sync.ts` reject traversal/UNC/drive paths, preserve ignored/LFS/`> 10 MB`/outside-`basePath` entries (never emitting `sha: null`), enforce 10 MB/file + 100 MB & 500-file caps and `truncated: true` aborts, block `Push` on conflict copies or remote-ahead refs (`force: false`), and never delete remote repositories when deleting local projects. |
 | **External Link Hygiene** | `resolveLandingLinks()` validates `VITE_TEXYS_REPO_URL` / `VITE_TEXYS_SELF_HOST_URL` strictly to `http:` / `https:` URLs (blocking `javascript:` / `data:`). |
 | **L1 `.fmt` RAM Cap** | Max **2** LRU entries (`DEFAULT_MAX_RAM_ENTRIES`). |
 | **L2 `.fmt` Disk Cap** | Max **250 MB** LRU in OPFS / IDB (`DEFAULT_MAX_DISK_BYTES`). |

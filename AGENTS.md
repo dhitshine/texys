@@ -6,14 +6,14 @@
 
 Read the target document before modifying anything in its branch:
 
-- **Architecture** ([`docs/architecture.md`](docs/architecture.md)) — worker protocol, `CompilerAdapter`, `.fmt` caching, pass planning, `CompileScheduler`, IndexedDB/ZIP persistence.
+- **Architecture** ([`docs/architecture.md`](docs/architecture.md)) — worker protocol, `CompilerAdapter`, `.fmt` caching, pass planning, `CompileScheduler`, IndexedDB/ZIP persistence, WebDAV sync, and GitHub repository integration.
 - **Design system** ([`docs/design-system.md`](docs/design-system.md)) — color tokens, light/dark themes, typography, landing sections, motion choreography, IDE pane chrome.
 - **Self-hosting & runtime config** ([`docs/self-hosting.md`](docs/self-hosting.md)) — `VITE_TEXYS_*` env vars, runtime discovery/overrides, SPA fallbacks, offline/CTAN modes.
 
 ## Architectural Invariants
 
 - **Package DAG & adapter seam:** Keep `packages/compiler-core` pure TypeScript (no DOM, no WASM). Route all compiler calls from `apps/web` through `CompilerAdapter` so alternative backends swap in cleanly.
-- **Landing bundle isolation:** Keep `/` (`App.tsx`, `LandingPage.tsx`) isolated to lightweight UI. Lazy-load `/editor` and dynamically import `zip-io` and `project-db` on user action (enforced by static import guards in `apps/web/tests/landing-page.test.tsx`).
+- **Landing bundle isolation:** Keep `/` (`App.tsx`, `LandingPage.tsx`) isolated to lightweight UI. Lazy-load `/projects` and `/editor`, dynamically import `zip-io` and `project-db` on user action, and keep all `webdav-*`, `sync-*`, and `github-*` modules out of `/` (enforced by static import guards in `apps/web/tests/landing-page.test.tsx`).
 - **Standard Web Worker compatibility:** Execute TeX compilation inside a plain ES module Web Worker so static hosts can deploy `apps/web/dist` without COOP/COEP headers or `SharedArrayBuffer`.
 - **Brand vs. identifier casing:** Display **`TeXys`** in all user-facing copy and docs; keep npm scopes (`@texys/*`), storage keys (`texys-*`), and env prefixes (`VITE_TEXYS_*`) lowercase.
 
@@ -22,7 +22,8 @@ Read the target document before modifying anything in its branch:
 - **Preamble line parity (`pdfLaTeX`):** When stripping a cached preamble, pad with an exact count of `%\n` comment lines via `padStrippedPreambleLines()` so `--file-line-error` diagnostics and SyncTeX stay aligned 1-to-1 with editor lines.
 - **`XeLaTeX` acceleration path:** Keep `shouldUseFormatCache()` false for `XeLaTeX` (`xelatex -ini` aborts dumping `TU` OpenType fonts). Accelerate `XeLaTeX` via persistent worker VFS, `fontconfig`, warm `.aux`/`.bbl`, and final-pass-only `xdvipdfmx`. Preserve pure-VFS `extractEmbeddedIcuCnvalias()` in `packages/engine-wasm/src/worker-vfs.ts` for BusyTeX ICU 78 `cnvalias.icu` resolution.
 - **Cache keys & TeX sandboxing:** Key `.fmt` entries with `runtimeKey` so changing `VITE_TEXYS_*` URLs invalidates stale formats automatically. Keep TeX flags sandboxed (`--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1`).
-- **Write-before-compile ordering:** Await pending `ProjectStore` writes before invoking `CompileScheduler` so `FileDelta` hashes always match persisted file contents.
+- **Write-before-compile & sync ordering:** Await pending `ProjectStore` writes before invoking `CompileScheduler` or any mutating GitHub operation (`Link`, `Pull`, `Push`, `Create Branch`, `Switch Branch`) so `FileDelta` hashes and Git commits always match persisted file contents.
+- **WebDAV ↔ GitHub mutual exclusivity & Ignore-and-Preserve:** Keep `WebDAV Sync` and per-project GitHub `Repository Binding` mutually exclusive per project (`webdav-sync.ts` skips bound project IDs across all four sync loops so prior WebDAV backups are never tombstoned). On GitHub `Push`, never emit `sha: null` for dotfiles/CI, submodules, symlinks, LFS pointers, files `> 10 MB`, `preservedRemotePaths`, or entries outside `Base Path`, and always block `Push` while `*.conflict-*` files exist.
 
 ## UI, Preview & Zoom Gotchas
 

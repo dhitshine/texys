@@ -8,13 +8,12 @@ TeXys is a fast, local-first LaTeX IDE that runs in your browser. It compiles mu
 - **Repeats compiles quickly.** `pdfLaTeX` preambles are cached as `.fmt` snapshots in worker RAM and OPFS. `XeLaTeX` reuses the warm worker VFS, `.aux` and `.bbl` state, and the `fontconfig` cache.
 - **Reloads offline.** A Service Worker caches the app shell and runtime JS/manifests, so a previously visited project reloads and compiles after the network drops.
 - **Handles multi-file projects.** The workspace has a file tree, main file selection, drag-and-drop uploads, and IndexedDB storage across multiple projects.
-- **Optional WebDAV sync & project dashboard.** Connect a Nextcloud/WebDAV folder to mirror projects across devices and manage local or synced projects, statuses, and conflict copies at `/projects`; sync is off by default and local IndexedDB stays primary.
-- **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file. It selects `XeLaTeX` when the project uses `fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, or `\setmainfont`.
+- **Optional GitHub repository integration.** Import public or private GitHub repos (root or subfolder `Base Path`), link existing local projects, switch or create branches for Pull Requests, and manually Pull/Push atomic multi-file commits directly from the browser using a GitHub PAT (with built-in step-by-step setup links) — zero backend server.
+- **Optional WebDAV sync & project dashboard.** Connect a Nextcloud/WebDAV folder to mirror unbound projects across devices and manage local, WebDAV, or GitHub-bound projects, statuses, and conflict copies at `/projects`; sync is off by default and local IndexedDB stays primary.
+- **Imports and exports `.zip` archives.** Import unwraps a single root folder, strips `__MACOSX/`, rejects unsafe paths, and detects the main `.tex` file and engine from `% !TEX` magic comments or project heuristics (`fontspec`, `unicode-math`, `polyglossia`, `xeCJK`, `\setmainfont`).
 - **Reports diagnostics.** CodeMirror shows inline lint markers. The Problems list links to the failing line and explains missing fonts.
 - **Completes LaTeX as you type.** CodeMirror suggests commands, `\begin`/`\end` snippets, project `\label` references, `.bib` citations, packages, and local file paths.
 - **Syncs editor and PDF both ways.** Press `Ctrl/Cmd+J` to jump from the editor to the PDF. Double-click a PDF page to jump back to the source line.
-- **Renders PDFs without white flashes.** PDF.js draws pages offscreen at `>= 2x` supersampling and swaps the finished canvas atomically.
-- **Ships light and dark themes.** Light mode is Warm Editorial Paper. Dark mode is lifted warm charcoal.
 
 ## Architecture
 
@@ -22,7 +21,7 @@ TeXys is a `pnpm` workspace with three packages.
 
 | Workspace | Role |
 | --- | --- |
-| `apps/web` | Vite, React 19, and Tailwind v4 frontend. Serves the landing page at `/` and the IDE at `/editor`. Owns IndexedDB storage and `.zip` archive I/O. |
+| `apps/web` | Vite, React 19, and Tailwind v4 frontend. Serves the landing page at `/`, project dashboard at `/projects`, and IDE at `/editor`. Owns IndexedDB storage, `.zip` archive I/O, and optional WebDAV/GitHub sync. |
 | `packages/compiler-core` | Engine-agnostic `CompilerAdapter` contract, SHA-256 hashing, preamble dependency graph, TeX log parser, and SyncTeX parser. |
 | `packages/engine-wasm` | `@siglum/engine` runtime and bundle integration, BusyTeX Web Worker, `.fmt` cache, and pass planner. |
 
@@ -39,7 +38,7 @@ pnpm install
 pnpm dev
 ```
 
-Vite serves the landing page at `/` and the IDE at `/editor`. The first compile fetches TeX Live 2026 runtime assets from `https://packages.siglum.org`. Set the `VITE_TEXYS_*` variables to use a different runtime.
+Vite serves the landing page at `/`, the project dashboard at `/projects`, and the IDE at `/editor`. The first compile fetches TeX Live 2026 runtime assets from `https://packages.siglum.org`. Set the `VITE_TEXYS_*` variables to use a different runtime.
 
 ## Checks
 
@@ -57,7 +56,7 @@ pnpm test:e2e    # Playwright Chromium E2E and real WASM compile benchmarks
 
 ## Deploy
 
-`pnpm build` creates a static site in `apps/web/dist`. Deploy that folder to any static host and rewrite unknown paths to `/index.html` so `/editor` resolves. No COOP or COEP headers are needed.
+`pnpm build` creates a static site in `apps/web/dist`. Deploy that folder to any static host and rewrite unknown paths to `/index.html` so `/projects` and `/editor` resolve. No COOP or COEP headers are needed.
 
 See [docs/self-hosting.md](./docs/self-hosting.md) for host configs, all `VITE_TEXYS_*` variables, offline mode, and how to host the runtime archive and CTAN proxy.
 

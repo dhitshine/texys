@@ -1,6 +1,6 @@
 # TeXys Design System — Warm Editorial Paper
 
-Single source of truth for **TeXys** visual design, color tokens, typography, motion choreography, component patterns, and accessibility guardrails across both the marketing landing page (`/`) and the 3-pane LaTeX IDE (`/editor`).
+Single source of truth for **TeXys** visual design, color tokens, typography, motion choreography, component patterns, and accessibility guardrails across the marketing landing page (`/`), project dashboard (`/projects`), and 3-pane LaTeX IDE (`/editor`).
 
 **Code & documentation links:**
 - System architecture: [`docs/architecture.md`](./architecture.md)
@@ -172,12 +172,13 @@ All animations animate **compositor-only** properties (`transform` and `opacity`
   2. `#compare` — Editorial comparison table (`TeXys` vs `Overleaf Free` vs `Local TeX Live`) inside an `overflow-x-auto` wrapper so mobile viewports never overflow.
   3. `#studio` — 3 hairline-topped capability columns.
   4. `#self-host` — Self-hosting CTA card (env-normalized links via `resolveLandingLinks`) + MIT attribution footer.
-- **Bundle isolation:** `/` must never statically import `EditorPage`, `EditorPane`, `PdfPreviewPane`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, or `project-db`.
+- **Bundle isolation:** `/` must never statically import `EditorPage`, `ProjectsPage`, `EditorPane`, `PdfPreviewPane`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, `project-db`, `sync-*`, `webdav-*`, or `github-*` modules.
 
-### 7.2 Three-Pane IDE (`/editor`) — [`EditorPage.tsx`](../apps/web/src/pages/EditorPage.tsx)
+### 7.2 Project Dashboard (`/projects`) & Three-Pane IDE (`/editor`) — [`ProjectsPage.tsx`](../apps/web/src/pages/ProjectsPage.tsx), [`EditorPage.tsx`](../apps/web/src/pages/EditorPage.tsx)
 
-- **Responsive Guard:** Desktop-optimized 3-pane layout (`>= 1024px`) with resizable splitters (`SplitWorkspace`, keyboard Arrow/Shift/Home/End + double-click reset). Below `1024px`, displays an accessible recommendation notice with **Back to Home** and **Continue anyway**.
-- **Top Toolbar (`Toolbar.tsx`):** `TeXys` home wordmark, project selector + actions menu (New, Rename, Export/Import `.zip`, Delete with confirmation alertdialog), engine switcher (`pdfLaTeX` / `XeLaTeX`), main file picker, live compile telemetry status (`role="status"`), auto-compile toggle, Compile/Cancel CTA, and Light/Dark theme toggle.
+- **Project Dashboard (`/projects`):** Searchable, filterable workspace dashboard with `Import .zip`, `Import from GitHub`, and `New project` actions, separate header controls for `WebDAV Sync` and `GitHub Connection`, and distinct semantic sync badges per project (WebDAV vs. GitHub `owner/repo@branch` + dirty/remote-ahead/conflict/read-only state).
+- **Responsive Guard (`/editor`):** Desktop-optimized 3-pane layout (`>= 1024px`) with resizable splitters (`SplitWorkspace`, keyboard Arrow/Shift/Home/End + double-click reset). Below `1024px`, displays an accessible recommendation notice with **Back to Home** and **Continue anyway**.
+- **Top Toolbar (`Toolbar.tsx`):** `TeXys` home wordmark, dashboard link (`SquaresFour`), project selector + actions menu (New, Rename, Export/Import `.zip`, Delete with confirmation alertdialog), engine switcher (`pdfLaTeX` / `XeLaTeX`), main file picker, live compile telemetry status (`role="status"`), auto-compile toggle, Compile/Cancel CTA, TeXys OSS source link (`GithubLogo`), per-project GitHub repository button (`GitBranch`, opening `GitHubProjectDialog` with keyboard-navigable tabs), WebDAV cloud sync button (`CloudArrowUp`), and Light/Dark theme toggle.
 - **File Tree (`FileTree.tsx`):** Nested folders-first sorting, active + `MAIN` file badges, inline create/rename validation (`aria-describedby`), drag-and-drop uploads, and undoable delete toasts (`ToastProvider`, `aria-live="polite"`, 4s auto-dismiss, never steals focus).
 - **LaTeX Editor (`EditorPane.tsx`):** CodeMirror 6 with custom LaTeX highlighting, inline lint diagnostics (custom CSS dots overriding hardcoded SVG lint markers), **Jump to PDF** (`Ctrl/Cmd+J`), and **isolated editor zoom** (`Ctrl/Cmd + scroll`, `Ctrl/Cmd` `+`/`-`/`0`, and `- / 13px / +` tab-bar controls) ranging `10px–28px` without zooming the browser page.
 - **PDF Preview (`PdfPreviewPane.tsx`):**

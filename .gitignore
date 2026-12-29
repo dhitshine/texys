@@ -1,4 +1,7 @@
 .superpowers/
+GLOSSARY.md
+docs/adr/
+docs/superpowers/
 node_modules/
 dist/
 playwright-report/

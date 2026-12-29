@@ -22,7 +22,7 @@ All runtime, bundle, WASM, and CTAN proxy URLs are configured in `packages/engin
 
 `resolveTexysRuntime()` evaluates those variables in two modes:
 
-1. **Direct static override (no discovery request):** If `VITE_TEXYS_RUNTIME_URL` is **unset** and all four of `VITE_TEXYS_BUNDLES_URL`, `VITE_TEXYS_WASM_URL`, `VITE_TEXYS_JS_URL`, and `VITE_TEXYS_XZWASM_URL` are provided, **texys** skips runtime discovery completely and derives a deterministic `releaseId` (`custom-<12-char-sha256>`) from those four URLs. Changing any asset URL automatically invalidates cached `.fmt` entries because every cache key includes `runtimeKey`.
+1. **Direct static override (no discovery request):** If `VITE_TEXYS_RUNTIME_URL` is **unset** and all four of `VITE_TEXYS_BUNDLES_URL`, `VITE_TEXYS_WASM_URL`, `VITE_TEXYS_JS_URL`, and `VITE_TEXYS_XZWASM_URL` are provided, **TeXys** skips runtime discovery completely and derives a deterministic `releaseId` (`custom-<12-char-sha256>`) from those four URLs. Changing any asset URL automatically invalidates cached `.fmt` entries because every cache key includes `runtimeKey`.
 2. **Discovery + selective overrides:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches metadata from `VITE_TEXYS_RUNTIME_URL` (or the default public endpoint when unset), and any provided individual `VITE_TEXYS_*` URL overrides the discovered field.
 
 In both modes, setting `VITE_TEXYS_DISABLE_CTAN=true` (or `1`) forces `ctanProxyUrl: null`.
@@ -62,7 +62,7 @@ All packages available in your self-hosted TeX Live 2026 bundles will load lazil
 
 ## Hosting the Runtime Archive & CTAN Proxy
 
-**texys** does not duplicate a CTAN proxy server inside this repository. To self-host the TeX Live 2026 WASM binary, lazy bundles, and standalone Bun CTAN proxy, follow Siglum's MIT-licensed self-hosting stack:
+**TeXys** does not duplicate a CTAN proxy server inside this repository. To self-host the TeX Live 2026 WASM binary, lazy bundles, and standalone Bun CTAN proxy, follow Siglum's MIT-licensed self-hosting stack:
 
 - **Repository:** <https://github.com/SiglumProject/siglum>
 - **Self-hosting docs:** `docs/self-hosting.md` and `docs/ctan-proxy.md` in the `SiglumProject/siglum` repository
@@ -94,6 +94,15 @@ Requirements for the WebDAV server:
   - `Access-Control-Allow-Headers`: `Authorization, Content-Type`
   - `Access-Control-Allow-Methods`: `OPTIONS, GET, PUT, DELETE, MKCOL, PROPFIND`
 - **Dedicated app password:** TeXys stores WebDAV credentials in browser `localStorage` (`texys-webdav-config-v1`) on the user's device. Users should generate a revocable Nextcloud/WebDAV app password rather than entering their main account password.
+
+## Optional GitHub Repository Integration
+
+TeXys supports optional per-project GitHub repository binding (Import, Link, Pull, Push, and Switch/Create Branch) directly from the browser with no OAuth backend or server proxy:
+
+- **Direct browser CORS:** Authenticated operations call `https://api.github.com` directly using the user's Personal Access Token (PAT); unauthenticated public repository imports read file blobs from `https://raw.githubusercontent.com` via header-free simple CORS `GET` requests.
+- **Credentials & permissions:** PATs are stored locally in browser `localStorage` (`texys-github-config-v1`), and per-project repository bindings live in IndexedDB (`texys-github-bindings-v1`). The GitHub Connection panel includes an inline setup guide with direct links to create a **Fine-grained PAT** (`Contents: Read and write` scoped to selected repositories; single personal account or one organization) or a **Classic PAT** (`repo` scope across personal and organization repositories).
+- **WebDAV coexistence:** Projects bound to GitHub are automatically excluded from WebDAV sync so the two remotes never conflict or tombstone each other.
+- **Air-gapped deployments:** GitHub integration is opt-in and makes zero outbound requests unless a user explicitly connects a PAT or imports/syncs a GitHub repository.
 
 ## Deploying `apps/web/dist` (SPA Fallback)
 
