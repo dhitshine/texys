@@ -312,26 +312,31 @@ export function ImportGitHubDialog({
     }
 
     const target = parsed.target;
-    setOwner(target.owner);
-    setRepo(target.repo);
-
-    if (target.branch !== undefined) {
-      setBranch(target.branch);
-    }
-    if (target.basePath !== undefined) {
-      setBasePath(target.basePath);
-    } else if (target.rawTreeTail) {
-      setBasePath('');
-    }
-
+    const repoChanged =
+      target.owner.toLowerCase() !== owner.toLowerCase() ||
+      target.repo.toLowerCase() !== repo.toLowerCase();
     const knownRepo = repos.find(
       (item) =>
         item.owner.toLowerCase() === target.owner.toLowerCase() &&
         item.name.toLowerCase() === target.repo.toLowerCase(),
     );
-    if (!target.branch && knownRepo?.defaultBranch) {
-      setBranch(knownRepo.defaultBranch);
+
+    setOwner(target.owner);
+    setRepo(target.repo);
+    if (repoChanged) {
+      setBranches([]);
     }
+
+    if (target.branch !== undefined) {
+      branchRef.current = target.branch;
+      setBranch(target.branch);
+    } else if (repoChanged || !target.rawTreeTail) {
+      const nextBranch = knownRepo?.defaultBranch ?? '';
+      branchRef.current = nextBranch;
+      setBranch(nextBranch);
+    }
+
+    setBasePath(target.basePath ?? '');
 
     activeRawTreeTailRef.current = target.rawTreeTail ?? null;
     fetchBranchesFor(

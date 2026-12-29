@@ -331,6 +331,37 @@ describe('ImportGitHubDialog', () => {
     });
   });
 
+  it('resets stale branch and Base Path when replacing a /tree URL with a bare repo URL', async () => {
+    const onListBranches = vi.fn().mockImplementation((targetOwner: string) => {
+      if (targetOwner === 'lab-ai') {
+        return Promise.resolve(BRANCHES);
+      }
+      return Promise.resolve([{ name: 'trunk', sha: 'sha-trunk', protected: false }]);
+    });
+
+    renderImportDialog({ connection: null, onListBranches });
+
+    const urlInput = screen.getByLabelText('GitHub URL or owner/repo');
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+    });
+
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/alice/thesis' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Owner')).toHaveValue('alice');
+      expect(screen.getByLabelText('Repository')).toHaveValue('thesis');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('');
+      expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
+    });
+    expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
+  });
+
   it('shows searchable repo picker and branch dropdown when connected', async () => {
     const user = userEvent.setup();
     const { props } = renderImportDialog({ connection: CONNECTION });
@@ -452,6 +483,37 @@ describe('GitHubProjectDialog', () => {
 
     assertNoEmoji(container);
     assertNoIconOnlyMissingLabels(container);
+  });
+
+  it('resets stale branch and Base Path when replacing a /tree URL with a bare repo URL in link mode', async () => {
+    const onListBranches = vi.fn().mockImplementation((targetOwner: string) => {
+      if (targetOwner === 'lab-ai') {
+        return Promise.resolve(BRANCHES);
+      }
+      return Promise.resolve([{ name: 'trunk', sha: 'sha-trunk', protected: false }]);
+    });
+
+    renderProjectDialog({ binding: null, connection: null, onListBranches });
+
+    const urlInput = screen.getByLabelText('GitHub URL or owner/repo');
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+    });
+
+    fireEvent.change(urlInput, {
+      target: { value: 'https://github.com/alice/thesis' },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText('Owner')).toHaveValue('alice');
+      expect(screen.getByLabelText('Repository')).toHaveValue('thesis');
+      expect(screen.getByLabelText('Base Path')).toHaveValue('');
+      expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
+    });
+    expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
   });
 
   it('shows Open existing project on overlapping link conflict', async () => {
@@ -603,6 +665,83 @@ describe('GitHubProjectDialog', () => {
 
     await user.keyboard('{Escape}');
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows role="alert" and suppresses success when onSwitchBranch aborts or emits warning', async () => {
+    const user = userEvent.setup();
+    const abortedResult: GitHubPullResult = {
+      binding: BINDING,
+      upToDate: false,
+      downloaded: [],
+      deletedLocal: [],
+      conflictCopies: [],
+      skippedFiles: [],
+      abortedEmptyDeletion: true,
+      warning: 'Switch aborted because target branch would leave the project empty.',
+    };
+    const { props, rerender } = renderProjectDialog({
+      project: CLEAN_PROJECT,
+      binding: BINDING,
+      onSwitchBranch: vi.fn().mockResolvedValue(abortedResult),
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Switch aborted because target branch would leave the project empty.',
+      ),
+    );
+    expect(screen.queryByText(/Switched to branch/)).not.toBeInTheDocument();
+
+    // Also cover discard-confirm path with abortedEmptyDeletion
+    rerender(
+      <GitHubProjectDialog
+        {...props}
+        project={DIRTY_PROJECT}
+        onSwitchBranch={vi.fn().mockResolvedValue(abortedResult)}
+      />,
+    );
+    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+    const guard = screen.getByRole('alertdialog');
+    await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Switch aborted because target branch would leave the project empty.',
+      ),
+    );
+    expect(screen.queryByText(/Switched to branch/)).not.toBeInTheDocument();
+  });
+
+  it('surfaces non-aborted warning returned by onSwitchBranch', async () => {
+    const user = userEvent.setup();
+    const warnedResult: GitHubPullResult = {
+      binding: { ...BINDING, branch: 'feat/intro' },
+      upToDate: false,
+      downloaded: ['main.tex'],
+      deletedLocal: [],
+      conflictCopies: [],
+      skippedFiles: [],
+      warning: 'Some remote metadata could not be reconciled.',
+    };
+    const { props } = renderProjectDialog({
+      project: CLEAN_PROJECT,
+      binding: BINDING,
+      onSwitchBranch: vi.fn().mockResolvedValue(warnedResult),
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Some remote metadata could not be reconciled.')).toBeInTheDocument(),
+    );
+    expect(screen.getByText('Switched to branch "feat/intro".')).toBeInTheDocument();
   });
 });
 

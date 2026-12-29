@@ -467,25 +467,31 @@ export function GitHubProjectDialog({
     }
 
     const target = parsed.target;
-    setOwner(target.owner);
-    setRepo(target.repo);
-    if (target.branch !== undefined) {
-      setBranch(target.branch);
-    }
-    if (target.basePath !== undefined) {
-      setBasePath(target.basePath);
-    } else if (target.rawTreeTail) {
-      setBasePath('');
-    }
-
+    const repoChanged =
+      target.owner.toLowerCase() !== owner.toLowerCase() ||
+      target.repo.toLowerCase() !== repo.toLowerCase();
     const knownRepo = repos.find(
       (item) =>
         item.owner.toLowerCase() === target.owner.toLowerCase() &&
         item.name.toLowerCase() === target.repo.toLowerCase(),
     );
-    if (!target.branch && knownRepo?.defaultBranch) {
-      setBranch(knownRepo.defaultBranch);
+
+    setOwner(target.owner);
+    setRepo(target.repo);
+    if (repoChanged) {
+      setBranches([]);
     }
+
+    if (target.branch !== undefined) {
+      branchRef.current = target.branch;
+      setBranch(target.branch);
+    } else if (repoChanged || !target.rawTreeTail) {
+      const nextBranch = knownRepo?.defaultBranch ?? '';
+      branchRef.current = nextBranch;
+      setBranch(nextBranch);
+    }
+
+    setBasePath(target.basePath ?? '');
 
     activeRawTreeTailRef.current = target.rawTreeTail ?? null;
     fetchBranchesFor(
@@ -588,25 +594,34 @@ export function GitHubProjectDialog({
     });
   }
 
+  function applyPullResult(
+    result: GitHubPullResult | undefined,
+    formatSuccess: (res: GitHubPullResult | undefined) => string,
+  ): boolean {
+    if (!result) {
+      setRefreshedRemoteAhead({ key: statusKey, value: false });
+      setStatus(formatSuccess(result));
+      return true;
+    }
+    if (result.abortedEmptyDeletion) {
+      setAlert(result.warning ?? 'Pull aborted because it would leave the project empty.');
+      return false;
+    }
+    const warned = getWarnedSkippedFiles(result.skippedFiles);
+    setSkippedWarnings(warned);
+    if (result.warning && warned.length === 0) {
+      setPullWarning(result.warning);
+    }
+    setRefreshedRemoteAhead({ key: statusKey, value: false });
+    setStatus(formatSuccess(result));
+    return true;
+  }
+
   function handlePull() {
     setSkippedWarnings([]);
     void runAction('pull', async () => {
-      const result = await onPull();
-      if (!result) {
-        setStatus('Pull complete.');
-        return;
-      }
-      if (result.abortedEmptyDeletion) {
-        setAlert(result.warning ?? 'Pull aborted because it would leave the project empty.');
-        return;
-      }
-      const warned = getWarnedSkippedFiles(result.skippedFiles);
-      setSkippedWarnings(warned);
-      if (result.warning && warned.length === 0) {
-        setPullWarning(result.warning);
-      }
-      setRefreshedRemoteAhead({ key: statusKey, value: false });
-      setStatus(formatPullSummary(result));
+      const result = (await onPull()) || undefined;
+      applyPullResult(result, (res) => (res ? formatPullSummary(res) : 'Pull complete.'));
     });
   }
 
@@ -660,12 +675,8 @@ export function GitHubProjectDialog({
     }
     setSkippedWarnings([]);
     void runAction('switchBranch', async () => {
-      const result = await onSwitchBranch(nextBranch);
-      if (result) {
-        setSkippedWarnings(getWarnedSkippedFiles(result.skippedFiles));
-      }
-      setRefreshedRemoteAhead({ key: statusKey, value: false });
-      setStatus(`Switched to branch "${nextBranch}".`);
+      const result = (await onSwitchBranch(nextBranch)) || undefined;
+      applyPullResult(result, () => `Switched to branch "${nextBranch}".`);
     });
   }
 
@@ -675,13 +686,10 @@ export function GitHubProjectDialog({
     setPendingSwitchBranch(null);
     setSkippedWarnings([]);
     void runAction('switchBranch', async () => {
-      const result = await onSwitchBranch(nextBranch, { discardLocalChanges: true });
-      if (result) {
-        setSkippedWarnings(getWarnedSkippedFiles(result.skippedFiles));
+      const result = (await onSwitchBranch(nextBranch, { discardLocalChanges: true })) || undefined;
+      if (applyPullResult(result, () => `Switched to branch "${nextBranch}".`)) {
+        commitMessageEditedRef.current = false;
       }
-      commitMessageEditedRef.current = false;
-      setRefreshedRemoteAhead({ key: statusKey, value: false });
-      setStatus(`Switched to branch "${nextBranch}".`);
     });
   }
 
