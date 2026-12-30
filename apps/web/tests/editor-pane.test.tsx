@@ -589,4 +589,31 @@ describe('EditorPane', () => {
     });
     expect(view.state.doc.toString()).toBe('\\begin{align}\n  \n\\end{align}');
   });
+
+  it('resets onCursorLineChange to 1 on mount and when switching tabs', () => {
+    const onCursorLineChange = vi.fn();
+    const { container, props, rerender } = renderEditor({
+      activePath: 'main.tex',
+      content: 'Line 1\nLine 2\nLine 3\nLine 4\n',
+      onCursorLineChange,
+    });
+    expect(onCursorLineChange).toHaveBeenCalledWith(1);
+
+    const view = getEditorView(container);
+    act(() => {
+      const line3 = view.state.doc.line(3);
+      view.dispatch({ selection: { anchor: line3.from } });
+    });
+    expect(onCursorLineChange).toHaveBeenLastCalledWith(3);
+
+    rerender(
+      <EditorPane
+        {...props}
+        activePath="chapters/method.tex"
+        content="Method 1\nMethod 2\nMethod 3\n"
+        onCursorLineChange={onCursorLineChange}
+      />,
+    );
+    expect(onCursorLineChange).toHaveBeenLastCalledWith(1);
+  });
 });

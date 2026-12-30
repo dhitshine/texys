@@ -656,6 +656,7 @@ export function EditorPane({
     });
     viewRef.current = view;
     lastMountedPathRef.current = activePathRef.current;
+    onCursorLineChangeRef.current?.(view.state.doc.lineAt(view.state.selection.main.head).number);
 
     const cmDiagnostics = toCodeMirrorDiagnostics(
       view.state,
@@ -683,6 +684,7 @@ export function EditorPane({
       lastMountedPathRef.current = activePath;
       const nextState = buildState(content, themeRef.current);
       view.setState(nextState);
+      onCursorLineChangeRef.current?.(nextState.doc.lineAt(nextState.selection.main.head).number);
       const cmDiagnostics = toCodeMirrorDiagnostics(view.state, activePath, diagnosticsRef.current);
       view.dispatch({
         ...setDiagnostics(view.state, cmDiagnostics),

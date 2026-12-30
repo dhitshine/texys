@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Item, ItemContent, ItemDescription, ItemGroup } from '@/components/ui/item';
+import { Item, ItemGroup } from '@/components/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export interface DiagnosticsDrawerProps {
@@ -445,11 +445,9 @@ export function DiagnosticsDrawer({
                             >
                               {diag.file}:{diag.line}
                             </Badge>
-                            <ItemContent className="gap-0">
-                              <ItemDescription className="line-clamp-none break-words text-xs leading-relaxed text-foreground">
-                                {diag.message}
-                              </ItemDescription>
-                            </ItemContent>
+                            <span className="min-w-0 flex-1 break-words text-xs leading-relaxed text-foreground">
+                              {diag.message}
+                            </span>
                           </button>
                           {diag.hint && (
                             <div className="flex items-start gap-2 border-t border-border-subtle bg-primary px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">

@@ -245,6 +245,7 @@ export function GitHubProjectDialog({
   const unlinkTriggerRef = useRef<HTMLButtonElement>(null);
   const cancelUnlinkRef = useRef<HTMLButtonElement>(null);
   const cancelSwitchRef = useRef<HTMLButtonElement>(null);
+  const switchGuardFinalFocusRef = useRef<HTMLElement | null>(null);
 
   onCloseRef.current = onClose;
   onListReposRef.current = onListRepos;
@@ -754,6 +755,7 @@ export function GitHubProjectDialog({
     const nextBranch = targetBranch.trim();
     if (!nextBranch || nextBranch === binding.branch) return;
     if (localDiff.isDirty || localDiff.conflictFiles.length > 0) {
+      switchGuardFinalFocusRef.current = null;
       setPendingSwitchBranch(nextBranch);
       return;
     }
@@ -767,6 +769,7 @@ export function GitHubProjectDialog({
   function handleConfirmDiscardAndSwitch() {
     const nextBranch = pendingSwitchBranch;
     if (!nextBranch) return;
+    switchGuardFinalFocusRef.current = null;
     setPendingSwitchBranch(null);
     setSkippedWarnings([]);
     void runAction('switchBranch', async () => {
@@ -1636,6 +1639,7 @@ export function GitHubProjectDialog({
           <AlertDialogContent
             aria-modal="true"
             initialFocus={cancelSwitchRef}
+            finalFocus={() => switchGuardFinalFocusRef.current ?? true}
             className="rounded-3xl"
           >
             <AlertDialogHeader>
@@ -1649,6 +1653,9 @@ export function GitHubProjectDialog({
             <AlertDialogFooter className="flex-wrap sm:justify-start">
               <AlertDialogCancel
                 ref={cancelSwitchRef}
+                onClick={() => {
+                  switchGuardFinalFocusRef.current = null;
+                }}
                 className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
               >
                 Cancel
@@ -1659,9 +1666,9 @@ export function GitHubProjectDialog({
                 size="sm"
                 disabled={hasConflictCopies || pushBlockedReadOnly}
                 onClick={() => {
+                  switchGuardFinalFocusRef.current = commitInputRef.current;
                   setPendingSwitchBranch(null);
                   setStatus('Review and Push your changes before switching branches.');
-                  commitInputRef.current?.focus();
                 }}
                 className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
               >
@@ -1673,9 +1680,9 @@ export function GitHubProjectDialog({
                 size="sm"
                 disabled={pushBlockedReadOnly || binding?.lastCommitSha === null}
                 onClick={() => {
+                  switchGuardFinalFocusRef.current = newBranchInputRef.current;
                   setPendingSwitchBranch(null);
                   setStatus('Create a new branch to keep your uncommitted local changes.');
-                  newBranchInputRef.current?.focus();
                 }}
                 className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
               >

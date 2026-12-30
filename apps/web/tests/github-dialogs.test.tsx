@@ -946,6 +946,35 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => expect(props.onCreateBranch).toHaveBeenCalledWith('feat/camera-ready'));
   });
 
+  it('moves focus to Commit message on Push first and New branch name on Create new branch', async () => {
+    const user = userEvent.setup();
+    const { props } = renderProjectDialog({
+      project: DIRTY_PROJECT,
+      binding: BINDING,
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    const pushFirstGuard = await screen.findByRole('alertdialog');
+    await user.click(within(pushFirstGuard).getByRole('button', { name: 'Push first' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Commit message')).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+    const createBranchGuard = await screen.findByRole('alertdialog');
+    await user.click(within(createBranchGuard).getByRole('button', { name: 'Create new branch' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('New branch name')).toHaveFocus();
+    });
+  });
+
   it('switches branch immediately when clean and closes on Escape', async () => {
     const user = userEvent.setup();
     const { props } = renderProjectDialog({
