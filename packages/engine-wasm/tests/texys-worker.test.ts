@@ -1,6 +1,8 @@
 import { gzipSync } from 'node:zlib';
 import { sha256Hex } from '@texys/compiler-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ResolvedTexamAssets, TexamBaseFormat, TexamProgram } from '../src/runtime-config.js';
+import { createTexamModule, type TexamModule } from '../src/texam-runtime.js';
 import {
   fetchBundleWithTimeout,
   maybeGunzipArrayBuffer,
@@ -10,11 +12,60 @@ import {
   TexysWorkerController,
   type WorkerOutboundMessage,
 } from '../src/texys-worker.js';
-import type { BusyTeXModule, EmscriptenFS } from '../src/worker-vfs.js';
+import {
+  DEFAULT_PDFLATEX_FMT,
+  DEFAULT_XELATEX_FMT,
+  type EmscriptenFS,
+  FONTCONFIG_CACHE_DIR,
+} from '../src/worker-vfs.js';
+
+const TEST_TEXAM_ASSETS: ResolvedTexamAssets = {
+  baseUrl: 'https://example.test/texam',
+  manifestUrl: 'https://example.test/texam/manifest.json',
+  release: 'v0.2.0-tl2026.20260301',
+  macroSnapshotId: 'tl2026-0cc2592f50103429',
+  modules: {
+    pdftex: {
+      wasmUrl: 'https://example.test/texam/pdftex.wasm',
+      jsUrl: 'https://example.test/texam/pdftex.mjs',
+    },
+    xetex: {
+      wasmUrl: 'https://example.test/texam/xetex.wasm',
+      jsUrl: 'https://example.test/texam/xetex.mjs',
+    },
+    xdvipdfmx: {
+      wasmUrl: 'https://example.test/texam/xdvipdfmx.wasm',
+      jsUrl: 'https://example.test/texam/xdvipdfmx.mjs',
+    },
+    bibtex8: {
+      wasmUrl: 'https://example.test/texam/bibtex8.wasm',
+      jsUrl: 'https://example.test/texam/bibtex8.mjs',
+    },
+  },
+  formats: {
+    pdflatex: {
+      url: 'https://example.test/texam/formats/pdflatex.fmt',
+      mountPath: DEFAULT_PDFLATEX_FMT,
+    },
+    xelatex: {
+      url: 'https://example.test/texam/formats/xelatex.fmt',
+      mountPath: DEFAULT_XELATEX_FMT,
+    },
+  },
+};
 
 function createMinimalControllerFs() {
   const files = new Map<string, Uint8Array>();
-  const ensureDir = () => {};
+  const dirs = new Set<string>(['/']);
+
+  const ensureDir = (raw: string) => {
+    let cur = '';
+    for (const part of raw.split('/').filter(Boolean)) {
+      cur += `/${part}`;
+      dirs.add(cur);
+    }
+  };
+
   const fs = {
     filesystems: {
       MEMFS: {
@@ -24,17 +75,39 @@ function createMinimalControllerFs() {
         stream_ops: { read: () => 0 },
       },
     },
-    mkdir() {},
+    mkdir(path: string) {
+      dirs.add(path);
+    },
     mkdirTree: ensureDir,
-    rmdir() {},
-    readdir() {
-      return [];
+    rmdir(path: string) {
+      dirs.delete(path);
     },
-    stat() {
-      return { mode: 0 };
+    readdir(dir: string) {
+      if (!dirs.has(dir)) throw new Error(`ENOENT: ${dir}`);
+      const prefix = dir === '/' ? '/' : `${dir}/`;
+      const names = new Set<string>();
+      for (const filePath of files.keys()) {
+        if (!filePath.startsWith(prefix)) continue;
+        const rest = filePath.slice(prefix.length);
+        const slash = rest.indexOf('/');
+        names.add(slash >= 0 ? rest.slice(0, slash) : rest);
+      }
+      for (const d of dirs) {
+        if (!d.startsWith(prefix) || d === dir) continue;
+        const rest = d.slice(prefix.length);
+        const slash = rest.indexOf('/');
+        names.add(slash >= 0 ? rest.slice(0, slash) : rest);
+      }
+      return [...names];
     },
-    isDir() {
-      return false;
+    stat(path: string) {
+      if (dirs.has(path)) return { mode: 0o040755 };
+      const data = files.get(path);
+      if (data) return { mode: 0o100644, size: data.byteLength };
+      throw new Error(`ENOENT: ${path}`);
+    },
+    isDir(mode: number) {
+      return (mode & 0o170000) === 0o040000;
     },
     unlink(path: string) {
       files.delete(path);
@@ -45,6 +118,8 @@ function createMinimalControllerFs() {
       return opts?.encoding === 'utf8' ? new TextDecoder().decode(data) : data.slice();
     },
     writeFile(path: string, data: string | Uint8Array) {
+      const slash = path.lastIndexOf('/');
+      if (slash > 0) ensureDir(path.slice(0, slash));
       files.set(
         path,
         typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data),
@@ -65,48 +140,74 @@ function createController(overrides: {
     success: boolean;
     bundleData?: ArrayBuffer;
   }>;
+  requestCtanFetch?: (
+    packageName: string,
+    fileName: string,
+    tlYear?: number | null,
+  ) => Promise<{ success: boolean; files?: Record<string, Uint8Array> }>;
+  loadBaseFormat?: (format: TexamBaseFormat) => Promise<Uint8Array>;
+  manifest?: Record<string, { bundle?: string; start: number; end: number }>;
+  bundleRegistryData?: string[];
+  onProgramCall?: (
+    program: TexamProgram,
+    args: string[],
+    fs: EmscriptenFS,
+    files: Map<string, Uint8Array>,
+  ) => number | undefined;
   onCompileCall?: (fs: EmscriptenFS) => void;
+  destroyModule?: (mod: TexamModule | null) => void;
+  scheduleIdle?: (fn: () => void) => () => void;
 }) {
   const emitted: WorkerOutboundMessage[] = [];
-  const { fs, files } = createMinimalControllerFs();
-
-  const mod: BusyTeXModule = {
-    FS: fs,
-    callMain: () => 0,
-    _flush_streams: () => {},
-    setPrefix: () => {},
-    callMainWithRedirects: () => {
-      overrides.onCompileCall?.(fs);
-      fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
-      fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
-    },
-  };
+  const programCalls: Array<{ program: TexamProgram; args: string[] }> = [];
 
   const controller = new TexysWorkerController({
-    createModule: async () => mod,
-    destroyModule: () => {},
+    createProgramModule: async (program) => {
+      const { fs, files } = createMinimalControllerFs();
+      const mod: TexamModule = {
+        FS: fs,
+        callMain: (args: string[]) => {
+          programCalls.push({ program, args: [...args] });
+          if (overrides.onProgramCall) {
+            const rc = overrides.onProgramCall(program, args, fs, files);
+            return typeof rc === 'number' ? rc : 0;
+          }
+          overrides.onCompileCall?.(fs);
+          if (program === 'pdftex') {
+            fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+            fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+          }
+          return 0;
+        },
+        _flush_streams: () => {},
+      };
+      return mod;
+    },
+    loadBaseFormat:
+      overrides.loadBaseFormat ??
+      (async (format) => new TextEncoder().encode(`TEXAM-BASE-${format}`)),
+    destroyModule: overrides.destroyModule ?? (() => {}),
     loadBundle: overrides.loadBundle,
     clearBundleDiskCache: overrides.clearBundleDiskCache,
     requestBundleFetch: overrides.requestBundleFetch ?? (async () => ({ success: false })),
     requestRangeFetch: async () => ({ success: false }),
-    requestCtanFetch: async () => ({ success: false }),
+    requestCtanFetch: overrides.requestCtanFetch ?? (async () => ({ success: false })),
+    scheduleIdle: overrides.scheduleIdle,
     emit: (msg) => emitted.push(msg),
   });
 
   controller.handleInit({
     type: 'init',
-    wasmModule: {} as WebAssembly.Module,
-    busytexJsUrl: 'https://example.test/busytex.js',
+    texam: TEST_TEXAM_ASSETS,
     bundlesUrl: 'https://example.test/bundles',
-    runtimeKey: 'rt-bundles-1',
-    manifest: {},
+    runtimeKey: 'texam-v0.2.0-tl2026.20260301-tl2026-0cc2592f50103429',
+    manifest: overrides.manifest ?? {},
     packageMapData: {},
     bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
-    bundleRegistryData: [],
+    bundleRegistryData: overrides.bundleRegistryData ?? [],
   });
 
-  return { controller, emitted, fs, files };
+  return { controller, emitted, programCalls };
 }
 
 function createFakeOpfsRoot(): {
@@ -195,9 +296,472 @@ function createFakeOpfsRoot(): {
   };
 }
 
-describe('TexysWorkerController bundle loading resilience', () => {
+describe('TexysWorkerController TeXam orchestration', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('overlays TeXam base .fmt over Siglum bundle .fmt and invokes POSIX flags without argv[0]', async () => {
+    const busytexFmt = new TextEncoder().encode('BUSYTEX-STALE-FMT');
+    const texamFmt = new TextEncoder().encode('TEXAM-FRESH-PDFLATEX-FMT');
+    let observedFmt: Uint8Array | null = null;
+
+    const { controller, programCalls } = createController({
+      manifest: {
+        [DEFAULT_PDFLATEX_FMT]: { bundle: 'core', start: 0, end: busytexFmt.byteLength },
+      },
+      loadBundle: async () => busytexFmt.slice().buffer,
+      loadBaseFormat: async (fmt) => (fmt === 'pdflatex' ? texamFmt : new Uint8Array([9])),
+      onProgramCall: (program, _args, fs) => {
+        if (program === 'pdftex') {
+          observedFmt = fs.readFile(DEFAULT_PDFLATEX_FMT);
+          fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+          fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+        }
+        return 0;
+      },
+    });
+
+    const mainTex = '\\documentclass{article}\\begin{document}Hi\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-fmt',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const result = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fmt-1',
+      request: {
+        projectId: 'p-fmt',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mfmt1',
+      },
+      bundleNames: ['core'],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(observedFmt).toEqual(texamFmt);
+    expect(programCalls[0].program).toBe('pdftex');
+    expect(programCalls[0].args[0]).toBe('--no-shell-escape');
+    expect(programCalls[0].args).not.toContain('pdflatex');
+  });
+
+  it('overlays TeXam base pdflatex.fmt during idle warmFormat and calls -ini with POSIX flags', async () => {
+    const idleTasks: Array<() => void> = [];
+    const texamFmt = new TextEncoder().encode('TEXAM-WARM-BASE-FMT');
+    let warmObservedFmt: Uint8Array | null = null;
+    let warmArgs: string[] = [];
+
+    const { controller } = createController({
+      loadBaseFormat: async () => texamFmt,
+      scheduleIdle: (fn) => {
+        idleTasks.push(fn);
+        return () => {};
+      },
+      onProgramCall: (program, args, fs) => {
+        if (program === 'pdftex' && args.includes('-ini')) {
+          warmArgs = [...args];
+          warmObservedFmt = fs.readFile(DEFAULT_PDFLATEX_FMT);
+          fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3, 4]));
+          return 0;
+        }
+        fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+        fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+        return 0;
+      },
+    });
+
+    const mainTex =
+      '\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\nHi\n\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-warm',
+      delta: {
+        upsert: { 'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) } },
+        remove: [],
+      },
+    });
+
+    const first = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'warm-1',
+      request: {
+        projectId: 'p-warm',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mwarm1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(first.success).toBe(true);
+
+    while (idleTasks.length > 0) {
+      idleTasks.shift()?.();
+      await controller.waitForIdleTasks();
+    }
+
+    expect(warmObservedFmt).toEqual(texamFmt);
+    expect(warmArgs[0]).toBe('-ini');
+    expect(warmArgs).toContain('&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex');
+    expect(warmArgs).not.toContain('pdflatex');
+
+    const edited = mainTex.replace('Hi', 'Updated');
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-warm',
+      delta: {
+        upsert: { 'main.tex': { content: edited, hash: await sha256Hex(edited) } },
+        remove: [],
+      },
+    });
+
+    const second = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'warm-2',
+      request: {
+        projectId: 'p-warm',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mwarm2',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(second.success).toBe(true);
+    expect(second.stats.formatCache).toBe('hit-ram');
+  });
+
+  it('hands off .xdv from xetex to xdvipdfmx across split MEMFS heaps and preserves SyncTeX and custom fonts', async () => {
+    const xdvBytes = new Uint8Array([0xf7, 0x07, 0x01, 0x02]);
+    const pdfBytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]);
+    const synctexContent = 'SyncTeX Version:1\nInput:1:/main.tex\n';
+    const fontBytes = new Uint8Array([0, 1, 0, 0, 42]);
+    const destroyedCount = { count: 0 };
+    let dpxSawXdv: Uint8Array | null = null;
+    let dpxSawFont: Uint8Array | null = null;
+    let xetexObservedFmt: Uint8Array | null = null;
+    const texamXeFmt = new TextEncoder().encode('TEXAM-XELATEX-FMT');
+
+    const { controller, programCalls } = createController({
+      loadBaseFormat: async (fmt) => (fmt === 'xelatex' ? texamXeFmt : new Uint8Array([1])),
+      destroyModule: () => {
+        destroyedCount.count += 1;
+      },
+      onProgramCall: (program, _args, fs) => {
+        if (program === 'xetex') {
+          xetexObservedFmt = fs.readFile(DEFAULT_XELATEX_FMT);
+          fs.writeFile('/main.xdv', xdvBytes);
+          fs.writeFile('/main.synctex', synctexContent);
+          fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+          return 0;
+        }
+        if (program === 'xdvipdfmx') {
+          dpxSawXdv = fs.readFile('/main.xdv');
+          dpxSawFont = fs.readFile('/fonts/DejaVuSans.ttf');
+          fs.writeFile('/main.pdf', pdfBytes);
+          return 0;
+        }
+        return 0;
+      },
+    });
+
+    const mainTex =
+      '\\documentclass{article}\\usepackage{fontspec}\\begin{document}Xe\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-xe',
+      delta: {
+        upsert: {
+          'main.tex': { content: mainTex, hash: await sha256Hex(mainTex) },
+          'fonts/DejaVuSans.ttf': { content: fontBytes, hash: 'font-h1' },
+        },
+        remove: [],
+      },
+    });
+
+    const result = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'xe-1',
+      request: {
+        projectId: 'p-xe',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mxe1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.pdf).toEqual(pdfBytes);
+    expect(result.syncTexRaw).toBe(synctexContent);
+    expect(xetexObservedFmt).toEqual(texamXeFmt);
+    expect(dpxSawXdv).toEqual(xdvBytes);
+    expect(dpxSawFont).toEqual(fontBytes);
+    expect(destroyedCount.count).toBeGreaterThanOrEqual(1);
+    expect(programCalls.map((c) => c.program)).toEqual(['xetex', 'xdvipdfmx']);
+    expect(programCalls[0].args).toContain('--no-pdf');
+    expect(programCalls[0].args).not.toContain('xelatex');
+    expect(programCalls[1].args).toEqual(['-o', '/main.pdf', '/main.xdv']);
+  });
+
+  it('persists /tmp/fontconfig-cache across matching XeLaTeX runs and invalidates when project fonts change', async () => {
+    const cacheFile = `${FONTCONFIG_CACHE_DIR}/abc.cache-9`;
+    const cacheData = new Uint8Array([9, 8, 7, 6]);
+    const sawCacheOnRun: boolean[] = [];
+
+    const { controller } = createController({
+      onProgramCall: (program, _args, fs, files) => {
+        if (program === 'xetex') {
+          sawCacheOnRun.push(files.has(cacheFile));
+          if (sawCacheOnRun.length === 1) {
+            fs.writeFile(cacheFile, cacheData);
+          }
+          fs.writeFile('/main.xdv', new Uint8Array([1, 2]));
+          fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+          return 0;
+        }
+        if (program === 'xdvipdfmx') {
+          fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+          return 0;
+        }
+        return 0;
+      },
+    });
+
+    const tex1 = '\\documentclass{article}\\begin{document}Run 1\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-fc',
+      delta: {
+        upsert: {
+          'main.tex': { content: tex1, hash: await sha256Hex(tex1) },
+          'fonts/DejaVuSans.ttf': { content: new Uint8Array([1, 2, 3]), hash: 'f1' },
+        },
+        remove: [],
+      },
+    });
+    await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fc-1',
+      request: {
+        projectId: 'p-fc',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mfc1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    const tex2 = '\\documentclass{article}\\begin{document}Run 2\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-fc',
+      delta: {
+        upsert: { 'main.tex': { content: tex2, hash: await sha256Hex(tex2) } },
+        remove: [],
+      },
+    });
+    await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fc-2',
+      request: {
+        projectId: 'p-fc',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mfc2',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-fc',
+      delta: {
+        upsert: { 'fonts/Custom.ttf': { content: new Uint8Array([4, 5, 6]), hash: 'f2' } },
+        remove: [],
+      },
+    });
+    await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fc-3',
+      request: {
+        projectId: 'p-fc',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mfc3',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(sawCacheOnRun).toEqual([false, true, false]);
+  });
+
+  it('runs bibtex8 in its own split module with POSIX args and feeds .bbl to follow-up pdftex pass', async () => {
+    let followUpSawBbl = false;
+    let pdftexRuns = 0;
+
+    const { controller, programCalls } = createController({
+      onProgramCall: (program, _args, fs, files) => {
+        if (program === 'pdftex') {
+          pdftexRuns += 1;
+          if (pdftexRuns === 1) {
+            fs.writeFile('/main.aux', '\\bibdata{refs}\n\\bibstyle{plain}\n\\citation{a}\n');
+            fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+          } else {
+            followUpSawBbl = files.has('/main.bbl');
+            fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+          }
+          fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+          return 0;
+        }
+        if (program === 'bibtex8') {
+          fs.writeFile('/main.bbl', '\\begin{thebibliography}{1}\\end{thebibliography}\n');
+          fs.writeFile('/main.blg', '0 error messages\n');
+          return 0;
+        }
+        return 0;
+      },
+    });
+
+    const tex =
+      '\\documentclass{article}\\begin{document}\\cite{a}\\bibliography{refs}\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-bib',
+      delta: {
+        upsert: {
+          'main.tex': { content: tex, hash: await sha256Hex(tex) },
+          'refs.bib': { content: '@book{a,title={A}}', hash: 'bib-1' },
+        },
+        remove: [],
+      },
+    });
+
+    const res = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'bib-1',
+      request: {
+        projectId: 'p-bib',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mbib1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(res.success).toBe(true);
+    expect(followUpSawBbl).toBe(true);
+    const bibCall = programCalls.find((c) => c.program === 'bibtex8');
+    expect(bibCall?.args).toEqual(['--8bit', 'main']);
+  });
+
+  it('retries XeLaTeX compilation when xdvipdfmx fails on a missing TFM/PFB resource', async () => {
+    let dpxCalls = 0;
+    const requestBundleFetch = vi.fn(async () => ({
+      success: true,
+      bundleData: new ArrayBuffer(8),
+    }));
+
+    const emitted: WorkerOutboundMessage[] = [];
+    const controller = new TexysWorkerController({
+      createProgramModule: async (program, hooks) => {
+        const { fs } = createMinimalControllerFs();
+        return createTexamModule({
+          program,
+          wasmModule: {} as WebAssembly.Module,
+          hooks,
+          factory: async (config) => {
+            const printErr = config.printErr as (line: string) => void;
+            return {
+              FS: fs,
+              ENV: {},
+              callMain: () => {
+                if (program === 'xetex') {
+                  fs.writeFile('/main.xdv', new Uint8Array([1, 2, 3]));
+                  fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+                  return 0;
+                }
+                if (program === 'xdvipdfmx') {
+                  dpxCalls += 1;
+                  if (dpxCalls === 1) {
+                    printErr(
+                      'xdvipdfmx:warning: Could not locate a virtual/physical font for TFM "missingfont".',
+                    );
+                    return 1;
+                  }
+                  fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+                  return 0;
+                }
+                return 0;
+              },
+              _flush_streams: () => {},
+            };
+          },
+        });
+      },
+      loadBaseFormat: async () => new Uint8Array([1]),
+      destroyModule: () => {},
+      requestBundleFetch,
+      requestRangeFetch: async () => ({ success: false }),
+      requestCtanFetch: async () => ({ success: false }),
+      emit: (msg) => emitted.push(msg),
+    });
+
+    controller.handleInit({
+      type: 'init',
+      texam: TEST_TEXAM_ASSETS,
+      bundlesUrl: 'https://example.test/bundles',
+      runtimeKey: 'texam-v0.2.0-tl2026.20260301-tl2026-0cc2592f50103429',
+      manifest: {
+        '/texlive/texmf-dist/fonts/tfm/foo/missingfont.tfm': {
+          bundle: 'extra-fonts',
+          start: 0,
+          end: 4,
+        },
+      },
+      packageMapData: {},
+      bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
+      bundleRegistryData: ['extra-fonts'],
+    });
+
+    const tex = '\\documentclass{article}\\begin{document}Hi\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-dpx-retry',
+      delta: {
+        upsert: { 'main.tex': { content: tex, hash: await sha256Hex(tex) } },
+        remove: [],
+      },
+    });
+
+    const res = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'dpx-r1',
+      request: {
+        projectId: 'p-dpx-retry',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mdpxr1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+
+    expect(res.success).toBe(true);
+    expect(dpxCalls).toBe(2);
+    expect(requestBundleFetch).toHaveBeenCalledWith('extra-fonts');
   });
 
   it('emits incremental compile-progress events as TeX bundles finish loading', async () => {
@@ -350,11 +914,9 @@ describe('TexysWorkerController bundle loading resilience', () => {
 
     await cache.put('a.data', new Uint8Array([1, 2, 3, 4]).buffer);
     await cache.put('b.data', new Uint8Array([5, 6, 7, 8]).buffer);
-    // Touch a.data so b.data becomes least-recently-used.
     const hitA = await cache.get('a.data');
     expect(hitA ? [...new Uint8Array(hitA)] : null).toEqual([1, 2, 3, 4]);
 
-    // Inserting c.data (4 bytes) requires total <= 10, so b.data (4 bytes) must be evicted.
     await cache.put('c.data', new Uint8Array([9, 10, 11, 12]).buffer);
     expect(await cache.get('b.data')).toBeNull();
     expect(await cache.get('a.data')).not.toBeNull();
