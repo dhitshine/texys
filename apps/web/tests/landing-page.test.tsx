@@ -242,7 +242,7 @@ describe('LandingPage', () => {
     );
 
     expect(screen.getByText(/SiglumProject\/siglum/)).toBeInTheDocument();
-    expect(screen.getByText(/busytex\/busytex/)).toBeInTheDocument();
+    expect(screen.getByText(/dhitshine\/texam/)).toBeInTheDocument();
     expect(screen.getByText(/OAuth cloud sync/i)).toBeInTheDocument();
     expect(screen.getByText(/native Turbo daemon/i)).toBeInTheDocument();
 
