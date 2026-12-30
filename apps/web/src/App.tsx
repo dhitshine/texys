@@ -1,4 +1,4 @@
-import { ArrowLeft } from '@phosphor-icons/react';
+import { ArrowLeft, SpinnerGap } from '@phosphor-icons/react';
 import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
@@ -6,7 +6,6 @@ import { RouteTransition } from '@/components/RouteTransition';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
 import { warmEditorServiceWorkerAssets } from './services/service-worker';
@@ -75,7 +74,7 @@ function EditorLoadingSkeleton() {
           <Skeleton className="h-4 w-full max-w-lg rounded-sm" />
           <Skeleton className="h-4 w-full max-w-md rounded-sm" />
           <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
-            <Spinner className="size-3.5" aria-hidden="true" />
+            <SpinnerGap className="size-3.5 animate-spin" aria-hidden="true" />
             <span>Loading editor workspace...</span>
           </p>
         </div>

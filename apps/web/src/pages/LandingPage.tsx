@@ -11,6 +11,7 @@ import {
   Lightning,
   Minus,
   ShieldCheck,
+  SpinnerGap,
   TextAa,
   UploadSimple,
   WarningCircle,
@@ -25,7 +26,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import { Spinner } from '@/components/ui/spinner';
 import { resolveTeXysLinks, type TeXysLinks } from '@/config/links';
 import { cn } from '@/lib/utils';
 import { Link, navigate } from '@/router';
@@ -397,10 +397,14 @@ export function LandingPage({
                     size="lg"
                     disabled={isImporting}
                     onClick={() => fileInputRef.current?.click()}
-                    className="h-11 w-full bg-card px-6 text-sm font-semibold sm:w-auto"
+                    className="h-11 w-full bg-card px-6 text-sm font-semibold sm:w-auto dark:bg-card"
                   >
                     {isImporting ? (
-                      <Spinner data-icon="inline-start" aria-hidden="true" />
+                      <SpinnerGap
+                        data-icon="inline-start"
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <UploadSimple data-icon="inline-start" aria-hidden="true" />
                     )}
@@ -705,7 +709,7 @@ export function LandingPage({
                   onFocus={() => onPrefetchProjects?.()}
                   className={cn(
                     buttonVariants({ variant: 'outline', size: 'lg' }),
-                    'bg-card px-5 text-xs font-medium',
+                    'bg-card px-5 text-xs font-medium dark:bg-card',
                   )}
                 >
                   <GitBranch data-icon="inline-start" aria-hidden="true" />
@@ -779,7 +783,7 @@ export function LandingPage({
                     rel="noopener noreferrer"
                     className={cn(
                       buttonVariants({ variant: 'outline', size: 'lg' }),
-                      'bg-card px-4 text-sm font-medium',
+                      'bg-card px-4 text-sm font-medium dark:bg-card',
                     )}
                   >
                     <BookOpen data-icon="inline-start" aria-hidden="true" />

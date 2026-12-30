@@ -709,7 +709,7 @@ export function GuidePage({
                     onFocus={() => onPrefetchProjects?.()}
                     className={cn(
                       buttonVariants({ variant: 'outline', size: 'lg' }),
-                      'bg-background px-4 text-xs font-semibold',
+                      'bg-background px-4 text-xs font-semibold dark:bg-background',
                     )}
                   >
                     Open Projects
