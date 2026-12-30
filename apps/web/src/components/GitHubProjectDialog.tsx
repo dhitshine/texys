@@ -28,16 +28,17 @@ import {
   resolveTreeTailAgainstBranches,
 } from '../services/github-config';
 import { computeLocalGitHubDiff } from '../services/github-sync';
-import type {
-  GitHubBranchSummary,
-  GitHubConnectionConfig,
-  GitHubLinkResult,
-  GitHubPullResult,
-  GitHubPushResult,
-  GitHubRemoteStatus,
-  GitHubRepoSummary,
-  GitHubRepositoryBinding,
-  GitHubSkippedFile,
+import {
+  GitHubApiError,
+  type GitHubBranchSummary,
+  type GitHubConnectionConfig,
+  type GitHubLinkResult,
+  type GitHubPullResult,
+  type GitHubPushResult,
+  type GitHubRemoteStatus,
+  type GitHubRepoSummary,
+  type GitHubRepositoryBinding,
+  type GitHubSkippedFile,
 } from '../services/github-types';
 import type { ProjectData } from '../store/project-db';
 import { GitHubConnectionForm, type GitHubConnectionFormProps } from './GitHubConnectionForm';
@@ -100,6 +101,15 @@ const primaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center
 const destructiveButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
 
 const iconButtonClass = `inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
+
+const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
+
+function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
+  return (
+    (error instanceof GitHubApiError && error.code === 'not_found') ||
+    /not found, or is inaccessible with your current PAT/i.test(formattedMessage)
+  );
+}
 
 function extractConflictProjectId(error: unknown): string | null {
   if (error && typeof error === 'object') {
@@ -194,6 +204,7 @@ export function GitHubProjectDialog({
   const [pending, setPending] = useState<PendingAction>(null);
   const [alert, setAlert] = useState<string | null>(null);
   const [conflictProjectId, setConflictProjectId] = useState<string | null>(null);
+  const [showManagePatLink, setShowManagePatLink] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [skippedWarnings, setSkippedWarnings] = useState<GitHubSkippedFile[]>([]);
   const [pullWarning, setPullWarning] = useState<string | null>(null);
@@ -290,6 +301,7 @@ export function GitHubProjectDialog({
       setPending(null);
       setAlert(null);
       setConflictProjectId(null);
+      setShowManagePatLink(false);
       setStatus(null);
       setSkippedWarnings([]);
       setPullWarning(null);
@@ -593,6 +605,7 @@ export function GitHubProjectDialog({
     setUrlInput(selected.htmlUrl);
     setAlert(null);
     setConflictProjectId(null);
+    setShowManagePatLink(false);
     setStatus(null);
     fetchBranchesFor(selected.owner, selected.name, null, selected.defaultBranch);
   }
@@ -614,13 +627,16 @@ export function GitHubProjectDialog({
     setPending(action);
     setAlert(null);
     setConflictProjectId(null);
+    setShowManagePatLink(false);
     setStatus(null);
     setPullWarning(null);
     try {
       await task();
     } catch (error) {
-      setAlert(formatGitHubErrorMessage(error));
+      const formatted = formatGitHubErrorMessage(error);
+      setAlert(formatted);
       setConflictProjectId(extractConflictProjectId(error));
+      setShowManagePatLink(Boolean(connection) && isNotFoundGitHubError(error, formatted));
     } finally {
       setPending(null);
     }
@@ -1161,6 +1177,21 @@ export function GitHubProjectDialog({
                     Open existing project
                   </button>
                 )}
+                {showManagePatLink && connection && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                    <a
+                      href={MANAGE_PAT_REPOS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                    >
+                      <span>Manage PAT repositories on GitHub</span>
+                      <ArrowSquareOut size={12} aria-hidden="true" />
+                    </a>
+                    .
+                  </p>
+                )}
               </div>
             )}
 
@@ -1577,6 +1608,21 @@ export function GitHubProjectDialog({
                   >
                     Open existing project
                   </button>
+                )}
+                {showManagePatLink && connection && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                    <a
+                      href={MANAGE_PAT_REPOS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                    >
+                      <span>Manage PAT repositories on GitHub</span>
+                      <ArrowSquareOut size={12} aria-hidden="true" />
+                    </a>
+                    .
+                  </p>
                 )}
               </div>
             )}

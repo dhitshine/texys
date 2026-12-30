@@ -1,6 +1,7 @@
 import {
   ArrowClockwise,
   ArrowRight,
+  BookOpen,
   Check,
   CloudArrowUp,
   CloudCheck,
@@ -41,6 +42,7 @@ import { type GitHubTargetInput, ImportGitHubDialog } from '../components/Import
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import type { ThemeMode } from '../components/Toolbar';
+import { Link } from '../router';
 import {
   createGitHubBindingStore,
   type GitHubBindingStore,
@@ -618,7 +620,9 @@ function ProjectsDashboard({
   }, []);
 
   const handleImportGitHub = useCallback(
-    async (input: GitHubTargetInput & { projectName?: string }) => {
+    async (
+      input: GitHubTargetInput & { projectName?: string; createIfMissingBasePath?: boolean },
+    ) => {
       const store = storeRef.current;
       const bindingStore = githubBindingStoreRef.current;
       if (!store || !bindingStore) {
@@ -632,10 +636,16 @@ function ProjectsDashboard({
         branch: input.branch,
         basePath: input.basePath,
         projectName: input.projectName,
+        createIfMissingBasePath: input.createIfMissingBasePath,
       });
       await refreshWorkspace(false);
       showToast({
-        message: `Imported "${result.meta.name}" from ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}.`,
+        message:
+          result.binding.lastCommitSha === null
+            ? `Initialized "${result.meta.name}" for empty repo ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and Push to create the first commit.`
+            : input.createIfMissingBasePath && result.binding.basePath
+              ? `Initialized "${result.meta.name}" in "${result.binding.basePath}" for ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and Push to create the folder.`
+              : `Imported "${result.meta.name}" from ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}.`,
         variant: 'success',
       });
       return result;
@@ -910,6 +920,15 @@ function ProjectsDashboard({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to="/guide"
+              title="GitHub collaboration guide"
+              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+            >
+              <BookOpen size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="hidden sm:inline">Guide</span>
+            </Link>
+
             <button
               type="button"
               onClick={() => setGithubConnectionDialogOpen(true)}

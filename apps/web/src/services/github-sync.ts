@@ -25,7 +25,7 @@ import {
   type GitHubSkippedFile,
   type GitHubTreeEntry,
 } from './github-types.js';
-import { createProjectId } from './project-actions.js';
+import { createBlankProject, createProjectId } from './project-actions.js';
 import {
   decodeProjectFileBytes,
   detectProjectEngine,
@@ -48,6 +48,7 @@ export interface GitHubSyncService {
     branch: string;
     basePath?: string;
     projectName?: string;
+    createIfMissingBasePath?: boolean;
   }): Promise<GitHubImportResult>;
   linkProject(input: {
     projectId: string;
@@ -682,6 +683,7 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
     branch: string;
     basePath?: string;
     projectName?: string;
+    createIfMissingBasePath?: boolean;
   }): Promise<GitHubImportResult> {
     const basePath = requireValidBasePath(input.basePath);
     let branch = input.branch.trim();
@@ -702,9 +704,87 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
       throw formatBindingConflictError(conflict, input.owner, input.repo, branch, basePath);
     }
 
-    const ref = await client.getBranchRef(input.owner, input.repo, branch);
+    let ref: Awaited<ReturnType<GitHubClient['getBranchRef']>>;
+    try {
+      ref = await client.getBranchRef(input.owner, input.repo, branch);
+    } catch (error) {
+      if (error instanceof GitHubApiError && error.code === 'empty_repo') {
+        const now = getNow();
+        const defaultName = basePath ? (basePath.split('/').at(-1) ?? input.repo) : input.repo;
+        const starter = await createBlankProject(1, {
+          name: input.projectName?.trim() || defaultName,
+        });
+        const meta = {
+          ...starter.meta,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const binding: GitHubRepositoryBinding = {
+          projectId: meta.id,
+          owner: input.owner,
+          repo: input.repo,
+          branch,
+          basePath,
+          lastCommitSha: null,
+          syncedHashes: {},
+          lastSyncedAt: null,
+          lastCheckedRemoteSha: null,
+        };
+        await store.saveProject({ meta, files: starter.files });
+        try {
+          await bindingStore.put(binding);
+        } catch (putError) {
+          await store.deleteProject(meta.id).catch(() => undefined);
+          throw putError;
+        }
+        return {
+          meta,
+          binding,
+          importedFiles: Object.keys(starter.files).sort(compareStrings),
+          skippedFiles: [],
+        };
+      }
+      throw error;
+    }
     const remote = await loadScopedRemoteFiles(client, input.owner, input.repo, ref.sha, basePath);
     if (!remote.basePathExists) {
+      if (input.createIfMissingBasePath && basePath) {
+        const now = getNow();
+        const defaultName = basePath.split('/').at(-1) ?? input.repo;
+        const starter = await createBlankProject(1, {
+          name: input.projectName?.trim() || defaultName,
+        });
+        const meta = {
+          ...starter.meta,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const binding: GitHubRepositoryBinding = {
+          projectId: meta.id,
+          owner: input.owner,
+          repo: input.repo,
+          branch,
+          basePath,
+          lastCommitSha: ref.sha,
+          syncedHashes: {},
+          lastSyncedAt: null,
+          ...(ref.etag ? { lastRefEtag: ref.etag } : {}),
+          lastCheckedRemoteSha: ref.sha,
+        };
+        await store.saveProject({ meta, files: starter.files });
+        try {
+          await bindingStore.put(binding);
+        } catch (putError) {
+          await store.deleteProject(meta.id).catch(() => undefined);
+          throw putError;
+        }
+        return {
+          meta,
+          binding,
+          importedFiles: Object.keys(starter.files).sort(compareStrings),
+          skippedFiles: [],
+        };
+      }
       throw new Error(`Base Path "${basePath}" was not found on branch "${branch}".`);
     }
 

@@ -1,6 +1,6 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useEffect, useState } from 'react';
 
-export type AppRoutePath = '/' | '/projects' | '/editor';
+export type AppRoutePath = '/' | '/projects' | '/editor' | '/guide';
 
 export interface RouteState {
   projectId?: string;
@@ -26,6 +26,9 @@ function normalizePath(pathname: string): AppRoutePath {
   }
   if (pathname === '/projects' || pathname === '/projects/') {
     return '/projects';
+  }
+  if (pathname === '/guide' || pathname === '/guide/') {
+    return '/guide';
   }
   return '/';
 }

@@ -16,6 +16,9 @@ const EditorPage = lazy(loadEditorPage);
 const loadProjectsPage = () => import('./pages/ProjectsPage.js');
 const ProjectsPage = lazy(loadProjectsPage);
 
+const loadGuidePage = () => import('./pages/GuidePage.js');
+const GuidePage = lazy(loadGuidePage);
+
 function readInitialTheme(): AppThemeMode {
   if (typeof window === 'undefined') return 'light';
   try {
@@ -114,7 +117,7 @@ function ProjectsLoadingSkeleton() {
 }
 
 interface RouteErrorBoundaryProps {
-  routeName: 'Editor' | 'Projects';
+  routeName: 'Editor' | 'Projects' | 'Guide';
   children: ReactNode;
   onNavigateHome: () => void;
 }
@@ -181,6 +184,12 @@ export function App() {
     });
   }, []);
 
+  const handlePrefetchGuide = useCallback(() => {
+    void loadGuidePage().catch(() => {
+      // Prefetch is opportunistic; route load will retry if needed.
+    });
+  }, []);
+
   const handleNavigateHome = useCallback(() => {
     navigate('/');
   }, []);
@@ -230,12 +239,28 @@ export function App() {
     );
   }
 
+  if (route.path === '/guide') {
+    return (
+      <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<ProjectsLoadingSkeleton />}>
+          <GuidePage
+            theme={theme}
+            onToggleTheme={handleToggleTheme}
+            onPrefetchEditor={handlePrefetchEditor}
+            onPrefetchProjects={handlePrefetchProjects}
+          />
+        </Suspense>
+      </RouteErrorBoundary>
+    );
+  }
+
   return (
     <LandingPage
       theme={theme}
       onToggleTheme={handleToggleTheme}
       onPrefetchEditor={handlePrefetchEditor}
       onPrefetchProjects={handlePrefetchProjects}
+      onPrefetchGuide={handlePrefetchGuide}
     />
   );
 }

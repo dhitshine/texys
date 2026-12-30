@@ -69,6 +69,7 @@ vi.mock('@texys/engine-wasm', () => ({
 
 import { App } from '../src/App';
 import { EditorPage } from '../src/pages/EditorPage';
+import { GuidePage } from '../src/pages/GuidePage';
 import { LandingPage, resolveLandingLinks } from '../src/pages/LandingPage';
 import { Link, navigate, useRoute } from '../src/router';
 import { createProjectStore } from '../src/store/project-db';
@@ -166,6 +167,12 @@ describe('router', () => {
     expect(screen.getByTestId('route-path')).toHaveTextContent('/projects');
 
     await act(async () => {
+      navigate('/guide');
+    });
+    expect(window.location.pathname).toBe('/guide');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/guide');
+
+    await act(async () => {
       navigate('/');
     });
     expect(window.location.pathname).toBe('/');
@@ -219,6 +226,20 @@ describe('LandingPage', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: /Lazy TeX Live 2026 Offline Cache/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /Collaborate via GitHub, without a compile server/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Read Collaboration Guide/i })).toHaveAttribute(
+      'href',
+      '/guide',
+    );
+    expect(screen.getByRole('link', { name: /Import from GitHub/i })).toHaveAttribute(
+      'href',
+      '/projects',
+    );
 
     expect(screen.getByText(/SiglumProject\/siglum/)).toBeInTheDocument();
     expect(screen.getByText(/busytex\/busytex/)).toBeInTheDocument();
@@ -248,15 +269,17 @@ describe('LandingPage', () => {
     }
   });
 
-  it('prefetches EditorPage on hover and focus of primary CTAs', async () => {
+  it('prefetches EditorPage, ProjectsPage, and GuidePage on hover and focus of primary CTAs', async () => {
     const onPrefetchEditor = vi.fn();
     const onPrefetchProjects = vi.fn();
+    const onPrefetchGuide = vi.fn();
     render(
       <LandingPage
         theme="dark"
         onToggleTheme={vi.fn()}
         onPrefetchEditor={onPrefetchEditor}
         onPrefetchProjects={onPrefetchProjects}
+        onPrefetchGuide={onPrefetchGuide}
       />,
     );
 
@@ -264,19 +287,23 @@ describe('LandingPage', () => {
     const heroCta = screen.getByRole('link', { name: /Start Writing/i });
     const footerCta = screen.getByRole('link', { name: 'Launch Editor' });
     const projectsLinks = screen.getAllByRole('link', { name: 'Projects' });
+    const guideLink = screen.getByRole('link', { name: 'Guide' });
 
     expect(projectsLinks.length).toBeGreaterThanOrEqual(1);
     for (const link of projectsLinks) {
       expect(link).toHaveAttribute('href', '/projects');
     }
+    expect(guideLink).toHaveAttribute('href', '/guide');
 
     fireEvent.pointerEnter(navCta);
     fireEvent.focus(heroCta);
     fireEvent.pointerEnter(footerCta);
     fireEvent.pointerEnter(projectsLinks[0]!);
+    fireEvent.pointerEnter(guideLink);
 
     expect(onPrefetchEditor).toHaveBeenCalledTimes(3);
     expect(onPrefetchProjects).toHaveBeenCalledTimes(1);
+    expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
   });
 
   it('toggles dark/light theme via App, updates documentElement data-theme, and persists to localStorage', async () => {
@@ -418,6 +445,7 @@ describe('Bundle isolation static guards', () => {
     const forbiddenStaticImports = [
       /from\s+['"][^'"]*EditorPage/,
       /from\s+['"][^'"]*ProjectsPage/,
+      /from\s+['"][^'"]*GuidePage/,
       /from\s+['"][^'"]*EditorPane/,
       /from\s+['"][^'"]*PdfPreviewPane/,
       /from\s+['"]@codemirror\//,
@@ -453,13 +481,68 @@ describe('Bundle isolation static guards', () => {
     expect(appSource).toMatch(/Suspense/);
   });
 
-  it('uses semantic tokens only (no raw hex color literals) in LandingPage.tsx and App.tsx', () => {
+  it('uses semantic tokens only (no raw hex color literals) in LandingPage.tsx, GuidePage.tsx, and App.tsx', () => {
     const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     const landingSource = readFileSync(resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+    const guideSource = readFileSync(resolve(process.cwd(), 'src/pages/GuidePage.tsx'), 'utf8');
     const rawHexRegex = /#[0-9a-fA-F]{3,8}\b/;
 
     expect(appSource).not.toMatch(rawHexRegex);
     expect(landingSource).not.toMatch(rawHexRegex);
+    expect(guideSource).not.toMatch(rawHexRegex);
+  });
+});
+
+describe('GuidePage', () => {
+  it('renders the full GitHub collaboration tutorial with strict heading hierarchy, zero emojis, and valid PAT links', () => {
+    const { container } = render(<GuidePage theme="light" onToggleTheme={vi.fn()} />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      /Collaborate on LaTeX projects with GitHub/i,
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: /1\. Create and connect a GitHub PAT/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /4\. Organizing papers with Base Path/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: /5\. Resolving Conflict Copies/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: /6\. Ignore-and-Preserve & WebDAV coexistence/i,
+      }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: /GitHub Fine-grained tokens/i })).toHaveAttribute(
+      'href',
+      'https://github.com/settings/personal-access-tokens/new',
+    );
+    expect(screen.getByRole('link', { name: /GitHub Classic tokens/i })).toHaveAttribute(
+      'href',
+      'https://github.com/settings/tokens/new?scopes=repo&description=TeXys',
+    );
+
+    const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+    expect(headings.filter((el) => el.tagName === 'H1')).toHaveLength(1);
+    let previousLevel = 0;
+    for (const heading of headings) {
+      const level = Number.parseInt(heading.tagName.slice(1), 10);
+      expect(level).toBeLessThanOrEqual(previousLevel + 1);
+      previousLevel = level;
+    }
+
+    expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
+
+    for (const control of container.querySelectorAll('button, a')) {
+      const text = (control.textContent ?? '').trim();
+      if (!text) {
+        const label = control.getAttribute('aria-label')?.trim() ?? '';
+        expect(label.length).toBeGreaterThan(0);
+      }
+    }
   });
 });
 

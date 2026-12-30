@@ -1,4 +1,5 @@
 import {
+  ArrowSquareOut,
   ArrowsClockwise,
   CloudArrowUp,
   GitBranch,
@@ -22,12 +23,13 @@ import {
   parseGitHubTargetUrl,
   resolveTreeTailAgainstBranches,
 } from '../services/github-config';
-import type {
-  GitHubBranchSummary,
-  GitHubConnectionConfig,
-  GitHubImportResult,
-  GitHubRepoSummary,
-  GitHubSkippedFile,
+import {
+  GitHubApiError,
+  type GitHubBranchSummary,
+  type GitHubConnectionConfig,
+  type GitHubImportResult,
+  type GitHubRepoSummary,
+  type GitHubSkippedFile,
 } from '../services/github-types';
 import { GitHubConnectionForm, type GitHubConnectionFormProps } from './GitHubConnectionForm';
 
@@ -48,7 +50,7 @@ export interface ImportGitHubDialogProps {
   onListRepos: () => Promise<GitHubRepoSummary[]>;
   onListBranches: (owner: string, repo: string) => Promise<GitHubBranchSummary[]>;
   onImport: (
-    input: GitHubTargetInput & { projectName?: string },
+    input: GitHubTargetInput & { projectName?: string; createIfMissingBasePath?: boolean },
   ) => Promise<GitHubImportResult | undefined> | Promise<void> | GitHubImportResult | void;
   onOpenExistingProject?: (projectId: string) => void;
 }
@@ -95,6 +97,21 @@ function formatSkipReason(reason: GitHubSkippedFile['reason']): string {
   return reason === 'lfs' ? 'LFS pointer' : '> 10 MB';
 }
 
+const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
+
+function extractMissingBasePath(error: unknown): string | null {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = message.match(/^Base Path "([^"]+)" was not found on branch /);
+  return match?.[1] ?? null;
+}
+
+function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
+  return (
+    (error instanceof GitHubApiError && error.code === 'not_found') ||
+    /not found, or is inaccessible with your current PAT/i.test(formattedMessage)
+  );
+}
+
 export function ImportGitHubDialog({
   open,
   connection,
@@ -126,6 +143,8 @@ export function ImportGitHubDialog({
   const [importing, setImporting] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
   const [conflictProjectId, setConflictProjectId] = useState<string | null>(null);
+  const [missingBasePath, setMissingBasePath] = useState<string | null>(null);
+  const [showManagePatLink, setShowManagePatLink] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [skippedWarnings, setSkippedWarnings] = useState<GitHubSkippedFile[]>([]);
 
@@ -197,6 +216,8 @@ export function ImportGitHubDialog({
       setImporting(false);
       setAlert(null);
       setConflictProjectId(null);
+      setMissingBasePath(null);
+      setShowManagePatLink(false);
       setStatus(null);
       setSkippedWarnings([]);
       activeRawTreeTailRef.current = null;
@@ -425,6 +446,8 @@ export function ImportGitHubDialog({
     setUrlInput(selected.htmlUrl);
     setAlert(null);
     setConflictProjectId(null);
+    setMissingBasePath(null);
+    setShowManagePatLink(false);
     setStatus(null);
     setSkippedWarnings([]);
     fetchBranchesFor(selected.owner, selected.name, null, selected.defaultBranch);
@@ -442,10 +465,12 @@ export function ImportGitHubDialog({
       .finally(() => setLoadingRepos(false));
   }
 
-  async function handleImport() {
+  async function handleImport(createIfMissingBasePath = false) {
     if (importing) return;
     setAlert(null);
     setConflictProjectId(null);
+    setMissingBasePath(null);
+    setShowManagePatLink(false);
     setStatus(null);
     setSkippedWarnings([]);
 
@@ -458,10 +483,6 @@ export function ImportGitHubDialog({
       setAlert('Enter a GitHub repository URL or owner and repository name.');
       return;
     }
-    if (!cleanBranch) {
-      setAlert('Enter a branch name.');
-      return;
-    }
     const normalizedBase = normalizeBasePath(basePath);
     if (normalizedBase.basePath === null) {
       setAlert(normalizedBase.error ?? 'Invalid Base Path.');
@@ -471,24 +492,37 @@ export function ImportGitHubDialog({
     clearBranchDebounce();
     setImporting(true);
     try {
-      const payload: GitHubTargetInput & { projectName?: string } = {
+      const payload: GitHubTargetInput & {
+        projectName?: string;
+        createIfMissingBasePath?: boolean;
+      } = {
         owner: cleanOwner,
         repo: cleanRepo,
         branch: cleanBranch,
         basePath: normalizedBase.basePath,
         ...(cleanName ? { projectName: cleanName } : {}),
+        ...(createIfMissingBasePath ? { createIfMissingBasePath: true } : {}),
       };
       const result = await onImport(payload);
       const warned = result ? getWarnedSkippedFiles(result.skippedFiles) : [];
       setSkippedWarnings(warned);
       setStatus(
-        warned.length > 0
-          ? `Imported with ${warned.length} skipped file${warned.length === 1 ? '' : 's'}.`
-          : 'Repository imported.',
+        result?.binding.lastCommitSha === null
+          ? 'Initialized starter project from empty repository — open it and Push to create the first commit.'
+          : createIfMissingBasePath && result?.binding.basePath
+            ? `Initialized starter project in "${result.binding.basePath}" — open it and Push to create the folder on GitHub.`
+            : warned.length > 0
+              ? `Imported with ${warned.length} skipped file${warned.length === 1 ? '' : 's'}.`
+              : 'Repository imported.',
       );
     } catch (error) {
-      setAlert(formatGitHubErrorMessage(error));
+      const formatted = formatGitHubErrorMessage(error);
+      setAlert(formatted);
       setConflictProjectId(extractConflictProjectId(error));
+      setMissingBasePath(
+        !createIfMissingBasePath && connection ? extractMissingBasePath(error) : null,
+      );
+      setShowManagePatLink(Boolean(connection) && isNotFoundGitHubError(error, formatted));
     } finally {
       setImporting(false);
     }
@@ -635,6 +669,21 @@ export function ImportGitHubDialog({
                 </button>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">
+                Import an existing repository or initialize an empty one.
+              </p>
+              <a
+                href="https://github.com/new"
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+              >
+                <span>Create new repo on GitHub</span>
+                <ArrowSquareOut size={12} aria-hidden="true" />
+              </a>
+            </div>
 
             <div className="flex flex-col gap-1">
               <label htmlFor={urlId} className="text-xs font-medium text-foreground">
@@ -827,6 +876,7 @@ export function ImportGitHubDialog({
                   onChange={(event) => {
                     activeRawTreeTailRef.current = null;
                     setBasePath(event.target.value);
+                    setMissingBasePath(null);
                   }}
                   disabled={importing}
                   className={`${fieldClass} font-mono`}
@@ -862,6 +912,31 @@ export function ImportGitHubDialog({
                   >
                     Open existing project
                   </button>
+                )}
+                {missingBasePath && connection && (
+                  <button
+                    type="button"
+                    disabled={importing}
+                    onClick={() => void handleImport(true)}
+                    className={`${secondaryButtonClass} self-start`}
+                  >
+                    Create starter project in &quot;{missingBasePath}&quot;
+                  </button>
+                )}
+                {showManagePatLink && connection && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                    <a
+                      href={MANAGE_PAT_REPOS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                    >
+                      <span>Manage PAT repositories on GitHub</span>
+                      <ArrowSquareOut size={12} aria-hidden="true" />
+                    </a>
+                    .
+                  </p>
                 )}
               </div>
             )}

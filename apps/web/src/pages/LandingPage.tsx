@@ -1,16 +1,21 @@
 import {
+  ArrowRight,
   ArrowSquareOut,
+  ArrowsClockwise,
   BookOpen,
   CheckCircle,
   Clock,
   Crosshair,
   FileCode,
   Folder,
+  GitBranch,
   GithubLogo,
+  Key,
   Lightning,
   Minus,
   Moon,
   Play,
+  ShieldCheck,
   SpinnerGap,
   Sun,
   TextAa,
@@ -26,6 +31,7 @@ export interface LandingPageProps {
   onToggleTheme: () => void;
   onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
+  onPrefetchGuide?: () => void;
 }
 
 type CellTone = 'good' | 'neutral' | 'limited';
@@ -370,6 +376,12 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
     local: { text: 'Your disk', tone: 'good' },
   },
   {
+    capability: 'GitHub & team workflow',
+    texys: { text: 'Free per-project GitHub Push/Pull & branches', tone: 'good' },
+    overleaf: { text: 'Git sync requires paid plan', tone: 'limited' },
+    local: { text: 'Full local Git CLI', tone: 'good' },
+  },
+  {
     capability: 'ZIP import and export',
     texys: { text: 'Import and export .zip', tone: 'good' },
     overleaf: { text: 'Import and export', tone: 'good' },
@@ -414,8 +426,31 @@ const STUDIO_HIGHLIGHTS = [
   },
   {
     icon: UploadSimple,
-    title: 'ZIP Import and Local Storage',
-    body: 'Drop a multi-file .zip archive to import it into IndexedDB. Root folders are unwrapped and the engine is detected. Export the project as .zip or PDF anytime.',
+    title: 'ZIP, WebDAV & GitHub Sync',
+    body: 'Import .zip archives into IndexedDB, mirror personal projects via optional WebDAV, or bind papers directly to GitHub repos and subfolders with zero server lock-in.',
+  },
+] as const;
+
+const COLLAB_WORKFLOW_STEPS = [
+  {
+    icon: Key,
+    title: 'Connect a GitHub PAT or import public repos',
+    body: 'Generate a Fine-grained PAT (Contents: Read and write) or Classic PAT via built-in setup links. Public repositories import read-only with no token.',
+  },
+  {
+    icon: GitBranch,
+    title: 'Bind a whole repo or a subfolder Base Path',
+    body: 'Sync a dedicated paper repository, target paper/ inside a code monorepo, or keep cv/ and cover-letter/ separate in one personal repo.',
+  },
+  {
+    icon: ArrowsClockwise,
+    title: 'Branch, review diffs, and Push atomic commits',
+    body: 'Create feature branches carrying your local edits, inspect Added/Modified/Deleted files before committing, and review Pull Requests on GitHub.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Conflict-safe Pull & Ignore-and-Preserve',
+    body: 'Diverged edits become local Conflict Copies (Push stays blocked until resolved). CI workflows, .gitignore, submodules, and LFS files are never deleted.',
   },
 ] as const;
 
@@ -715,6 +750,7 @@ export function LandingPage({
   onToggleTheme,
   onPrefetchEditor,
   onPrefetchProjects,
+  onPrefetchGuide,
 }: LandingPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const benchmarkRef = useRef<HTMLDivElement>(null);
@@ -823,6 +859,12 @@ export function LandingPage({
               Compare
             </a>
             <a
+              href="#collab"
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+            >
+              GitHub Sync
+            </a>
+            <a
               href="#studio"
               className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
             >
@@ -834,6 +876,14 @@ export function LandingPage({
             >
               Self-Host
             </a>
+            <Link
+              to="/guide"
+              onPointerEnter={() => onPrefetchGuide?.()}
+              onFocus={() => onPrefetchGuide?.()}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-primary hover:text-foreground ${focusRingClass}`}
+            >
+              Guide
+            </Link>
             <Link
               to="/projects"
               onPointerEnter={() => onPrefetchProjects?.()}
@@ -1127,6 +1177,68 @@ export function LandingPage({
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="collab" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
+          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
+            <div className="lg:col-span-5">
+              <h2 className="font-[family-name:var(--font-display)] text-4xl font-normal leading-tight tracking-[-0.02em] text-foreground sm:text-5xl">
+                Collaborate via GitHub, without a compile server.
+              </h2>
+              <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
+                Bind each paper to a standard GitHub repository or subfolder. Co-authors work on
+                branches, review Pull Requests on GitHub, and compile locally in WebAssembly — with
+                no proprietary files added to your repo.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link
+                  to="/guide"
+                  onPointerEnter={() => onPrefetchGuide?.()}
+                  onFocus={() => onPrefetchGuide?.()}
+                  className={`texys-press-btn inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 text-xs font-semibold text-on-accent hover:opacity-95 ${focusRingClass}`}
+                >
+                  <BookOpen size={15} aria-hidden="true" />
+                  <span>Read Collaboration Guide</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+
+                <Link
+                  to="/projects"
+                  onPointerEnter={() => onPrefetchProjects?.()}
+                  onFocus={() => onPrefetchProjects?.()}
+                  className={`texys-press-btn inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-primary ${focusRingClass}`}
+                >
+                  <GitBranch size={15} aria-hidden="true" />
+                  <span>Import from GitHub</span>
+                </Link>
+              </div>
+            </div>
+
+            <div className="divide-y divide-border-subtle lg:col-span-7">
+              {COLLAB_WORKFLOW_STEPS.map((step, index) => {
+                const Icon = step.icon;
+                return (
+                  <article
+                    key={step.title}
+                    className="flex items-start gap-4 py-5 first:pt-0 last:pb-0"
+                  >
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-card text-accent-foreground">
+                      <Icon size={17} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold tracking-tight text-foreground">
+                        {index + 1}. {step.title}
+                      </h3>
+                      <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                        {step.body}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </div>
         </section>

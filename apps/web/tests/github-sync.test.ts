@@ -1653,4 +1653,84 @@ describe('github-sync branches, status, and unlink', () => {
       message: expect.stringMatching(/Base Path.*not found/i),
     });
   });
+
+  it('imports an empty repository by seeding a starter project ready for first Push bootstrap', async () => {
+    const { store, bindingStore, client, service } = setup();
+    client.emptyRepo = true;
+
+    const imported = await service.importRepository({
+      owner: 'octocat',
+      repo: 'brand-new-paper',
+      branch: '',
+      basePath: 'paper',
+    });
+
+    expect(imported.meta.name).toBe('paper');
+    expect(imported.importedFiles).toEqual(['main.tex']);
+    expect(imported.binding).toMatchObject({
+      owner: 'octocat',
+      repo: 'brand-new-paper',
+      branch: 'main',
+      basePath: 'paper',
+      lastCommitSha: null,
+      syncedHashes: {},
+    });
+
+    const saved = await store.getProject(imported.meta.id);
+    expect(saved?.files['main.tex']).toBeDefined();
+    expect(await bindingStore.get(imported.meta.id)).toEqual(imported.binding);
+
+    const pushed = await service.pushProject(imported.meta.id, 'Initial paper commit');
+    expect(pushed.commitSha).toBeTruthy();
+    expect(client.putContentsCalls).toHaveLength(1);
+    expect(client.putContentsCalls[0]?.repoPath).toBe('paper/main.tex');
+  });
+
+  it('creates a starter project for a missing Base Path when createIfMissingBasePath is true and pushes without touching other folders', async () => {
+    const { store, bindingStore, client, service } = setup();
+    const headSha = client.seedBranch('main', {
+      'README.md': '# Personal LaTeX Vault',
+      'cv/cv.tex': '\\documentclass{article}\\begin{document}CV\\end{document}',
+    });
+
+    await expect(
+      service.importRepository({
+        owner: 'octocat',
+        repo: 'latex-vault',
+        branch: 'main',
+        basePath: 'paper',
+      }),
+    ).rejects.toThrow('Base Path "paper" was not found on branch "main".');
+
+    const created = await service.importRepository({
+      owner: 'octocat',
+      repo: 'latex-vault',
+      branch: 'main',
+      basePath: 'paper',
+      createIfMissingBasePath: true,
+    });
+
+    expect(created.meta.name).toBe('paper');
+    expect(created.importedFiles).toEqual(['main.tex']);
+    expect(created.binding).toMatchObject({
+      owner: 'octocat',
+      repo: 'latex-vault',
+      branch: 'main',
+      basePath: 'paper',
+      lastCommitSha: headSha,
+      syncedHashes: {},
+      lastSyncedAt: null,
+    });
+
+    const saved = await store.getProject(created.meta.id);
+    expect(saved?.files['main.tex']).toBeDefined();
+    expect(await bindingStore.get(created.meta.id)).toEqual(created.binding);
+
+    const pushed = await service.pushProject(created.meta.id, 'Add paper starter');
+    expect(pushed.commitSha).not.toBe(headSha);
+    const remoteFiles = client.getBranchFiles('main');
+    expect(remoteFiles['README.md']).toBeDefined();
+    expect(remoteFiles['cv/cv.tex']).toBeDefined();
+    expect(remoteFiles['paper/main.tex']).toBeDefined();
+  });
 });

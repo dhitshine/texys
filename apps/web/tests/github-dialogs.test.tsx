@@ -17,13 +17,14 @@ import {
   ImportGitHubDialog,
   type ImportGitHubDialogProps,
 } from '../src/components/ImportGitHubDialog';
-import type {
-  GitHubBranchSummary,
-  GitHubConnectionConfig,
-  GitHubImportResult,
-  GitHubPullResult,
-  GitHubRepoSummary,
-  GitHubRepositoryBinding,
+import {
+  GitHubApiError,
+  type GitHubBranchSummary,
+  type GitHubConnectionConfig,
+  type GitHubImportResult,
+  type GitHubPullResult,
+  type GitHubRepoSummary,
+  type GitHubRepositoryBinding,
 } from '../src/services/github-types';
 import type { ProjectData } from '../src/store/project-db';
 
@@ -249,6 +250,9 @@ describe('GitHubConnectionForm', () => {
     );
     expect(classicLink).toHaveAttribute('target', '_blank');
     expect(classicLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(
+      screen.getByRole('link', { name: /Read full GitHub collaboration guide/i }),
+    ).toHaveAttribute('href', '/guide');
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -488,6 +492,127 @@ describe('ImportGitHubDialog', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('shows Create new repo on GitHub shortcut and reports empty-repo initialization', async () => {
+    const user = userEvent.setup();
+    const emptyResult: GitHubImportResult = {
+      meta: CLEAN_PROJECT.meta,
+      binding: { ...BINDING, lastCommitSha: null, syncedHashes: {} },
+      importedFiles: ['main.tex'],
+      skippedFiles: [],
+    };
+    const onImport = vi.fn().mockResolvedValue(emptyResult);
+    renderImportDialog({
+      connection: CONNECTION,
+      onListBranches: vi.fn().mockResolvedValue([]),
+      onImport,
+    });
+
+    const createRepoLink = screen.getByRole('link', { name: /Create new repo on GitHub/i });
+    expect(createRepoLink).toHaveAttribute('href', 'https://github.com/new');
+    expect(createRepoLink).toHaveAttribute('target', '_blank');
+    expect(createRepoLink).toHaveAttribute('rel', 'noopener noreferrer');
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/alice/brand-new' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+
+    await waitFor(() =>
+      expect(onImport).toHaveBeenCalledWith({
+        owner: 'alice',
+        repo: 'brand-new',
+        branch: '',
+        basePath: '',
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/empty repository/i);
+  });
+
+  it('offers one-click starter creation when Base Path is missing and PAT is connected', async () => {
+    const user = userEvent.setup();
+    const createdResult: GitHubImportResult = {
+      meta: CLEAN_PROJECT.meta,
+      binding: { ...BINDING, basePath: 'paper', lastSyncedAt: null, syncedHashes: {} },
+      importedFiles: ['main.tex'],
+      skippedFiles: [],
+    };
+    const onImport = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Base Path "paper" was not found on branch "main".'))
+      .mockResolvedValueOnce(createdResult);
+
+    const { unmount } = renderImportDialog({ connection: CONNECTION, onImport });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
+    });
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Base Path "paper" was not found on branch "main".',
+      ),
+    );
+    const createBtn = screen.getByRole('button', { name: 'Create starter project in "paper"' });
+    await user.click(createBtn);
+
+    await waitFor(() =>
+      expect(onImport).toHaveBeenLastCalledWith({
+        owner: 'lab-ai',
+        repo: 'icml-2026',
+        branch: 'main',
+        basePath: 'paper',
+        createIfMissingBasePath: true,
+      }),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(/Initialized starter project in "paper"/i);
+
+    unmount();
+
+    // Disconnected (read-only) mode should not offer creating a remote folder
+    const readOnlyImport = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Base Path "paper" was not found on branch "main".'));
+    renderImportDialog({ connection: null, onImport: readOnlyImport });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Base Path "paper" was not found on branch "main".',
+      ),
+    );
+    expect(screen.queryByRole('button', { name: /Create starter project in "paper"/i })).toBeNull();
+  });
+
+  it('shows Manage PAT repositories shortcut on 404 when PAT is connected', async () => {
+    const user = userEvent.setup();
+    const onImport = vi
+      .fn()
+      .mockRejectedValueOnce(new GitHubApiError('Not Found', { status: 404, code: 'not_found' }));
+
+    renderImportDialog({ connection: CONNECTION, onImport });
+
+    fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
+      target: { value: 'https://github.com/alice/private-new' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Import repository' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(/inaccessible with your current PAT/i),
+    );
+    const manageLink = screen.getByRole('link', { name: /Manage PAT repositories on GitHub/i });
+    expect(manageLink).toHaveAttribute(
+      'href',
+      'https://github.com/settings/personal-access-tokens',
+    );
+    expect(manageLink).toHaveAttribute('target', '_blank');
+    expect(manageLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('debounces URL-triggered onListBranches, caches branch lists per owner/repo, and bypasses cache on Refresh', async () => {

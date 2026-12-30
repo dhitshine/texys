@@ -1,5 +1,6 @@
 import {
   ArrowSquareOut,
+  BookOpen,
   CaretDown,
   CaretRight,
   Check,
@@ -7,6 +8,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { Link } from '../router';
 import { formatGitHubErrorMessage } from '../services/github-config';
 import type { GitHubConnectionConfig } from '../services/github-types';
 
@@ -225,6 +227,13 @@ export function GitHubConnectionForm({
                 generate the <span className="font-mono text-foreground">ghp_...</span> token, paste
                 it below, and click <strong className="font-medium text-foreground">Save</strong>.
               </p>
+            </div>
+
+            <div className="border-t border-border-subtle pt-2">
+              <Link to="/guide" className={externalLinkClass}>
+                <BookOpen size={12} aria-hidden="true" />
+                <span>Read full GitHub collaboration guide</span>
+              </Link>
             </div>
           </div>
         )}
