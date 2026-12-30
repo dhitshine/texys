@@ -1,0 +1,185 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+import {
+  isValidProvisionedDir,
+  PINNED_RELEASE,
+  provisionTexam,
+  REQUIRED_FILES,
+} from './fetch-texam.mjs';
+
+function sha256Hex(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function createTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function writeSyntheticTexamDist(dir, release = PINNED_RELEASE) {
+  fs.mkdirSync(path.join(dir, 'formats'), { recursive: true });
+
+  const makeEntry = (relPath, content) => {
+    const buf = Buffer.from(content, 'utf8');
+    fs.writeFileSync(path.join(dir, relPath), buf);
+    return { path: relPath, bytes: buf.byteLength, sha256: sha256Hex(buf) };
+  };
+
+  const modules = {};
+  for (const prog of ['pdftex', 'xetex', 'xdvipdfmx', 'bibtex8']) {
+    modules[prog] = {
+      wasm: makeEntry(`${prog}.wasm`, `wasm:${prog}:${release}`),
+      js: makeEntry(`${prog}.mjs`, `export default () => ({ prog: '${prog}' });\n`),
+    };
+    fs.writeFileSync(path.join(dir, `${prog}.wasm.br`), 'compressed-br');
+    fs.writeFileSync(path.join(dir, `${prog}.wasm.gz`), 'compressed-gz');
+  }
+
+  const formats = {
+    pdflatex: {
+      engine: 'pdftex',
+      mountPath: '/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex.fmt',
+      ...makeEntry('formats/pdflatex.fmt', `fmt:pdflatex:${release}`),
+    },
+    xelatex: {
+      engine: 'xetex',
+      mountPath: '/texlive/texmf-dist/texmf-var/web2c/xetex/xelatex.fmt',
+      ...makeEntry('formats/xelatex.fmt', `fmt:xelatex:${release}`),
+    },
+  };
+
+  const manifest = {
+    schemaVersion: 1,
+    release,
+    provenance: {
+      macroSnapshotId: 'tl2026-0cc2592f50103429',
+    },
+    modules,
+    formats,
+  };
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
+test('skips provisioning when VITE_TEXYS_TEXAM_URL points to an external http(s) origin', async () => {
+  const root = createTempDir('texam-fetch-ext-');
+  const targetDir = path.join(root, 'public/texam');
+  let fetched = false;
+
+  try {
+    const res = await provisionTexam({
+      targetDir,
+      env: { VITE_TEXYS_TEXAM_URL: 'https://cdn.example/texam' },
+      fetchTarball: async () => {
+        fetched = true;
+        return new Uint8Array();
+      },
+    });
+    assert.equal(res.status, 'skipped-external');
+    assert.equal(fetched, false);
+    assert.equal(fs.existsSync(targetDir), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('provisions from TEXAM_LOCAL_DIR and verifies all 11 files without copying .br/.gz', async () => {
+  const root = createTempDir('texam-fetch-local-');
+  const srcDir = path.join(root, 'src-dist');
+  const targetDir = path.join(root, 'public/texam');
+
+  try {
+    writeSyntheticTexamDist(srcDir);
+    const res = await provisionTexam({
+      targetDir,
+      env: { TEXAM_LOCAL_DIR: srcDir },
+    });
+    assert.equal(res.status, 'copied-local');
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), true);
+
+    for (const relPath of REQUIRED_FILES) {
+      assert.equal(fs.existsSync(path.join(targetDir, relPath)), true, `missing ${relPath}`);
+    }
+    assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.br')), false);
+    assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.gz')), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('skips download when targetDir already matches pinned release and all SHA-256 digests', async () => {
+  const root = createTempDir('texam-fetch-cached-');
+  const targetDir = path.join(root, 'public/texam');
+  let fetched = false;
+
+  try {
+    writeSyntheticTexamDist(targetDir);
+    const res = await provisionTexam({
+      targetDir,
+      env: {},
+      fetchTarball: async () => {
+        fetched = true;
+        return new Uint8Array();
+      },
+    });
+    assert.equal(res.status, 'up-to-date');
+    assert.equal(fetched, false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('re-provisions atomically when an existing file in targetDir is corrupt or missing', async () => {
+  const root = createTempDir('texam-fetch-corrupt-');
+  const srcDir = path.join(root, 'src-dist');
+  const targetDir = path.join(root, 'public/texam');
+
+  try {
+    writeSyntheticTexamDist(srcDir);
+    writeSyntheticTexamDist(targetDir);
+
+    const wasmPath = path.join(targetDir, 'pdftex.wasm');
+    const bytes = fs.readFileSync(wasmPath);
+    bytes[0] ^= 0xff;
+    fs.writeFileSync(wasmPath, bytes);
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), false);
+
+    const res = await provisionTexam({
+      targetDir,
+      env: { TEXAM_LOCAL_DIR: srcDir },
+    });
+    assert.equal(res.status, 'copied-local');
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('rejects tarball when SHA-256 does not match expectedTarballSha256 and preserves targetDir', async () => {
+  const root = createTempDir('texam-fetch-badsha-');
+  const targetDir = path.join(root, 'public/texam');
+
+  try {
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.writeFileSync(path.join(targetDir, 'sentinel.txt'), 'keep');
+
+    await assert.rejects(
+      () =>
+        provisionTexam({
+          targetDir,
+          env: {},
+          expectedTarballSha256: '0'.repeat(64),
+          fetchTarball: async () => new Uint8Array(Buffer.from('not-the-right-tarball')),
+        }),
+      /sha-?256|checksum/i,
+    );
+
+    assert.equal(fs.readFileSync(path.join(targetDir, 'sentinel.txt'), 'utf8'), 'keep');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
