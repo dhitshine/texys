@@ -119,6 +119,10 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: '@',
+        replacement: fileURLToPath(new URL('./src', import.meta.url)),
+      },
+      {
         find: /^blake3-wasm(\/.*)?$/,
         replacement: fileURLToPath(
           new URL('../../packages/engine-wasm/src/blake3-disabled.ts', import.meta.url),

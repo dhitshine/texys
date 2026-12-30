@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -821,5 +821,61 @@ describe('Design tokens WCAG AA contrast', () => {
         expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+function collectSourceFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectSourceFiles(fullPath));
+    } else if (entry.isFile() && /\.(?:ts|tsx)$/.test(entry.name)) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+describe('shadcn/ui semantic token collision guard', () => {
+  it('never pairs bg-accent with text-accent-foreground on any line or variant string in src/components/ui', () => {
+    const uiDir = resolve(process.cwd(), 'src/components/ui');
+    expect(existsSync(uiDir), 'src/components/ui directory must exist').toBe(true);
+    const files = collectSourceFiles(uiDir);
+    expect(files.length, 'src/components/ui must contain component files').toBeGreaterThan(0);
+
+    const bgAccentPattern = /(?<![\w-])(?:[\w./[\]:-]+:)?bg-accent(?:\/[\w.[\]-]+)?(?![\w-])/;
+    const textAccentFgPattern =
+      /(?<![\w-])(?:[\w./[\]:-]+:)?text-accent-foreground(?:\/[\w.[\]-]+)?(?![\w-])/;
+    const stringLiteralPattern =
+      /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
+
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const content = readFileSync(file, 'utf8');
+      const rel = relative(process.cwd(), file);
+
+      content.split(/\r?\n/).forEach((line, index) => {
+        if (bgAccentPattern.test(line) && textAccentFgPattern.test(line)) {
+          violations.push(`${rel}:${index + 1}: ${line.trim()}`);
+        }
+      });
+
+      for (const match of content.matchAll(stringLiteralPattern)) {
+        const literal = match[1] ?? match[2] ?? match[3] ?? '';
+        if (bgAccentPattern.test(literal) && textAccentFgPattern.test(literal)) {
+          const lineNo = content.slice(0, match.index ?? 0).split(/\r?\n/).length;
+          violations.push(
+            `${rel}:${lineNo}: string literal ${literal.replace(/\s+/g, ' ').trim()}`,
+          );
+        }
+      }
+    }
+
+    expect(
+      violations,
+      `Found bg-accent + text-accent-foreground collisions:\n${violations.join('\n')}`,
+    ).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 import { ArrowLeft, Lightning } from '@phosphor-icons/react';
+import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
 import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
@@ -8,7 +9,7 @@ export type AppThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'texys-theme';
 const THEME_VERSION_KEY = 'texys-theme-v';
-const CURRENT_THEME_VERSION = '2';
+const CURRENT_THEME_VERSION = '3';
 
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
@@ -20,16 +21,16 @@ const loadGuidePage = () => import('./pages/GuidePage.js');
 const GuidePage = lazy(loadGuidePage);
 
 function readInitialTheme(): AppThemeMode {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   try {
     if (window.localStorage.getItem(THEME_VERSION_KEY) !== CURRENT_THEME_VERSION) {
       window.localStorage.setItem(THEME_VERSION_KEY, CURRENT_THEME_VERSION);
-      window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
-      return 'light';
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+      return 'dark';
     }
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
   } catch {
-    return 'light';
+    return 'dark';
   }
 }
 
@@ -208,8 +209,10 @@ export function App() {
     }
   }, [route.path]);
 
+  let content: ReactNode;
+
   if (route.path === '/projects') {
-    return (
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Projects" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<ProjectsLoadingSkeleton />}>
           <ProjectsPage
@@ -221,10 +224,8 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  }
-
-  if (route.path === '/editor') {
-    return (
+  } else if (route.path === '/editor') {
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Editor" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<EditorLoadingSkeleton />}>
           <EditorPage
@@ -237,10 +238,8 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  }
-
-  if (route.path === '/guide') {
-    return (
+  } else if (route.path === '/guide') {
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<ProjectsLoadingSkeleton />}>
           <GuidePage
@@ -252,15 +251,21 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
+  } else {
+    content = (
+      <LandingPage
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onPrefetchEditor={handlePrefetchEditor}
+        onPrefetchProjects={handlePrefetchProjects}
+        onPrefetchGuide={handlePrefetchGuide}
+      />
+    );
   }
 
   return (
-    <LandingPage
-      theme={theme}
-      onToggleTheme={handleToggleTheme}
-      onPrefetchEditor={handlePrefetchEditor}
-      onPrefetchProjects={handlePrefetchProjects}
-      onPrefetchGuide={handlePrefetchGuide}
-    />
+    <LazyMotion features={domAnimation} strict>
+      <MotionConfig reducedMotion="user">{content}</MotionConfig>
+    </LazyMotion>
   );
 }

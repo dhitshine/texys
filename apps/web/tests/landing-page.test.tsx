@@ -306,19 +306,38 @@ describe('LandingPage', () => {
     expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
   });
 
-  it('toggles dark/light theme via App, updates documentElement data-theme, and persists to localStorage', async () => {
+  it('toggles dark/light theme via App, defaults to dark on theme v3, and persists to localStorage', async () => {
     const user = userEvent.setup();
     render(<App />);
 
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+    expect(window.localStorage.getItem('texys-theme-v')).toBe('3');
+
+    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(window.localStorage.getItem('texys-theme')).toBe('light');
 
     await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Switch to light theme' }));
+  it('migrates legacy theme v2 light once to dark on v3 while preserving explicit v3 light choice', () => {
+    window.localStorage.setItem('texys-theme-v', '2');
+    window.localStorage.setItem('texys-theme', 'light');
+
+    const { unmount } = render(<App />);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(window.localStorage.getItem('texys-theme-v')).toBe('3');
+    expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+    unmount();
+
+    window.localStorage.setItem('texys-theme-v', '3');
+    window.localStorage.setItem('texys-theme', 'light');
+    render(<App />);
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem('texys-theme-v')).toBe('3');
     expect(window.localStorage.getItem('texys-theme')).toBe('light');
   });
 
