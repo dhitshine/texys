@@ -5,6 +5,8 @@ import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { strToU8, zipSync } from 'fflate';
+import { domMax, LazyMotion, MotionConfig } from 'motion/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('pdfjs-dist', () => ({
@@ -75,6 +77,27 @@ import { Link, navigate, useRoute } from '../src/router';
 import { createProjectStore } from '../src/store/project-db';
 
 const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
+
+function renderWithMotion(ui: ReactNode) {
+  return render(
+    <LazyMotion features={domMax} strict>
+      <MotionConfig reducedMotion="user">{ui}</MotionConfig>
+    </LazyMotion>,
+  );
+}
+
+function stubReducedMotion(matches: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('prefers-reduced-motion: reduce') ? matches : false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: () => false,
+  }));
+}
 
 function installMemoryLocalStorage(): void {
   const store = new Map<string, string>();
@@ -182,29 +205,36 @@ describe('router', () => {
 });
 
 describe('LandingPage', () => {
-  it('renders TeXys slogan hero, interactive stage tabs, speed comparison, and self-host footer with zero emojis and strict heading hierarchy', async () => {
+  it('renders TeXys split hero, AutoTypingStage tabs, metric strip, comparison table, and self-host footer with zero emojis and strict heading hierarchy', async () => {
     const user = userEvent.setup();
-    const { container } = render(
+    const { container } = renderWithMotion(
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('TeXys — a fast LaTeX editor in your browser.');
+    expect(h1).toHaveTextContent('TeXys typeset fast, right in your browser.');
 
     expect(screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i)).toBeInTheDocument();
-    expect(screen.getByText('180 ms')).toBeInTheDocument();
-    expect(screen.getByText('cached .fmt')).toBeInTheDocument();
+    expect(screen.getAllByText('0.6 s').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('2× crisp')).toBeInTheDocument();
+    expect(screen.getByText('0 timeouts')).toBeInTheDocument();
 
-    // Interactive workspace stage switches cleanly between scenarios
-    await user.click(screen.getByRole('tab', { name: 'XeLaTeX Fonts' }));
-    expect(screen.getByRole('tab', { name: 'XeLaTeX Fonts' })).toHaveAttribute(
+    // AutoTypingStage switches cleanly between pdfLaTeX, XeLaTeX, and SyncTeX
+    expect(screen.getByRole('tab', { name: 'pdfLaTeX' })).toHaveAttribute('aria-selected', 'true');
+    expect(container.querySelector('textarea')).toBeNull();
+    expect(container.textContent).not.toMatch(/Drag the center divider/i);
+
+    await user.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
+    expect(screen.getByRole('tab', { name: 'XeLaTeX' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/Unicode Typography with Project Fonts/)).toBeInTheDocument();
+
+    const stage = screen.getByRole('region', { name: /TeXys live compilation preview/i });
+    await user.click(within(stage).getByRole('tab', { name: 'SyncTeX' }));
+    expect(within(stage).getByRole('tab', { name: 'SyncTeX' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
-    expect(screen.getByText(/Unicode Typography with Project Fonts/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'SyncTeX Jump' }));
-    expect(screen.getByText(/ZIP Archive Import/)).toBeInTheDocument();
+    expect(within(stage).getByText('Bidirectional SyncTeX')).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: /Start Writing/i })).toHaveAttribute('href', '/editor');
     expect(screen.getByRole('button', { name: /Import \.zip/i })).toBeInTheDocument();
@@ -269,11 +299,30 @@ describe('LandingPage', () => {
     }
   });
 
+  it('renders static wordmark and completed AutoTypingStage content when prefers-reduced-motion is active', async () => {
+    stubReducedMotion(true);
+    const user = userEvent.setup();
+    const { container } = renderWithMotion(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
+
+    const wordmark = container.querySelector('[data-wordmark-variant="hero"]');
+    expect(wordmark).toHaveAttribute('data-wordmark-state', 'static');
+    expect(screen.getByRole('status')).toHaveTextContent('180 ms · cached .fmt');
+
+    await user.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
+    expect(screen.getByRole('status')).toHaveTextContent('360 ms · XeLaTeX');
+
+    await user.click(screen.getByRole('tab', { name: 'SyncTeX' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Line 14 ⇄ p. 1');
+    expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
+  });
+
   it('prefetches EditorPage, ProjectsPage, and GuidePage on hover and focus of primary CTAs', async () => {
     const onPrefetchEditor = vi.fn();
     const onPrefetchProjects = vi.fn();
     const onPrefetchGuide = vi.fn();
-    render(
+    renderWithMotion(
       <LandingPage
         theme="dark"
         onToggleTheme={vi.fn()}
@@ -343,7 +392,9 @@ describe('LandingPage', () => {
 
   it('imports a valid ZIP archive from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {
     const user = userEvent.setup();
-    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+    renderWithMotion(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
 
     const fileInput = screen.getByLabelText('Import ZIP archive');
     const zipFile = createValidZip();
@@ -375,7 +426,9 @@ describe('LandingPage', () => {
 
   it('shows an accessible alert when importing an invalid .zip without navigating away', async () => {
     const user = userEvent.setup();
-    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+    renderWithMotion(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
 
     const fileInput = screen.getByLabelText('Import ZIP archive');
     const badZip = new File([new Uint8Array([1, 2, 3, 4])], 'corrupt.zip', {
@@ -395,7 +448,7 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', '');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    const { container, unmount } = render(
+    const { container, unmount } = renderWithMotion(
       <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
@@ -414,7 +467,9 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', 'none');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    render(<LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+    renderWithMotion(
+      <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
 
     expect(screen.queryByRole('link', { name: 'GitHub repository' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Self-Hosting Guide/i })).not.toBeInTheDocument();
@@ -425,7 +480,7 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', 'https://github.com/acme/my-texys///');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    const { unmount } = render(
+    const { unmount } = renderWithMotion(
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
@@ -441,7 +496,9 @@ describe('LandingPage', () => {
     unmount();
 
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', 'https://docs.acme.example/texys/');
-    render(<LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />);
+    renderWithMotion(
+      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+    );
     expect(screen.getByRole('link', { name: /Self-Hosting Guide/i })).toHaveAttribute(
       'href',
       'https://docs.acme.example/texys',
@@ -486,6 +543,7 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"][^'"]*GitHubProjectDialog/,
       /from\s+['"][^'"]*ImportGitHubDialog/,
       /from\s+['"][^'"]*GitHubConnectionForm/,
+      /from\s+['"][^'"]*ui\/(sidebar|combobox|command|alert-dialog|dialog|select|resizable)/,
     ];
 
     for (const pattern of forbiddenStaticImports) {
@@ -509,12 +567,15 @@ describe('Bundle isolation static guards', () => {
     expect(appSource).not.toMatch(rawHexRegex);
     expect(landingSource).not.toMatch(rawHexRegex);
     expect(guideSource).not.toMatch(rawHexRegex);
+    expect(appSource).not.toMatch(/\bmotion\./);
+    expect(landingSource).not.toMatch(/\bmotion\./);
+    expect(guideSource).not.toMatch(/\bmotion\./);
   });
 });
 
 describe('GuidePage', () => {
   it('renders the full GitHub collaboration tutorial with strict heading hierarchy, zero emojis, and valid PAT links', () => {
-    const { container } = render(<GuidePage theme="light" onToggleTheme={vi.fn()} />);
+    const { container } = renderWithMotion(<GuidePage theme="light" onToggleTheme={vi.fn()} />);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       /Collaborate on LaTeX projects with GitHub/i,
