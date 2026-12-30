@@ -1,9 +1,9 @@
 import { type CompileResult, type FileDelta, sha256Hex } from '@texys/compiler-core';
 import { describe, expect, it, vi } from 'vitest';
 import { FormatCacheStore } from '../src/format-cache.js';
+import type { ResolvedTexamAssets, TexamProgram } from '../src/runtime-config.js';
+import { createTexamModule, type TexamModule, type TexamRunResult } from '../src/texam-runtime.js';
 import {
-  createBusyTeXModule,
-  loadBusyTeXFactory,
   TexysWorkerController,
   type WorkerInboundMessage,
   type WorkerOutboundMessage,
@@ -15,12 +15,32 @@ import {
   type WorkerLike,
 } from '../src/wasm-adapter.js';
 import {
-  type BusyTeXCallResult,
-  type BusyTeXModule,
   configureTexEnvironment,
+  DEFAULT_PDFLATEX_FMT,
+  DEFAULT_XELATEX_FMT,
   type EmscriptenFS,
   TexysVfs,
 } from '../src/worker-vfs.js';
+
+function makeTestTexamAssets(baseUrl = '/texam'): ResolvedTexamAssets {
+  const clean = baseUrl.replace(/\/+$/, '');
+  return {
+    baseUrl: clean,
+    manifestUrl: `${clean}/manifest.json`,
+    release: 'v0.2.0-tl2026.20260301',
+    macroSnapshotId: 'tl2026-0cc2592f50103429',
+    modules: {
+      pdftex: { wasmUrl: `${clean}/pdftex.wasm`, jsUrl: `${clean}/pdftex.mjs` },
+      xetex: { wasmUrl: `${clean}/xetex.wasm`, jsUrl: `${clean}/xetex.mjs` },
+      xdvipdfmx: { wasmUrl: `${clean}/xdvipdfmx.wasm`, jsUrl: `${clean}/xdvipdfmx.mjs` },
+      bibtex8: { wasmUrl: `${clean}/bibtex8.wasm`, jsUrl: `${clean}/bibtex8.mjs` },
+    },
+    formats: {
+      pdflatex: { url: `${clean}/formats/pdflatex.fmt`, mountPath: DEFAULT_PDFLATEX_FMT },
+      xelatex: { url: `${clean}/formats/xelatex.fmt`, mountPath: DEFAULT_XELATEX_FMT },
+    },
+  };
+}
 
 // ============ Minimal in-memory Emscripten FS fake ============
 
@@ -254,13 +274,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000001',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets(),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -337,13 +355,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000002',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -462,13 +478,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000003',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -576,13 +590,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000004',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       fetchImpl: fetchMock,
@@ -652,13 +664,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000005',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: 'https://example.test/ctan',
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => bundleManager,
       ctanFetcherFactory: () => ctanFetcher,
       workerFactory: () => {
@@ -772,13 +782,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000006',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -830,13 +838,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000007',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: 'https://example.test/ctan',
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => createStubBundleManager(),
       ctanFetcherFactory: () => ctanFetcher,
       workerFactory: () => {
@@ -933,13 +939,11 @@ describe('WasmCompilerAdapter', () => {
       resolveRuntime: async () => ({
         releaseId: 'tl2026-test0000000008',
         texLiveYear: 2026,
-        wasmUrl: 'https://example.test/busytex.wasm',
-        jsUrl: 'https://example.test/busytex.js',
+        texam: makeTestTexamAssets('https://example.test/texam'),
         bundlesUrl: 'https://example.test/bundles',
         ctanProxyUrl: null,
         xzwasmUrl: 'https://example.test/xzwasm.js',
       }),
-      loadWasmModule: async () => ({}) as WebAssembly.Module,
       bundleManagerFactory: () => bundleManager,
       ctanFetcherFactory: () => createStubCtanFetcher(),
       workerFactory: () => {
@@ -1009,81 +1013,74 @@ describe('WasmCompilerAdapter', () => {
 
     adapter.dispose();
   });
-});
 
-// ============ Module-worker busytex.js loader tests ============
+  it('sends absolutized TeXam init payload without main-thread WASM fetch and warms all 4 engines + 2 formats', async () => {
+    const workers: MockWorker[] = [];
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('Adapter must not fetch WASM on main thread');
+    }) as unknown as typeof fetch;
 
-describe('loadBusyTeXFactory', () => {
-  it('loads classic Emscripten busytex.js without calling importScripts when importScripts throws TypeError (module worker)', async () => {
-    const importScriptsMock = vi.fn(() => {
-      throw new TypeError(
-        "Failed to execute 'importScripts' on 'WorkerGlobalScope': Module scripts don't support importScripts().",
-      );
-    });
-    const fakeGlobal: Record<string, unknown> = {};
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      text: async () =>
-        'var busytex = function(cfg) { return Promise.resolve({ cfg }); };\n//# sourceMappingURL=busytex.js.map',
-    })) as unknown as typeof fetch;
-
-    const factory = await loadBusyTeXFactory('https://example.test/busytex.js', {
-      fetchImpl: fetchMock,
-      targetGlobal: fakeGlobal,
-      importScriptsImpl: importScriptsMock,
-    });
-
-    expect(importScriptsMock).not.toHaveBeenCalled();
-    expect(typeof factory).toBe('function');
-    expect(await factory({ test: true })).toEqual({ cfg: { test: true } });
-    expect(fakeGlobal.busytex).toBe(factory);
-  });
-
-  it('supports UMD module.exports busytex.js shape in module workers', async () => {
-    const fakeGlobal: Record<string, unknown> = {};
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      text: async () =>
-        'var f = function(cfg) { return Promise.resolve(cfg); }; if (typeof module === "object") module.exports = f;',
-    })) as unknown as typeof fetch;
-
-    const factory = await loadBusyTeXFactory('https://example.test/busytex-umd.js', {
-      fetchImpl: fetchMock,
-      targetGlobal: fakeGlobal,
-    });
-
-    expect(typeof factory).toBe('function');
-    expect(await factory({ ok: 1 })).toEqual({ ok: 1 });
-  });
-
-  it('rejects createBusyTeXModule cleanly and emits init-error when WebAssembly.instantiate fails', async () => {
-    const onInitError = vi.fn();
-    const busytexFactory = vi.fn(async (cfg: Record<string, unknown>) => {
-      const instantiateWasm = cfg.instantiateWasm as (
-        imports: WebAssembly.Imports,
-        cb: (instance: WebAssembly.Instance) => void,
-      ) => Record<string, unknown>;
-      instantiateWasm({}, () => {});
-      // Simulate Emscripten factory awaiting successCallback forever if instantiate fails.
-      return new Promise<BusyTeXModule>(() => {});
-    });
-
-    await expect(
-      createBusyTeXModule({
-        wasmModule: {} as WebAssembly.Module,
-        busytexFactory,
-        instantiateWasmImpl: (async () => {
-          throw new Error('CompileError: invalid wasm magic');
-        }) as unknown as typeof WebAssembly.instantiate,
-        onInitError,
+    const adapter = new WasmCompilerAdapter({
+      fetchImpl: fetchSpy,
+      resolveRuntime: async () => ({
+        releaseId: 'texam-v0.2.0-tl2026.20260301-tl2026-0cc2592f50103429',
+        texLiveYear: 2026,
+        texam: makeTestTexamAssets('/texam'),
+        bundlesUrl: 'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles',
+        ctanProxyUrl: 'https://packages.siglum.org/releases/tl2026-0cc2592f50103429',
+        xzwasmUrl: 'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/xzwasm.js',
       }),
-    ).rejects.toThrow('WebAssembly.instantiate failed: CompileError: invalid wasm magic');
+      bundleManagerFactory: () => createStubBundleManager(),
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') queueMicrotask(() => w.emit({ type: 'ready' }));
+        };
+        workers.push(w);
+        return w;
+      },
+    });
 
-    expect(onInitError).toHaveBeenCalledWith(
-      'WebAssembly.instantiate failed: CompileError: invalid wasm magic',
+    await adapter.init();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const initMsg = workers[0].posted.find(
+      (m): m is Extract<WorkerInboundMessage, { type: 'init' }> => m.type === 'init',
     );
+    expect(initMsg).toBeDefined();
+    expect('wasmModule' in (initMsg ?? {})).toBe(false);
+    expect('busytexJsUrl' in (initMsg ?? {})).toBe(false);
+    expect(initMsg?.texam.manifestUrl).toMatch(/^https?:\/\/.*\/texam\/manifest\.json$/);
+    expect(initMsg?.texam.modules.pdftex.wasmUrl).toMatch(/^https?:\/\/.*\/texam\/pdftex\.wasm$/);
+    expect(initMsg?.texam.modules.xdvipdfmx.jsUrl).toMatch(
+      /^https?:\/\/.*\/texam\/xdvipdfmx\.mjs$/,
+    );
+
+    const warmup = adapter.getRuntimeWarmupUrls();
+    for (const expected of [
+      '/texam/manifest.json',
+      '/texam/pdftex.mjs',
+      '/texam/pdftex.wasm',
+      '/texam/xetex.mjs',
+      '/texam/xetex.wasm',
+      '/texam/xdvipdfmx.mjs',
+      '/texam/xdvipdfmx.wasm',
+      '/texam/bibtex8.mjs',
+      '/texam/bibtex8.wasm',
+      '/texam/formats/pdflatex.fmt',
+      '/texam/formats/xelatex.fmt',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/xzwasm.js',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/bundles.json',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/file-manifest.json',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/package-deps.json',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/file-to-package.json',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/font-name-to-package.json',
+    ]) {
+      expect(warmup).toContain(expected);
+    }
+
+    adapter.dispose();
   });
 });
 
@@ -1092,45 +1089,64 @@ describe('loadBusyTeXFactory', () => {
 describe('TexysWorkerController', () => {
   const createControllerHarness = (
     handler: (
+      program: TexamProgram,
       args: string[],
       fs: ReturnType<typeof createFakeFS>,
       callIndex: number,
-    ) => BusyTeXCallResult,
+    ) => TexamRunResult,
     formatCache = new FormatCacheStore(),
   ) => {
     const emitted: WorkerOutboundMessage[] = [];
-    const calls: Array<{ args: string[]; cwd: string; source?: string; chdirCalls: string[] }> = [];
+    const calls: Array<{
+      program: TexamProgram;
+      args: string[];
+      cwd: string;
+      source?: string;
+      chdirCalls: string[];
+    }> = [];
     const idleTasks: Array<() => void> = [];
     let currentFs = createFakeFS();
     let callIndex = 0;
 
     const controller = new TexysWorkerController({
-      createModule: async (): Promise<BusyTeXModule> => {
+      createProgramModule: async (program, hooks): Promise<TexamModule> => {
         currentFs = createFakeFS();
-        const mod: BusyTeXModule = {
-          FS: currentFs.fs,
-          callMain: () => 0,
-          _flush_streams: () => {},
-          setPrefix: () => {},
-          callMainWithRedirects: (args: string[]) => {
-            const srcArg = args[args.length - 1];
-            const capturedSource =
-              typeof srcArg === 'string' && srcArg.endsWith('.tex')
-                ? (currentFs.readUtf8(srcArg) ?? undefined)
-                : undefined;
-            calls.push({
-              args: [...args],
-              cwd: currentFs.getCwd(),
-              source: capturedSource,
-              chdirCalls: [...currentFs.chdirCalls],
-            });
-            const idx = callIndex;
-            callIndex += 1;
-            return handler(args, currentFs, idx);
+        return createTexamModule({
+          program,
+          wasmModule: {} as WebAssembly.Module,
+          hooks,
+          factory: async (config) => {
+            const print = config.print as (line: string) => void;
+            const printErr = config.printErr as (line: string) => void;
+            return {
+              FS: currentFs.fs,
+              ENV: {},
+              callMain: (args: string[]) => {
+                const srcArg = args[args.length - 1];
+                const capturedSource =
+                  typeof srcArg === 'string' && srcArg.endsWith('.tex')
+                    ? (currentFs.readUtf8(srcArg) ?? undefined)
+                    : undefined;
+                calls.push({
+                  program,
+                  args: [...args],
+                  cwd: currentFs.getCwd(),
+                  source: capturedSource,
+                  chdirCalls: [...currentFs.chdirCalls],
+                });
+                const idx = callIndex;
+                callIndex += 1;
+                const res = handler(program, args, currentFs, idx);
+                if (res.stdout) print(res.stdout);
+                if (res.stderr) printErr(res.stderr);
+                return res.exitCode;
+              },
+              _flush_streams: () => {},
+            };
           },
-        };
-        return mod;
+        });
       },
+      loadBaseFormat: async (fmt) => new TextEncoder().encode(`TEXAM-BASE-${fmt}`),
       destroyModule: () => {},
       formatCache,
       loadBundle: async () => new ArrayBuffer(0),
@@ -1155,10 +1171,9 @@ describe('TexysWorkerController', () => {
 
     controller.handleInit({
       type: 'init',
-      wasmModule: {} as WebAssembly.Module,
-      busytexJsUrl: 'https://example.test/busytex.js',
+      texam: makeTestTexamAssets('https://example.test/texam'),
       bundlesUrl: 'https://example.test/bundles',
-      runtimeKey: 'tl2026-worker-test',
+      runtimeKey: 'texam-v0.2.0-tl2026.20260301-worker-test',
       manifest: {},
       packageMapData: {},
       bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
@@ -1201,8 +1216,7 @@ describe('TexysWorkerController', () => {
     const customFmtRestoredSideEffects: string[] = [];
     let iniCalls = 0;
 
-    const harness = createControllerHarness((args, fakeFs) => {
-      const cmd = args[0];
+    const harness = createControllerHarness((program, args, fakeFs) => {
       const isIni = args.includes('-ini');
 
       if (isIni) {
@@ -1217,19 +1231,19 @@ describe('TexysWorkerController', () => {
         fakeFs.fs.writeFile(`${cwdPrefix}/myformat.fmt`, new Uint8Array([1, 2, 3, 4, 5]));
         fakeFs.fs.writeFile(`${cwdPrefix}/myformat.log`, 'ini log');
         fakeFs.fs.writeFile(`${cwdPrefix}/generated.djs`, new Uint8Array([9, 9, 9]));
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
 
-      if (cmd === 'bibtex8') {
+      if (program === 'bibtex8') {
         fakeFs.fs.writeFile(
           '/paper/main.bbl',
           '\\begin{thebibliography}{1}\\bibitem{knuth1984}Knuth\\end{thebibliography}\n',
         );
         fakeFs.fs.writeFile('/paper/main.blg', 'BibTeX completed.');
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
 
-      // pdflatex
+      // pdftex
       const usedCustomFmt = args.some((a) => a === '--fmt=/custom.fmt');
       if (usedCustomFmt && fakeFs.hasFile('/paper/generated.djs')) {
         customFmtRestoredSideEffects.push('/paper/generated.djs');
@@ -1241,7 +1255,7 @@ describe('TexysWorkerController', () => {
         '\\citation{knuth1984}\n\\bibdata{refs}\n\\bibstyle{plain}\n',
       );
       fakeFs.fs.writeFile('/paper/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     const hashes = {
@@ -1283,7 +1297,7 @@ describe('TexysWorkerController', () => {
     expect(res1.success).toBe(true);
     expect(res1.stats.formatCache).toBe('miss-warming');
     expect(iniCalls).toBe(0);
-    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(true);
+    expect(harness.calls.some((c) => c.program === 'bibtex8')).toBe(true);
 
     // Flush idle background -ini format warming.
     await harness.flushIdle();
@@ -1335,10 +1349,10 @@ describe('TexysWorkerController', () => {
     expect(res2.stats.formatCache).toBe('hit-ram');
     expect(customFmtRestoredSideEffects).toEqual(['/paper/generated.djs']);
     // bibtex8 MUST be skipped because .bbl exists and .bib + citations are unchanged.
-    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(false);
+    expect(harness.calls.some((c) => c.program === 'bibtex8')).toBe(false);
 
     // Review Focus #2: exact %\n padding preserves line numbers 1-to-1!
-    const passCall = harness.calls.find((c) => c.args[0] === 'pdflatex');
+    const passCall = harness.calls.find((c) => c.program === 'pdftex');
     expect(passCall?.args).toContain('--fmt=/custom.fmt');
     expect(passCall?.source).toBe(
       `%\n%\n%\n\\begin{document}\nUpdated \\cite{knuth1984}.\n\\bibliography{refs}\n\\bibliographystyle{plain}\n\\end{document}`,
@@ -1379,15 +1393,15 @@ describe('TexysWorkerController', () => {
     const mainTex = '\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}';
     let iniCalls = 0;
 
-    const harness = createControllerHarness((args, fakeFs) => {
+    const harness = createControllerHarness((_program, args, fakeFs) => {
       if (args.includes('-ini')) {
         iniCalls += 1;
-        return { exit_code: 1, stdout: '', stderr: 'Fatal -ini error' };
+        return { exitCode: 1, stdout: '', stderr: 'Fatal -ini error' };
       }
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
       fakeFs.fs.writeFile('/main.aux', '\\relax\n');
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1434,25 +1448,25 @@ describe('TexysWorkerController', () => {
     expect(iniCalls).toBe(1);
   });
 
-  it('self-heals when a cached .fmt fails in BusyTeX by purging it, marking negative, and retrying with base pdflatex.fmt', async () => {
+  it('self-heals when a cached .fmt fails in TeXam by purging it, marking negative, and retrying with base pdflatex.fmt', async () => {
     const mainTex = '\\documentclass{article}\n\\begin{document}\nBody\n\\end{document}';
     const mainV2 = '\\documentclass{article}\n\\begin{document}\nBody 2\n\\end{document}';
     let customFmtAttempts = 0;
 
-    const harness = createControllerHarness((args, fakeFs) => {
+    const harness = createControllerHarness((_program, args, fakeFs) => {
       if (args.includes('-ini')) {
         fakeFs.fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3, 4]));
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
       if (args.some((a) => a === '--fmt=/custom.fmt')) {
         customFmtAttempts += 1;
         fakeFs.fs.writeFile('/main.log', "! Fatal format file error; I'm stymied\n");
-        return { exit_code: 1, stdout: '', stderr: 'Fatal format file error' };
+        return { exitCode: 1, stdout: '', stderr: 'Fatal format file error' };
       }
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
       fakeFs.fs.writeFile('/main.aux', '\\relax\n');
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1515,8 +1529,8 @@ describe('TexysWorkerController', () => {
       '\\documentclass{article}\n\\usepackage{fontspec}\n\\begin{document}\n\\ref{sec:a}\n\\section{A}\\label{sec:a}\n\\end{document}';
     let xetexPass = 0;
 
-    const harness = createControllerHarness((args, fakeFs) => {
-      if (args[0] === 'xelatex') {
+    const harness = createControllerHarness((program, _args, fakeFs) => {
+      if (program === 'xetex') {
         xetexPass += 1;
         fakeFs.fs.writeFile('/main.xdv', new Uint8Array([1, 2, 3]));
         if (xetexPass === 1) {
@@ -1529,13 +1543,13 @@ describe('TexysWorkerController', () => {
           fakeFs.fs.writeFile('/main.aux', '\\relax\n\\newlabel{sec:a}{{1}{1}}\n');
           fakeFs.fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
         }
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
-      if (args[0] === 'xdvipdfmx') {
+      if (program === 'xdvipdfmx') {
         fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
-      return { exit_code: 1, stdout: '', stderr: 'unexpected command' };
+      return { exitCode: 1, stdout: '', stderr: 'unexpected command' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1563,18 +1577,18 @@ describe('TexysWorkerController', () => {
     expect(result.success).toBe(true);
     expect(result.stats.formatCache).toBe('not-applicable');
     expect(result.stats.passes).toBe(2);
-    expect(harness.calls.filter((c) => c.args[0] === 'xelatex')).toHaveLength(2);
-    expect(harness.calls.filter((c) => c.args[0] === 'xdvipdfmx')).toHaveLength(1);
-    expect(harness.calls[harness.calls.length - 1].args[0]).toBe('xdvipdfmx');
+    expect(harness.calls.filter((c) => c.program === 'xetex')).toHaveLength(2);
+    expect(harness.calls.filter((c) => c.program === 'xdvipdfmx')).toHaveLength(1);
+    expect(harness.calls[harness.calls.length - 1].program).toBe('xdvipdfmx');
   });
 
-  it('serves Merkle PDF cache hit without invoking BusyTeX unless forceFullRebuild is set', async () => {
+  it('serves Merkle PDF cache hit without invoking TeXam unless forceFullRebuild is set', async () => {
     const mainTex = '\\documentclass{article}\n\\begin{document}\nCached\n\\end{document}';
-    const harness = createControllerHarness((_args, fakeFs) => {
+    const harness = createControllerHarness((_program, _args, fakeFs) => {
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70, 99]));
       fakeFs.fs.writeFile('/main.aux', '\\relax\n');
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1632,11 +1646,11 @@ describe('TexysWorkerController', () => {
       '\\end{document}',
     ].join('\n');
 
-    const harness = createControllerHarness((_args, fakeFs) => {
+    const harness = createControllerHarness((_program, _args, fakeFs) => {
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
       fakeFs.fs.writeFile('/main.aux', '\\relax\n\\citation{manual1}\n\\bibcite{manual1}{1}\n');
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1662,7 +1676,7 @@ describe('TexysWorkerController', () => {
     });
 
     expect(result.success).toBe(true);
-    expect(harness.calls.some((c) => c.args[0] === 'bibtex8')).toBe(false);
+    expect(harness.calls.some((c) => c.program === 'bibtex8')).toBe(false);
   });
 
   it('mirrors project custom fonts inside fonts/ directory into texmf fontconfig tree and emits intermediate PDF even when bibtex8 runs', async () => {
@@ -1677,14 +1691,14 @@ describe('TexysWorkerController', () => {
     let mirroredFontPresent = false;
     let pdflatexPass = 0;
 
-    const harness = createControllerHarness((args, fakeFs) => {
-      if (args[0] === 'bibtex8') {
+    const harness = createControllerHarness((program, _args, fakeFs) => {
+      if (program === 'bibtex8') {
         fakeFs.fs.writeFile(
           '/main.bbl',
           '\\begin{thebibliography}{1}\\bibitem{k1}K\\end{thebibliography}\n',
         );
         fakeFs.fs.writeFile('/main.blg', 'ok');
-        return { exit_code: 0, stdout: '', stderr: '' };
+        return { exitCode: 0, stdout: '', stderr: '' };
       }
       pdflatexPass += 1;
       if (fakeFs.hasFile('/texlive/texmf-dist/fonts/truetype/custom/Custom.ttf')) {
@@ -1693,7 +1707,7 @@ describe('TexysWorkerController', () => {
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70, pdflatexPass]));
       fakeFs.fs.writeFile('/main.aux', '\\citation{k1}\n\\bibdata{refs}\n\\bibstyle{plain}\n');
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleSyncFiles({
@@ -1735,7 +1749,7 @@ describe('TexysWorkerController', () => {
     const mainTex = '\\documentclass{article}\\begin{document}Retry test\\end{document}\n';
     let attempt = 0;
 
-    const harness = createControllerHarness((_args, fakeFs) => {
+    const harness = createControllerHarness((_program, _args, fakeFs) => {
       attempt += 1;
       if (attempt === 1) {
         const errLog = [
@@ -1743,17 +1757,16 @@ describe('TexysWorkerController', () => {
           "! LaTeX Error: File `customctan.sty' not found.",
         ].join('\n');
         fakeFs.fs.writeFile('/main.log', errLog);
-        return { exit_code: 1, stdout: errLog, stderr: '' };
+        return { exitCode: 1, stdout: errLog, stderr: '' };
       }
       fakeFs.fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
       fakeFs.fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
-      return { exit_code: 0, stdout: '', stderr: '' };
+      return { exitCode: 0, stdout: '', stderr: '' };
     });
 
     harness.controller.handleInit({
       type: 'init',
-      wasmModule: {} as WebAssembly.Module,
-      busytexJsUrl: 'https://example.test/busytex.js',
+      texam: makeTestTexamAssets('https://example.test/texam'),
       bundlesUrl: 'https://example.test/bundles',
       runtimeKey: 'rt-retry-1',
       manifest: {},
@@ -1805,11 +1818,11 @@ describe('TexysWorkerController', () => {
     );
   });
 
-  it('sets TEXINPUTS to include /texlive/texmf-dist/tex// so XeLaTeX finds tex/xelatex and tex/xetex', () => {
+  it('sets TEXINPUTS to include !! /texlive/texmf-dist/tex// so XeLaTeX finds tex/xelatex and tex/xetex', () => {
     const env: Record<string, string> = {};
     configureTexEnvironment(env);
     expect(env.TEXINPUTS).toBe(
-      '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
+      '.:!!/texlive/texmf-dist/tex/latex//:!!/texlive/texmf-dist/tex/generic//:!!/texlive/texmf-dist/tex//',
     );
   });
 
@@ -1897,10 +1910,10 @@ describe('TexysWorkerController', () => {
 
   it('falls back to stderr when .log file exists as empty string', async () => {
     const mainTex = '\\documentclass{article}\\begin{document}Hi\\end{document}\n';
-    const harness = createControllerHarness((_args, fakeFs) => {
+    const harness = createControllerHarness((_program, _args, fakeFs) => {
       fakeFs.fs.writeFile('/main.log', '');
       return {
-        exit_code: 3,
+        exitCode: 3,
         stdout: '',
         stderr: 'internal error; cannot read font names',
       };
