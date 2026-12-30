@@ -936,6 +936,7 @@ export function ImportGitHubDialog({
                 size="sm"
                 onClick={onClose}
                 disabled={importing}
+                className="bg-card dark:bg-card"
               >
                 <X aria-hidden="true" data-icon="inline-start" />
                 Close

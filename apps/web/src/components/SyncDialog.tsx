@@ -256,6 +256,7 @@ export function SyncDialog({
             size="sm"
             onClick={handleTestConnection}
             disabled={busy}
+            className="bg-card dark:bg-card"
           >
             {pending === 'test' && (
               <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
@@ -270,7 +271,14 @@ export function SyncDialog({
             )}
             Save
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleSyncNow} disabled={busy}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleSyncNow}
+            disabled={busy}
+            className="bg-card dark:bg-card"
+          >
             {pending === 'sync' ? (
               <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
             ) : (
@@ -296,7 +304,7 @@ export function SyncDialog({
             size="sm"
             onClick={onClose}
             disabled={busy}
-            className="ml-auto"
+            className="ml-auto bg-card dark:bg-card"
           >
             <X aria-hidden="true" data-icon="inline-start" />
             Close

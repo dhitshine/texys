@@ -1175,6 +1175,7 @@ function ProjectsDashboard({
               if (trigger?.isConnected) trigger.focus();
             });
           }}
+          className="bg-card dark:bg-card"
         >
           <X aria-hidden="true" />
         </Button>
@@ -1216,20 +1217,20 @@ function ProjectsDashboard({
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <Sidebar collapsible="icon" className="border-r border-sidebar-border">
+        <Sidebar collapsible="offcanvas" className="border-r border-sidebar-border">
           <SidebarHeader className="gap-3 p-3">
-            <div className="flex items-center justify-between px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+            <div className="flex items-center justify-between px-1">
               <button
                 type="button"
                 onClick={onNavigateHome}
-                className="cursor-pointer rounded-md px-1 py-0.5 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-data-[collapsible=icon]:hidden"
+                className="cursor-pointer rounded-md px-1 py-0.5 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="TeXys Home"
               >
                 <BrandWordmark variant="navbar" />
               </button>
             </div>
 
-            <div className="flex flex-col gap-1.5 group-data-[collapsible=icon]:hidden">
+            <div className="flex flex-col gap-1.5">
               <Button
                 type="button"
                 variant="default"
@@ -1315,7 +1316,7 @@ function ProjectsDashboard({
                             <span>{btn.label}</span>
                             <Badge
                               variant={selected ? 'default' : 'secondary'}
-                              className="ml-auto font-mono text-[11px] tabular-nums group-data-[collapsible=icon]:hidden"
+                              className="ml-auto font-mono text-[11px] tabular-nums"
                             >
                               {btn.count}
                             </Badge>
@@ -1349,7 +1350,7 @@ function ProjectsDashboard({
                             <span>{btn.label}</span>
                             <Badge
                               variant={selected ? 'default' : 'secondary'}
-                              className="ml-auto font-mono text-[11px] tabular-nums group-data-[collapsible=icon]:hidden"
+                              className="ml-auto font-mono text-[11px] tabular-nums"
                             >
                               {btn.count}
                             </Badge>
@@ -1396,8 +1397,8 @@ function ProjectsDashboard({
 
           <SidebarSeparator />
 
-          <SidebarFooter className="gap-2 p-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:p-2">
-            <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5 group-data-[collapsible=icon]:hidden">
+          <SidebarFooter className="gap-2 p-3">
+            <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5">
               <div className="flex items-center gap-2">
                 {account ? (
                   <UserCircle
@@ -1451,7 +1452,7 @@ function ProjectsDashboard({
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5 group-data-[collapsible=icon]:hidden">
+            <div className="flex flex-col gap-1.5">
               <Button
                 type="button"
                 variant="outline"
@@ -2101,6 +2102,7 @@ function ProjectsDashboard({
                   size="sm"
                   disabled={creating}
                   onClick={() => setCreateDialogOpen(false)}
+                  className="bg-card dark:bg-card"
                 >
                   Cancel
                 </Button>
@@ -2155,7 +2157,11 @@ function ProjectsDashboard({
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel ref={cancelDeleteBtnRef} size="sm">
+              <AlertDialogCancel
+                ref={cancelDeleteBtnRef}
+                size="sm"
+                className="bg-card dark:bg-card"
+              >
                 Cancel
               </AlertDialogCancel>
               <AlertDialogAction

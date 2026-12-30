@@ -280,7 +280,14 @@ export function GitHubConnectionForm({
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button type="button" variant="outline" size="sm" onClick={handleTestToken} disabled={busy}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleTestToken}
+          disabled={busy}
+          className="bg-card dark:bg-card"
+        >
           {pending === 'test' && (
             <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           )}
