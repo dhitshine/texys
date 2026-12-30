@@ -66,6 +66,7 @@ export interface EditorPaneProps {
   onCloseTab: (path: string) => void;
   onCompileShortcut: () => void;
   onSyncTexForward: (file: string, line: number) => void;
+  onCursorLineChange?: (line: number) => void;
 }
 
 const externalSyncAnnotation = Annotation.define<boolean>();
@@ -460,6 +461,7 @@ export function EditorPane({
   onCloseTab,
   onCompileShortcut,
   onSyncTexForward,
+  onCursorLineChange,
 }: EditorPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
@@ -504,6 +506,7 @@ export function EditorPane({
   const onChangeRef = useRef(onChange);
   const onCompileShortcutRef = useRef(onCompileShortcut);
   const onSyncTexForwardRef = useRef(onSyncTexForward);
+  const onCursorLineChangeRef = useRef(onCursorLineChange);
 
   activePathRef.current = activePath;
   contentRef.current = content;
@@ -513,6 +516,7 @@ export function EditorPane({
   onChangeRef.current = onChange;
   onCompileShortcutRef.current = onCompileShortcut;
   onSyncTexForwardRef.current = onSyncTexForward;
+  onCursorLineChangeRef.current = onCursorLineChange;
 
   const latexCompletionSource = useMemo(
     () =>
@@ -612,6 +616,10 @@ export function EditorPane({
           ),
           keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap]),
           EditorView.updateListener.of((update) => {
+            if (update.selectionSet || update.docChanged) {
+              const line = update.state.doc.lineAt(update.state.selection.main.head).number;
+              onCursorLineChangeRef.current?.(line);
+            }
             if (!update.docChanged) return;
             const isExternal = update.transactions.some((tr) =>
               tr.annotation(externalSyncAnnotation),
@@ -873,9 +881,9 @@ export function EditorPane({
               <div
                 key={tabPath}
                 role="presentation"
-                className={`group flex h-7 shrink-0 items-center rounded-sm border transition-colors duration-150 ${
+                className={`group flex h-7 shrink-0 items-center rounded-md border transition-colors duration-150 ${
                   isActive
-                    ? 'border-border-subtle bg-background text-foreground'
+                    ? 'border-border-subtle border-t-accent bg-background text-foreground'
                     : 'border-transparent bg-transparent text-muted-foreground hover:bg-primary hover:text-foreground'
                 }`}
               >

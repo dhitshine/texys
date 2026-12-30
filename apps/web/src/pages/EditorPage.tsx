@@ -1,4 +1,4 @@
-import { ArrowLeft, Desktop, Lightning, SpinnerGap } from '@phosphor-icons/react';
+import { ArrowLeft, Desktop, SpinnerGap } from '@phosphor-icons/react';
 import {
   type CacheStats,
   type CompileResult,
@@ -9,8 +9,20 @@ import {
 } from '@texys/compiler-core';
 import { WasmCompilerAdapter } from '@texys/engine-wasm';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BrandWordmark } from '@/components/BrandWordmark';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { AssetPreview } from '../components/AssetPreview';
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer';
+import { EditorCommandPalette } from '../components/EditorCommandPalette';
 import { type EditorJumpTarget, EditorPane } from '../components/EditorPane';
 import { FileTree, type UploadedFileItem } from '../components/FileTree';
 import { GitHubProjectDialog } from '../components/GitHubProjectDialog';
@@ -20,6 +32,7 @@ import { SplitWorkspace } from '../components/SplitWorkspace';
 import { SyncDialog } from '../components/SyncDialog';
 import { ToastProvider, useToast } from '../components/ToastProvider';
 import { type ThemeMode, Toolbar } from '../components/Toolbar';
+import { navigate } from '../router';
 import { CompileScheduler, type CompileSchedulerSnapshot } from '../services/compile-scheduler';
 import { createGitHubBindingStore } from '../services/github-binding-store';
 import { createGitHubClient } from '../services/github-client';
@@ -85,9 +98,6 @@ const BINARY_UPLOAD_EXTENSIONS = new Set([
 ]);
 
 const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
 
@@ -271,7 +281,9 @@ function EditorWorkspace({
   const [logSessionId, setLogSessionId] = useState(1);
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [highlightTarget, setHighlightTarget] = useState<SyncTexHighlightTarget | null>(null);
+  const cursorLineRef = useRef(1);
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
   const [syncConfig, setSyncConfig] = useState<WebDavConfig | null>(() => loadSyncConfig());
   const [syncSnapshot, setSyncSnapshot] = useState<SyncSnapshot>(DISABLED_SYNC_SNAPSHOT);
@@ -1648,17 +1660,26 @@ function EditorWorkspace({
 
   if (loadError) {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
-        <h1 className="font-mono text-xl font-bold">Could not open workspace</h1>
-        <p className="max-w-md text-sm text-muted-foreground">{loadError}</p>
-        <button
-          type="button"
-          onClick={onNavigateHome}
-          className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          <span>Back to Home</span>
-        </button>
+      <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-6 py-12 text-foreground">
+        <Card className="w-full max-w-md rounded-3xl border border-border-subtle bg-card shadow-[var(--shadow-lg)] ring-0">
+          <CardContent className="p-2">
+            <Empty className="border-none p-6">
+              <EmptyHeader>
+                <BrandWordmark variant="navbar" />
+                <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
+                  Could not open workspace
+                </EmptyTitle>
+                <EmptyDescription>{loadError}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button type="button" size="lg" onClick={onNavigateHome}>
+                  <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+                  <span>Back to Home</span>
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </CardContent>
+        </Card>
       </main>
     );
   }
@@ -1670,15 +1691,7 @@ function EditorWorkspace({
         aria-live="polite"
         className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background text-foreground"
       >
-        <div className="flex items-center gap-2 font-mono text-sm font-semibold">
-          <Lightning
-            size={16}
-            weight="fill"
-            className="text-accent-foreground"
-            aria-hidden="true"
-          />
-          <span>TeXys</span>
-        </div>
+        <BrandWordmark variant="navbar" className="text-lg" />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SpinnerGap size={15} className="animate-spin text-ring" aria-hidden="true" />
           <span>Loading local projects...</span>
@@ -1707,6 +1720,9 @@ function EditorWorkspace({
           onCloseTab={handleCloseTab}
           onCompileShortcut={() => handleCompile(false)}
           onSyncTexForward={handleSyncTexForward}
+          onCursorLineChange={(line) => {
+            cursorLineRef.current = line;
+          }}
         />
       )}
 
@@ -1760,6 +1776,7 @@ function EditorWorkspace({
         githubStatusTone={githubStatusTone}
         onOpenGitHub={() => setGithubDialogOpen(true)}
         onOpenProjects={onOpenProjects}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
       <SplitWorkspace
@@ -1828,6 +1845,38 @@ function EditorWorkspace({
           void handleSelectProject(projectId);
         }}
       />
+
+      <EditorCommandPalette
+        open={commandPaletteOpen}
+        onOpenChange={setCommandPaletteOpen}
+        files={projectFilePaths}
+        projects={projects}
+        activeProjectId={activeProject.meta.id}
+        engine={activeProject.meta.engine}
+        theme={theme}
+        onSelectFile={handleSelectFile}
+        onSelectProject={(projectId) => void handleSelectProject(projectId)}
+        onEngineChange={(engine) => {
+          void updateProjectMeta((meta) => ({ ...meta, engine }), { forceCompile: true });
+        }}
+        onCompile={(forceFullRebuild) => handleCompile(forceFullRebuild)}
+        onJumpToPdf={() => {
+          if (activePath) {
+            handleSyncTexForward(activePath, cursorLineRef.current);
+          }
+        }}
+        onOpenGitHub={() => setGithubDialogOpen(true)}
+        onOpenSync={() => setSyncDialogOpen(true)}
+        onToggleDiagnostics={() => setDrawerOpen((open) => !open)}
+        onToggleTheme={onToggleTheme}
+        onNavigate={(path) => {
+          if (path === '/') onNavigateHome();
+          else if (path === '/projects') {
+            if (onOpenProjects) onOpenProjects();
+            else navigate('/projects');
+          } else navigate('/guide');
+        }}
+      />
     </div>
   );
 }
@@ -1852,35 +1901,42 @@ export function EditorPage(props: EditorPageProps) {
   if (isNarrowViewport && !continueOnNarrow) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-6 py-12 text-foreground">
-        <div className="w-full max-w-md rounded-xl border border-border-subtle bg-card p-6 text-center shadow-[var(--shadow-lg)]">
-          <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-xl border border-border-subtle bg-primary text-ring">
-            <Desktop size={24} weight="duotone" aria-hidden="true" />
-          </div>
-          <h1 className="mt-4 font-mono text-lg font-bold text-foreground">
-            Desktop viewport recommended
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            The three-pane TeXys LaTeX IDE (file tree, CodeMirror editor, and live PDF preview) is
-            designed for screens at least 1024 px wide.
-          </p>
-          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={props.onNavigateHome}
-              className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-            >
-              <ArrowLeft size={15} aria-hidden="true" />
-              <span>Back to Home</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setContinueOnNarrow(true)}
-              className={`inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-primary px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
-            >
-              Continue anyway
-            </button>
-          </div>
-        </div>
+        <Card className="w-full max-w-md rounded-3xl border border-border-subtle bg-card shadow-[var(--shadow-lg)] ring-0">
+          <CardContent className="p-2">
+            <Empty className="border-none p-6">
+              <EmptyHeader>
+                <EmptyMedia
+                  variant="icon"
+                  className="size-12 rounded-2xl border border-border-subtle bg-primary text-ring"
+                >
+                  <Desktop weight="duotone" className="size-6" aria-hidden="true" />
+                </EmptyMedia>
+                <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
+                  <h1>Desktop viewport recommended</h1>
+                </EmptyTitle>
+                <EmptyDescription>
+                  The three-pane TeXys LaTeX IDE (file tree, CodeMirror editor, and live PDF
+                  preview) is designed for screens at least 1024 px wide.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent className="sm:flex-row sm:justify-center">
+                <Button type="button" size="lg" onClick={props.onNavigateHome}>
+                  <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+                  <span>Back to Home</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => setContinueOnNarrow(true)}
+                  className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                >
+                  Continue anyway
+                </Button>
+              </EmptyContent>
+            </Empty>
+          </CardContent>
+        </Card>
       </main>
     );
   }

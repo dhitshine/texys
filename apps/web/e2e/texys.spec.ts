@@ -4,6 +4,20 @@ import { expect, type Page, test } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 
 const DOC_END_SHORTCUT = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
+const ACADEMIC_PROJECT_NAME = 'Multi-File Academic Paper';
+const XELATEX_PROJECT_NAME = 'Custom-Font Document (XeLaTeX)';
+
+async function selectComboboxOption(page: Page, label: string, optionName: string): Promise<void> {
+  const trigger = page.getByRole('combobox', { name: label });
+  await expect(trigger).toBeVisible();
+  const currentText = (await trigger.textContent())?.trim() ?? '';
+  if (currentText.includes(optionName)) {
+    return;
+  }
+  await trigger.click();
+  await page.getByRole('option', { name: optionName, exact: true }).click();
+  await expect(trigger).toContainText(optionName);
+}
 
 function parseCompileMs(telemetryText: string): number {
   const match =
@@ -139,17 +153,17 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
     await assertNoHorizontalOverflow(page, '/ @ 1440x900');
 
-    await page.getByRole('tab', { name: 'XeLaTeX Fonts' }).click();
-    await expect(page.getByRole('tab', { name: 'XeLaTeX Fonts' })).toHaveAttribute(
+    await page.getByRole('tab', { name: 'XeLaTeX' }).click();
+    await expect(page.getByRole('tab', { name: 'XeLaTeX' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
 
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await page.getByRole('button', { name: 'Switch to light theme' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await page.setViewportSize({ width: 768, height: 1024 });
     await assertNoHorizontalOverflow(page, '/ @ 768x1024');
@@ -168,7 +182,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole('link', { name: /Start Writing/i }).click();
     await expect(page).toHaveURL(/\/editor$/);
-    await expect(page.getByLabel('Active project')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
   });
 
   test('pdfLaTeX multi-file .fmt cache accelerates body edits without white-flashing the PDF canvas', async ({
@@ -177,12 +191,8 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/editor');
 
-    const projectSelect = page.getByLabel('Active project');
-    await expect(projectSelect).toBeVisible();
-    if ((await projectSelect.inputValue()) !== 'starter-academic-paper') {
-      await projectSelect.selectOption('starter-academic-paper');
-    }
-    await expect(page.getByLabel('TeX engine')).toHaveValue('pdflatex');
+    await selectComboboxOption(page, 'Active project', ACADEMIC_PROJECT_NAME);
+    await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('pdfLaTeX');
 
     const cold = await waitForCompileSuccess(page);
     await waitForFormatCacheWarm(page);
@@ -291,10 +301,8 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/editor');
 
-    const projectSelect = page.getByLabel('Active project');
-    await expect(projectSelect).toBeVisible();
-    await projectSelect.selectOption('starter-xelatex-font');
-    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await selectComboboxOption(page, 'Active project', XELATEX_PROJECT_NAME);
+    await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
 
     await waitForCompileSuccess(page);
 
@@ -373,7 +381,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/editor');
-    await expect(page.getByLabel('Active project')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
 
     await page.getByLabel('Import project ZIP file').setInputFiles({
       name: 'zip-sample.zip',
@@ -381,11 +389,11 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       buffer: Buffer.from(zipBytes),
     });
 
-    await expect(page.locator('select[aria-label="Active project"] option:checked')).toHaveText(
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toContainText(
       'zip-sample',
     );
-    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
-    await expect(page.getByLabel('Main TeX file')).toHaveValue('main.tex');
+    await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
+    await expect(page.getByRole('combobox', { name: 'Main TeX file' })).toContainText('main.tex');
 
     await expect(page.getByRole('treeitem', { name: 'main.tex' })).toBeVisible();
     await expect(page.getByRole('treeitem', { name: 'intro.tex' })).toBeVisible();
@@ -421,19 +429,15 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/editor');
 
-    const projectSelect = page.getByLabel('Active project');
-    await expect(projectSelect).toBeVisible();
-    if ((await projectSelect.inputValue()) !== 'starter-academic-paper') {
-      await projectSelect.selectOption('starter-academic-paper');
-    }
+    await selectComboboxOption(page, 'Active project', ACADEMIC_PROJECT_NAME);
     await waitForCompileSuccess(page);
 
     // Also compile XeLaTeX once online so its Siglum bundles are cached in OPFS.
-    await projectSelect.selectOption('starter-xelatex-font');
-    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await selectComboboxOption(page, 'Active project', XELATEX_PROJECT_NAME);
+    await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
     await waitForCompileSuccess(page);
 
-    await projectSelect.selectOption('starter-academic-paper');
+    await selectComboboxOption(page, 'Active project', ACADEMIC_PROJECT_NAME);
     await waitForCompileSuccess(page);
 
     await expect
@@ -484,11 +488,13 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await context.setOffline(true);
 
     await page.reload();
-    await expect(page.getByLabel('Active project')).toHaveValue('starter-academic-paper');
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toContainText(
+      ACADEMIC_PROJECT_NAME,
+    );
     await waitForCompileSuccess(page);
 
-    await page.getByLabel('Active project').selectOption('starter-xelatex-font');
-    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await selectComboboxOption(page, 'Active project', XELATEX_PROJECT_NAME);
+    await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
     await waitForCompileSuccess(page);
 
     await page.goto('/');
@@ -502,7 +508,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     await page.getByRole('link', { name: /Start Writing/i }).click();
     await expect(page).toHaveURL(/\/editor$/);
-    await expect(page.getByLabel('Active project')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
 
     await expect
       .poll(

@@ -634,6 +634,65 @@ describe('SplitWorkspace', () => {
     fireEvent.doubleClick(rightHandle);
     expect(rightHandle).toHaveAttribute('aria-valuenow', '440');
   });
+
+  it('disables width transitions while dragging a separator and keeps them enabled when idle', async () => {
+    const user = userEvent.setup();
+    render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    const dispatchPointer = (
+      target: Element,
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: { button?: number; clientX: number; pointerId: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: init.button ?? 0,
+        clientX: init.clientX,
+      });
+      Object.defineProperty(event, 'pointerId', { value: init.pointerId });
+      fireEvent(target, event);
+    };
+
+    const leftPane = screen.getByRole('complementary', { name: 'Project files' });
+    const rightPane = screen.getByRole('region', { name: 'PDF preview' });
+    const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+
+    expect(leftPane.className).toContain('transition-[width]');
+    expect(rightPane.className).toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointerdown', { button: 0, clientX: 220, pointerId: 1 });
+    expect(leftPane.className).not.toContain('transition-[width]');
+    expect(rightPane.className).not.toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointermove', { clientX: 260, pointerId: 1 });
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '260');
+    expect(leftPane.className).not.toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointerup', { clientX: 260, pointerId: 1 });
+    expect(leftPane.className).toContain('transition-[width]');
+    expect(rightPane.className).toContain('transition-[width]');
+
+    leftHandle.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '276');
+    expect(leftPane.className).toContain('transition-[width]');
+
+    fireEvent.doubleClick(leftHandle);
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '220');
+  });
 });
 
 function ToastHarness({ onUndo }: { onUndo: () => void }) {

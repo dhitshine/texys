@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { sha256Hex } from '@texys/compiler-core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GitHubRepositoryBinding } from '../src/services/github-types';
 import type { SyncSummary } from '../src/services/sync-types';
 import type {
@@ -417,6 +418,34 @@ const EMPTY_SYNC_SUMMARY: SyncSummary = {
   syncedAt: 1000,
 };
 
+beforeAll(() => {
+  if (typeof window !== 'undefined' && !window.PointerEvent) {
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      writable: true,
+      value: window.MouseEvent,
+    });
+  }
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+  if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+});
+
+async function selectComboboxOption(label: string, optionName: string) {
+  const user = userEvent.setup();
+  const trigger = await screen.findByRole('combobox', { name: label });
+  await user.click(trigger);
+  const option = await screen.findByRole('option', { name: optionName });
+  await user.click(option);
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   installMemoryLocalStorage();
@@ -589,7 +618,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
     schedulerMocks.cancel.mockClear();
@@ -604,7 +635,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
 
     expect(schedulerMocks.cancel).toHaveBeenCalledTimes(1);
@@ -714,7 +747,7 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Main TeX file')).toHaveValue('main.tex');
+      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('main.tex');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
@@ -727,12 +760,14 @@ describe('EditorPage regressions', () => {
     });
 
     // After deleting main.tex, fallback mainFile becomes alt.tex (alphabetically before intro.tex).
-    expect(screen.getByLabelText('Main TeX file')).toHaveValue('alt.tex');
+    expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('alt.tex');
 
     // User manually picks intro.tex before clicking Undo.
-    fireEvent.change(screen.getByLabelText('Main TeX file'), { target: { value: 'intro.tex' } });
+    await selectComboboxOption('Main TeX file', 'intro.tex');
     await waitFor(() => {
-      expect(screen.getByLabelText('Main TeX file')).toHaveValue('intro.tex');
+      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
+        'intro.tex',
+      );
     });
 
     storeState.upsertFileSpy.mockClear();
@@ -741,7 +776,9 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Main TeX file')).toHaveValue('intro.tex');
+      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
+        'intro.tex',
+      );
       expect(within(screen.getByRole('tree')).getByText('main.tex')).toBeInTheDocument();
     });
 
@@ -804,12 +841,16 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
-    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await selectComboboxOption('Active project', 'Project B');
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
 
     first.unmount();
@@ -817,7 +858,9 @@ describe('EditorPage regressions', () => {
     render(<EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={vi.fn()} />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
   });
 
@@ -842,7 +885,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
@@ -880,7 +925,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
       expect(syncMocks.schedulerCallback).not.toBeNull();
     });
 
@@ -931,7 +978,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
       expect(syncMocks.schedulerCallback).not.toBeNull();
     });
 
@@ -1051,7 +1100,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
       expect(syncMocks.schedulerCallback).not.toBeNull();
     });
     storeState.listProjectsSpy.mockClear();
@@ -1123,15 +1174,19 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
       expect(syncMocks.schedulerSchedule).toHaveBeenCalledTimes(1);
     });
 
     // Switching projects without edits must not schedule another sync.
     syncMocks.schedulerSchedule.mockClear();
-    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await selectComboboxOption('Active project', 'Project B');
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
     expect(syncMocks.schedulerSchedule).not.toHaveBeenCalled();
 
@@ -1247,15 +1302,17 @@ describe('EditorPage regressions', () => {
     });
     githubMocks.checkRemoteStatus.mockReturnValueOnce(staleCheck.promise);
 
-    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-b' } });
+    await selectComboboxOption('Active project', 'Project B');
     await waitFor(() => {
       expect(githubMocks.checkRemoteStatus).toHaveBeenCalledWith('proj-b');
     });
 
     githubMocks.checkRemoteStatus.mockRejectedValueOnce(new Error('Network down'));
-    fireEvent.change(screen.getByLabelText('Active project'), { target: { value: 'proj-a' } });
+    await selectComboboxOption('Active project', 'Project A');
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
       expect(githubMocks.checkRemoteStatus).toHaveBeenCalledTimes(3);
     });
 
@@ -1449,12 +1506,19 @@ describe('EditorPage regressions', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Pull' }));
 
     await waitFor(() => {
+      expect(schedulerMocks.compileNow).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Close dialog' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByTestId('active-path')).toHaveTextContent('main.tex');
       expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(pulledTex);
     });
 
     expect(within(screen.getByRole('tree')).queryByText('intro.tex')).not.toBeInTheDocument();
-    expect(schedulerMocks.compileNow).toHaveBeenCalledTimes(1);
     const compiledProject = schedulerMocks.compileNow.mock.calls[0]![0] as ProjectData;
     expect(compiledProject.files['main.tex'].content).toBe(pulledTex);
   });
@@ -1482,18 +1546,24 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete project' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete project',
+      }),
     );
 
     await waitFor(() => {
       expect(githubMocks.bindingDeleteSpy).toHaveBeenCalledWith('proj-a');
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
 
     expect(githubMocks.bindings.has('proj-a')).toBe(false);
@@ -1516,7 +1586,9 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
@@ -1538,7 +1610,9 @@ describe('EditorPage regressions', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
     });
   });
 
@@ -1636,21 +1710,75 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-a');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Project actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete project' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete project',
+      }),
     );
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Active project')).toHaveValue('proj-b');
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project B',
+      );
       expect(
         screen.getByText(/failed to remove its local GitHub binding metadata/i),
       ).toBeInTheDocument();
     });
     expect(storeState.projects.has('proj-a')).toBe(false);
+  });
+
+  it('opens and closes the command palette via Ctrl/Cmd+K and Escape without breaking Ctrl+J', async () => {
+    const user = userEvent.setup();
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
+    });
+
+    const paletteButton = screen.getByRole('button', { name: 'Command palette' });
+    expect(paletteButton).toBeInTheDocument();
+
+    const ctrlK = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(ctrlK);
+    expect(ctrlK.defaultPrevented).toBe(true);
+
+    const dialog = await screen.findByRole('dialog', { name: /Command palette/i });
+    expect(dialog).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Command palette/i })).not.toBeInTheDocument();
+    });
+
+    const ctrlJ = new KeyboardEvent('keydown', {
+      key: 'j',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(ctrlJ);
+    expect(ctrlJ.defaultPrevented).toBe(false);
+    expect(screen.queryByRole('dialog', { name: /Command palette/i })).not.toBeInTheDocument();
   });
 });

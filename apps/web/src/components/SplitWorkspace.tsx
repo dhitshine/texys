@@ -127,6 +127,10 @@ export function SplitWorkspace({
 
   const effectiveLeftMax = computeMaxForSide('left');
   const effectiveRightMax = computeMaxForSide('right');
+  const paneTransitionClass =
+    draggingSide === null
+      ? 'transition-[width] duration-[180ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none'
+      : '';
 
   return (
     <div
@@ -138,7 +142,7 @@ export function SplitWorkspace({
       <aside
         aria-label="Project files"
         style={{ width: `${leftWidth}px` }}
-        className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-card"
+        className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-card ${paneTransitionClass}`}
       >
         {leftPane}
       </aside>
@@ -159,13 +163,21 @@ export function SplitWorkspace({
         onKeyDown={(event) => handleKeyDown('left', event)}
         onDoubleClick={() => applyWidth('left', defaultLeftWidth)}
         className={`group relative flex w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center bg-background transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-          draggingSide === 'left' ? 'bg-ring/15' : ''
+          draggingSide === 'left' ? 'bg-accent-soft' : ''
         }`}
       >
         <span
           aria-hidden="true"
-          className={`h-full w-px transition-colors duration-150 group-hover:bg-ring group-focus-visible:bg-ring ${
-            draggingSide === 'left' ? 'bg-ring' : 'bg-border-subtle'
+          className={`absolute inset-y-0 w-px transition-colors duration-150 group-hover:bg-accent group-focus-visible:bg-accent ${
+            draggingSide === 'left' ? 'bg-accent' : 'bg-border-subtle'
+          }`}
+        />
+        <span
+          aria-hidden="true"
+          className={`relative z-10 w-0.5 rounded-full transition-[height,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
+            draggingSide === 'left'
+              ? 'h-14 bg-accent'
+              : 'h-8 bg-border group-hover:h-14 group-hover:bg-accent group-focus-visible:h-14 group-focus-visible:bg-accent'
           }`}
         />
       </div>
@@ -193,13 +205,21 @@ export function SplitWorkspace({
         onKeyDown={(event) => handleKeyDown('right', event)}
         onDoubleClick={() => applyWidth('right', defaultRightWidth)}
         className={`group relative flex w-1.5 shrink-0 cursor-col-resize touch-none items-center justify-center bg-background transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
-          draggingSide === 'right' ? 'bg-ring/15' : ''
+          draggingSide === 'right' ? 'bg-accent-soft' : ''
         }`}
       >
         <span
           aria-hidden="true"
-          className={`h-full w-px transition-colors duration-150 group-hover:bg-ring group-focus-visible:bg-ring ${
-            draggingSide === 'right' ? 'bg-ring' : 'bg-border-subtle'
+          className={`absolute inset-y-0 w-px transition-colors duration-150 group-hover:bg-accent group-focus-visible:bg-accent ${
+            draggingSide === 'right' ? 'bg-accent' : 'bg-border-subtle'
+          }`}
+        />
+        <span
+          aria-hidden="true"
+          className={`relative z-10 w-0.5 rounded-full transition-[height,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
+            draggingSide === 'right'
+              ? 'h-14 bg-accent'
+              : 'h-8 bg-border group-hover:h-14 group-hover:bg-accent group-focus-visible:h-14 group-focus-visible:bg-accent'
           }`}
         />
       </div>
@@ -207,7 +227,7 @@ export function SplitWorkspace({
       <section
         aria-label="PDF preview"
         style={{ width: `${rightWidth}px` }}
-        className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-card"
+        className={`flex min-h-0 shrink-0 flex-col overflow-hidden bg-card ${paneTransitionClass}`}
       >
         {rightPane}
       </section>
