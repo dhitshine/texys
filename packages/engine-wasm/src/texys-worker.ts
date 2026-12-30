@@ -500,7 +500,12 @@ function isFormatFailureLog(log: string, stderr: string, stdout: string): boolea
   return FORMAT_FAILURE_PATTERNS.some((pattern) => pattern.test(combined));
 }
 
-function buildTexArgs(engine: TexEngine, fmtPath: string, sourcePath: string): string[] {
+function buildTexArgs(
+  engine: TexEngine,
+  fmtPath: string,
+  sourcePath: string,
+  xelatexFmtPath = DEFAULT_XELATEX_FMT,
+): string[] {
   if (engine === 'xelatex') {
     return [
       '--no-shell-escape',
@@ -509,7 +514,7 @@ function buildTexArgs(engine: TexEngine, fmtPath: string, sourcePath: string): s
       '--halt-on-error',
       '--synctex=-1',
       '--no-pdf',
-      `--fmt=${DEFAULT_XELATEX_FMT}`,
+      `--fmt=${xelatexFmtPath}`,
       sourcePath,
     ];
   }
@@ -586,6 +591,10 @@ export class TexysWorkerController {
   private manifestIndex: ManifestIndex = buildManifestIndex(null);
   private packageMap: Record<string, string> = {};
   private bundleRegistry = new Set<string>();
+  private baseFormatPaths: Record<TexamBaseFormat, string> = {
+    pdflatex: DEFAULT_PDFLATEX_FMT,
+    xelatex: DEFAULT_XELATEX_FMT,
+  };
   private verbose = false;
 
   private readonly projectFiles = new Map<string, Map<string, FileDeltaEntry>>();
@@ -625,6 +634,10 @@ export class TexysWorkerController {
     this.manifestIndex = buildManifestIndex(this.manifest);
     this.packageMap = msg.packageMapData ?? {};
     this.bundleRegistry = new Set(msg.bundleRegistryData ?? []);
+    this.baseFormatPaths = {
+      pdflatex: msg.texam?.formats?.pdflatex?.mountPath ?? DEFAULT_PDFLATEX_FMT,
+      xelatex: msg.texam?.formats?.xelatex?.mountPath ?? DEFAULT_XELATEX_FMT,
+    };
     this.verbose = msg.verbose ?? false;
     this.deps.emit({ type: 'ready' });
   }
@@ -882,8 +895,9 @@ export class TexysWorkerController {
       if (params.ctanSnapshot.size > 0) {
         vfs.mountCtanFiles(params.ctanSnapshot);
       }
+      const pdfFmtMountPath = this.baseFormatPaths.pdflatex;
       const baseFmt = await this.deps.loadBaseFormat('pdflatex');
-      vfs.mount(DEFAULT_PDFLATEX_FMT, baseFmt, false);
+      vfs.mount(pdfFmtMountPath, baseFmt, false);
 
       vfs.mountProjectFiles(
         [...params.filesSnapshot.entries()].map(([path, entry]) => [path, entry.content]),
@@ -904,6 +918,7 @@ export class TexysWorkerController {
       fs.writeFile('/myformat.ini', `${preparedPreamble}\n\\dump\n`);
       const filesBefore = snapshotWorkTree(fs);
 
+      const baseFmtDumpArg = `&${pdfFmtMountPath.replace(/\.fmt$/i, '')}`;
       const res = runTexamProgram(warmMod, [
         '-ini',
         '--no-shell-escape',
@@ -911,7 +926,7 @@ export class TexysWorkerController {
         '--file-line-error',
         '--halt-on-error',
         '-jobname=myformat',
-        '&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex',
+        baseFmtDumpArg,
         '/myformat.ini',
       ]);
 
@@ -1149,12 +1164,19 @@ export class TexysWorkerController {
         ? `p:${program}|b:${[...bundleDataMap.keys()].sort().join(',')}|d:${[...deferredBundles].sort().join(',')}`
         : null;
 
-    const currentFontFingerprint = (): string =>
-      computeFontFingerprint(
-        [...bundleDataMap.keys(), ...deferredBundles],
+    const currentFontFingerprint = (): string => {
+      const taggedBundles = [
+        ...[...bundleDataMap.keys()].map((name) => `loaded:${name}`),
+        ...[...deferredBundles]
+          .filter((name) => !bundleDataMap.has(name))
+          .map((name) => `deferred:${name}`),
+      ];
+      return computeFontFingerprint(
+        taggedBundles,
         [...filesMap.entries()].map(([path, entry]) => [path, entry.hash]),
         accumulatedCtanFiles.keys(),
       );
+    };
 
     const mountFreshPass = async (
       program: TexamProgram,
@@ -1184,7 +1206,7 @@ export class TexysWorkerController {
       }
       if (program === 'pdftex' || program === 'xetex') {
         const baseFmtName: TexamBaseFormat = program === 'pdftex' ? 'pdflatex' : 'xelatex';
-        const fmtMountPath = program === 'pdftex' ? DEFAULT_PDFLATEX_FMT : DEFAULT_XELATEX_FMT;
+        const fmtMountPath = this.baseFormatPaths[baseFmtName];
         const baseFmtBytes = await this.deps.loadBaseFormat(baseFmtName);
         // Always overwrite BusyTeX .fmt bundled inside Siglum archives.
         vfs.mount(fmtMountPath, baseFmtBytes, false);
@@ -1229,7 +1251,10 @@ export class TexysWorkerController {
         request.engine === 'pdflatex' ? injectMicrotypeWorkaround(mainSource) : mainSource;
       return {
         docSource: injectKernelCompatShim(prepared),
-        fmtPath: request.engine === 'pdflatex' ? DEFAULT_PDFLATEX_FMT : DEFAULT_XELATEX_FMT,
+        fmtPath:
+          request.engine === 'pdflatex'
+            ? this.baseFormatPaths.pdflatex
+            : this.baseFormatPaths.xelatex,
       };
     };
 
@@ -1280,7 +1305,10 @@ export class TexysWorkerController {
       });
 
       const passStart = this.now();
-      let passResult = runTexamProgram(mod, buildTexArgs(request.engine, fmtPath, sourcePath));
+      let passResult = runTexamProgram(
+        mod,
+        buildTexArgs(request.engine, fmtPath, sourcePath, this.baseFormatPaths.xelatex),
+      );
       texMs += Math.max(0, this.now() - passStart);
       passesCompleted = 1;
       saveFontconfigCache(fs, fontFingerprint);
@@ -1448,7 +1476,7 @@ export class TexysWorkerController {
         const rerunStart = this.now();
         passResult = runTexamProgram(
           mod,
-          buildTexArgs(request.engine, rerunPrep.fmtPath, sourcePath),
+          buildTexArgs(request.engine, rerunPrep.fmtPath, sourcePath, this.baseFormatPaths.xelatex),
         );
         texMs += Math.max(0, this.now() - rerunStart);
         saveFontconfigCache(mod.FS, fontFingerprint);

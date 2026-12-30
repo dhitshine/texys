@@ -104,6 +104,9 @@ test('provisions from TEXAM_LOCAL_DIR and verifies all 11 files without copying 
     for (const relPath of REQUIRED_FILES) {
       assert.equal(fs.existsSync(path.join(targetDir, relPath)), true, `missing ${relPath}`);
     }
+    assert.equal(fs.statSync(targetDir).mode & 0o777, 0o755);
+    assert.equal(fs.statSync(path.join(targetDir, 'formats')).mode & 0o777, 0o755);
+    assert.equal(fs.statSync(path.join(targetDir, 'manifest.json')).mode & 0o777, 0o644);
     assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.br')), false);
     assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.gz')), false);
   } finally {

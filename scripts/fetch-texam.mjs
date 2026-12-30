@@ -88,14 +88,18 @@ export function isValidProvisionedDir(targetDir, expectedRelease = PINNED_RELEAS
 }
 
 function stageRequiredFiles(srcDir, stageDir) {
+  fs.chmodSync(stageDir, 0o755);
   for (const relPath of REQUIRED_FILES) {
     const src = path.join(srcDir, relPath);
     if (!fs.existsSync(src)) {
       throw new Error(`Missing required TeXam artifact: ${relPath} (in ${srcDir})`);
     }
     const dest = path.join(stageDir, relPath);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const parent = path.dirname(dest);
+    fs.mkdirSync(parent, { recursive: true, mode: 0o755 });
+    fs.chmodSync(parent, 0o755);
     fs.copyFileSync(src, dest);
+    fs.chmodSync(dest, 0o644);
   }
 }
 

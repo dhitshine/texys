@@ -607,6 +607,178 @@ describe('TexysWorkerController TeXam orchestration', () => {
     expect(sawCacheOnRun).toEqual([false, true, false]);
   });
 
+  it('invalidates /tmp/fontconfig-cache when a deferred bundle is promoted to loaded', async () => {
+    const cacheFile = `${FONTCONFIG_CACHE_DIR}/deferred.cache-9`;
+    const sawCacheOnRun: boolean[] = [];
+
+    const { controller } = createController({
+      loadBundle: async () => new ArrayBuffer(8),
+      requestBundleFetch: async () => ({ success: false }),
+      onProgramCall: (program, _args, fs, files) => {
+        if (program === 'xetex') {
+          sawCacheOnRun.push(files.has(cacheFile));
+          if (sawCacheOnRun.length === 1) {
+            fs.writeFile(cacheFile, new Uint8Array([1, 2, 3]));
+          }
+          fs.writeFile('/main.xdv', new Uint8Array([1, 2]));
+          fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+          return 0;
+        }
+        if (program === 'xdvipdfmx') {
+          fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+          return 0;
+        }
+        return 0;
+      },
+    });
+
+    const tex = '\\documentclass{article}\\begin{document}Deferred\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-fc-def',
+      delta: {
+        upsert: { 'main.tex': { content: tex, hash: await sha256Hex(tex) } },
+        remove: [],
+      },
+    });
+
+    await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fc-def-1',
+      request: {
+        projectId: 'p-fc-def',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mfcd1',
+      },
+      bundleNames: [],
+      deferredBundleNames: ['fonts-lm-otf'],
+    });
+
+    await controller.handleCompile({
+      type: 'compile',
+      requestId: 'fc-def-2',
+      request: {
+        projectId: 'p-fc-def',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mfcd2',
+      },
+      bundleNames: ['fonts-lm-otf'],
+      deferredBundleNames: [],
+    });
+
+    expect(sawCacheOnRun).toEqual([false, false]);
+  });
+
+  it('uses msg.texam.formats.*.mountPath for base .fmt overlay, --fmt, and -ini &base', async () => {
+    const customPdfMount = '/custom/web2c/pdftex/pdflatex.fmt';
+    const customXeMount = '/custom/web2c/xetex/xelatex.fmt';
+    const customPdfBytes = new TextEncoder().encode('CUSTOM-PDF-FMT');
+    const customXeBytes = new TextEncoder().encode('CUSTOM-XE-FMT');
+    const idleTasks: Array<() => void> = [];
+    const seenArgs: Array<{ program: TexamProgram; args: string[] }> = [];
+    const seenMounts: string[] = [];
+
+    const { controller } = createController({
+      scheduleIdle: (fn) => {
+        idleTasks.push(fn);
+        return () => {};
+      },
+      loadBaseFormat: async (fmt) => (fmt === 'pdflatex' ? customPdfBytes : customXeBytes),
+      onProgramCall: (program, args, fs, files) => {
+        seenArgs.push({ program, args: [...args] });
+        if (program === 'pdftex' && files.has(customPdfMount)) seenMounts.push(customPdfMount);
+        if (program === 'xetex' && files.has(customXeMount)) seenMounts.push(customXeMount);
+        if (program === 'pdftex' && args.includes('-ini')) {
+          fs.writeFile('/myformat.fmt', new Uint8Array([1, 2, 3]));
+          return 0;
+        }
+        if (program === 'xetex') {
+          fs.writeFile('/main.xdv', new Uint8Array([1, 2]));
+          fs.writeFile('/main.log', 'Output written on main.xdv (1 page).\n');
+          return 0;
+        }
+        fs.writeFile('/main.pdf', new Uint8Array([37, 80, 68, 70]));
+        fs.writeFile('/main.log', 'Output written on main.pdf (1 page).\n');
+        return 0;
+      },
+    });
+
+    controller.handleInit({
+      type: 'init',
+      texam: {
+        ...TEST_TEXAM_ASSETS,
+        formats: {
+          pdflatex: {
+            url: TEST_TEXAM_ASSETS.formats.pdflatex.url,
+            mountPath: customPdfMount,
+          },
+          xelatex: {
+            url: TEST_TEXAM_ASSETS.formats.xelatex.url,
+            mountPath: customXeMount,
+          },
+        },
+      },
+      bundlesUrl: 'https://example.test/bundles',
+      runtimeKey: 'texam-custom-mount',
+      manifest: {},
+      packageMapData: {},
+      bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
+      bundleRegistryData: [],
+    });
+
+    const tex = '\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-mount',
+      delta: {
+        upsert: { 'main.tex': { content: tex, hash: await sha256Hex(tex) } },
+        remove: [],
+      },
+    });
+
+    const pdfRes = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'm-pdf',
+      request: {
+        projectId: 'p-mount',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mp-m1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(pdfRes.success).toBe(true);
+    while (idleTasks.length > 0) {
+      idleTasks.shift()?.();
+      await controller.waitForIdleTasks();
+    }
+
+    const xeRes = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'm-xe',
+      request: {
+        projectId: 'p-mount',
+        mainFile: 'main.tex',
+        engine: 'xelatex',
+        projectMerkleHash: 'mx-m1',
+      },
+      bundleNames: [],
+      deferredBundleNames: [],
+    });
+    expect(xeRes.success).toBe(true);
+
+    expect(seenMounts).toContain(customPdfMount);
+    expect(seenMounts).toContain(customXeMount);
+    expect(seenArgs[0].args).toContain(`--fmt=${customPdfMount}`);
+    expect(seenArgs.find((c) => c.args.includes('-ini'))?.args).toContain(
+      '&/custom/web2c/pdftex/pdflatex',
+    );
+    expect(seenArgs.find((c) => c.program === 'xetex')?.args).toContain(`--fmt=${customXeMount}`);
+  });
+
   it('runs bibtex8 in its own split module with POSIX args and feeds .bbl to follow-up pdftex pass', async () => {
     let followUpSawBbl = false;
     let pdftexRuns = 0;
