@@ -204,7 +204,10 @@ async function fetchAndValidateTexamManifest(
       throw new Error(`Invalid TeXam manifest (${manifestUrl}): missing formats.${fmt}`);
     }
     formats[fmt] = {
-      url: joinBaseUrl(baseUrl, readRequiredString(entry, 'path', manifestUrl, `formats.${fmt}.path`)),
+      url: joinBaseUrl(
+        baseUrl,
+        readRequiredString(entry, 'path', manifestUrl, `formats.${fmt}.path`),
+      ),
       mountPath: readRequiredString(entry, 'mountPath', manifestUrl, `formats.${fmt}.mountPath`),
     };
   }
@@ -227,7 +230,10 @@ export async function resolveTexysRuntime(
   const disableCtan = merged.disableCtan === true;
   const fetchImpl = options.fetchImpl ?? fetch;
 
-  const texam = await fetchAndValidateTexamManifest(merged.texamUrl ?? DEFAULT_TEXAM_URL, fetchImpl);
+  const texam = await fetchAndValidateTexamManifest(
+    merged.texamUrl ?? DEFAULT_TEXAM_URL,
+    fetchImpl,
+  );
 
   if (!merged.runtimeUrl && merged.bundlesUrl && merged.xzwasmUrl) {
     const hash = await sha256Hex(
