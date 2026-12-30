@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,14 +7,30 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 const DEFAULT_RUNTIME_ORIGIN = 'https://packages.siglum.org';
+const DEFAULT_TEXAM_BASE_PATH = '/texam/';
 const RUNTIME_URL_ENV_KEYS = [
+  'VITE_TEXYS_TEXAM_URL',
   'VITE_TEXYS_RUNTIME_URL',
   'VITE_TEXYS_BUNDLES_URL',
-  'VITE_TEXYS_WASM_URL',
-  'VITE_TEXYS_JS_URL',
   'VITE_TEXYS_CTAN_PROXY_URL',
   'VITE_TEXYS_XZWASM_URL',
 ] as const;
+
+function resolveTexamBasePath(env: Record<string, string>): string | null {
+  const raw = env.VITE_TEXYS_TEXAM_URL?.trim();
+  if (!raw) return DEFAULT_TEXAM_BASE_PATH;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return null;
+    }
+  } catch {
+    // Relative path served same-origin.
+  }
+  const normalized = new URL(raw, 'http://localhost').pathname;
+  const withTrailing = normalized.endsWith('/') ? normalized : `${normalized}/`;
+  return withTrailing === '/' ? null : withTrailing;
+}
 
 function resolveRuntimeOrigins(env: Record<string, string>): string[] {
   const origins = new Set<string>([DEFAULT_RUNTIME_ORIGIN]);
@@ -69,11 +85,19 @@ function texysServiceWorkerPlugin(): Plugin {
       }
 
       const template = readFileSync(resolve(root, 'sw.template.js'), 'utf8');
-      const runtimeOrigins = resolveRuntimeOrigins(loadEnv(mode, root, 'VITE_TEXYS_'));
+      const texysEnv = loadEnv(mode, root, 'VITE_TEXYS_');
+      const runtimeOrigins = resolveRuntimeOrigins(texysEnv);
+      const texamBasePath = resolveTexamBasePath(texysEnv);
+      const texamManifestPath = resolve(root, 'public/texam/manifest.json');
+      const texamManifestBytes = existsSync(texamManifestPath)
+        ? readFileSync(texamManifestPath)
+        : '';
       const swVersion = createHash('sha256')
         .update(html)
         .update(template)
         .update(JSON.stringify(runtimeOrigins))
+        .update(JSON.stringify(texamBasePath))
+        .update(texamManifestBytes)
         .update(JSON.stringify([...allAssetUrls]))
         .digest('hex')
         .slice(0, 12);
@@ -82,6 +106,7 @@ function texysServiceWorkerPlugin(): Plugin {
         .replace('__TEXYS_PRECACHE_URLS__', JSON.stringify([...precacheUrls]))
         .replace('__TEXYS_ALL_ASSET_URLS__', JSON.stringify([...allAssetUrls]))
         .replace('__TEXYS_RUNTIME_ORIGINS__', JSON.stringify(runtimeOrigins))
+        .replace('__TEXYS_TEXAM_BASE_PATH__', JSON.stringify(texamBasePath))
         .replace('__TEXYS_SW_VERSION__', JSON.stringify(swVersion));
 
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });

@@ -26,10 +26,16 @@ export {
   shouldUseFormatCache,
 } from './pass-planner.js';
 export {
+  type ResolvedTexamAssets,
+  type ResolvedTexamFormat,
+  type ResolvedTexamModule,
   type ResolvedTexysRuntime,
   resolveTexysRuntime,
+  type TexamBaseFormat,
+  type TexamProgram,
   type TexysRuntimeEnv,
 } from './runtime-config.js';
+export type { TexamModule, TexamRunResult } from './texam-runtime.js';
 export type {
   WorkerInboundMessage,
   WorkerOutboundMessage,

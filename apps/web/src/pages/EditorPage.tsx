@@ -917,7 +917,9 @@ function EditorWorkspace({
       .then(() => {
         if (!disposed) {
           void refreshCacheStats();
-          void cacheRuntimeAssets(adapter.getRuntimeWarmupUrls());
+          void cacheRuntimeAssets(
+            adapter.getRuntimeWarmupUrls(activeProjectRef.current?.meta.engine),
+          );
         }
       })
       .catch(() => {

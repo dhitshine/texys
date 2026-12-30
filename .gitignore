@@ -2,6 +2,7 @@
 GLOSSARY.md
 docs/adr/
 docs/superpowers/
+apps/web/public/texam/
 node_modules/
 dist/
 playwright-report/

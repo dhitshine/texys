@@ -158,7 +158,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await assertNoHorizontalOverflow(page, '/ @ 375x812');
 
     const heavyRequests = requestedUrls.filter((url) =>
-      /busytex\.wasm|pdf\.worker|EditorPage-/i.test(url),
+      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-/i.test(url),
     );
     expect(
       heavyRequests,
@@ -428,6 +428,14 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     }
     await waitForCompileSuccess(page);
 
+    // Also compile XeLaTeX once online so its Siglum bundles are cached in OPFS.
+    await projectSelect.selectOption('starter-xelatex-font');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await waitForCompileSuccess(page);
+
+    await projectSelect.selectOption('starter-academic-paper');
+    await waitForCompileSuccess(page);
+
     await expect
       .poll(
         async () =>
@@ -450,9 +458,23 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
             const shellRequests = await shellCache.keys();
             const runtimeCache = await caches.open('texys-runtime-v1');
             const runtimeRequests = await runtimeCache.keys();
+            const runtimeUrls = runtimeRequests.map((request) => request.url);
+            const expectedTexamPaths = [
+              '/texam/manifest.json',
+              '/texam/pdftex.mjs',
+              '/texam/pdftex.wasm',
+              '/texam/xetex.mjs',
+              '/texam/xetex.wasm',
+              '/texam/xdvipdfmx.mjs',
+              '/texam/xdvipdfmx.wasm',
+              '/texam/bibtex8.mjs',
+              '/texam/bibtex8.wasm',
+              '/texam/formats/pdflatex.fmt.gz',
+              '/texam/formats/xelatex.fmt.gz',
+            ];
             return (
               shellRequests.some((request) => /EditorPage-/.test(request.url)) &&
-              runtimeRequests.some((request) => /busytex\.js/.test(request.url))
+              expectedTexamPaths.every((suffix) => runtimeUrls.some((url) => url.endsWith(suffix)))
             );
           }),
         { timeout: 30_000 },
@@ -463,6 +485,10 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     await page.reload();
     await expect(page.getByLabel('Active project')).toHaveValue('starter-academic-paper');
+    await waitForCompileSuccess(page);
+
+    await page.getByLabel('Active project').selectOption('starter-xelatex-font');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
     await waitForCompileSuccess(page);
 
     await page.goto('/');
@@ -486,9 +512,24 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
             if (!shellKey) return false;
             const cache = await caches.open(shellKey);
             const requests = await cache.keys();
+            const runtimeCache = await caches.open('texys-runtime-v1');
+            const runtimeUrls = (await runtimeCache.keys()).map((request) => request.url);
+            const hasPdflatexWarmup = [
+              '/texam/manifest.json',
+              '/texam/pdftex.wasm',
+              '/texam/bibtex8.wasm',
+              '/texam/formats/pdflatex.fmt.gz',
+            ].every((suffix) => runtimeUrls.some((url) => url.endsWith(suffix)));
+            const skipsXelatexWarmup = [
+              '/texam/xetex.wasm',
+              '/texam/xdvipdfmx.wasm',
+              '/texam/formats/xelatex.fmt.gz',
+            ].every((suffix) => !runtimeUrls.some((url) => url.endsWith(suffix)));
             return (
               requests.some((request) => /worker-[^/]+\.js$/.test(request.url)) &&
-              requests.some((request) => /IndexedDBBackend-[^/]+\.js$/.test(request.url))
+              requests.some((request) => /IndexedDBBackend-[^/]+\.js$/.test(request.url)) &&
+              hasPdflatexWarmup &&
+              skipsXelatexWarmup
             );
           }),
         { timeout: 30_000 },

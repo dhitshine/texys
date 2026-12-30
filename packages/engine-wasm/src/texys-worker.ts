@@ -1,8 +1,7 @@
 /**
- * Texys accelerated BusyTeX Web Worker & testable controller.
+ * TeXys accelerated TeXam Web Worker & testable controller.
  *
- * Adapted from Siglum (https://github.com/SiglumProject/siglum, MIT License)
- * and BusyTeX (https://github.com/busytex/busytex, MIT License).
+ * Adapted from Siglum (https://github.com/SiglumProject/siglum, MIT License).
  * See LICENSE and THIRD_PARTY_NOTICES.md for full attribution.
  */
 
@@ -33,23 +32,28 @@ import {
   shouldRunXdvipdfmx,
   shouldUseFormatCache,
 } from './pass-planner.js';
+import type { ResolvedTexamAssets, TexamBaseFormat, TexamProgram } from './runtime-config.js';
+import {
+  destroyTexamModule,
+  runTexamProgram,
+  type TexamModule,
+  type TexamModuleHooks,
+  TexamRuntimePool,
+} from './texam-runtime.js';
 import {
   type BundleDepsData,
   type BundleMeta,
-  type BusyTeXModule,
   buildMainDocBase,
   buildManifestIndex,
   CUSTOM_FMT_PATH,
+  captureFontconfigCache,
   collectAuxFiles,
   collectSideEffectFiles,
-  configureTexEnvironment,
+  computeFontFingerprint,
   DEFAULT_PDFLATEX_FMT,
   DEFAULT_XELATEX_FMT,
-  destroyBusyTeXModule,
-  type EmbeddedIcuData,
   ensureDirectoryPath,
   extractAllMissingFiles,
-  extractEmbeddedIcuCnvalias,
   type FileManifest,
   type FinalizeOutput,
   fileExists,
@@ -62,6 +66,7 @@ import {
   readFileUtf8,
   resetWorkFS,
   restoreAuxFiles,
+  restoreFontconfigCache,
   restoreSideEffectFiles,
   snapshotWorkTree,
   TexysVfs,
@@ -335,8 +340,7 @@ const FORMAT_FAILURE_PATTERNS = [
 export type WorkerInboundMessage =
   | {
       type: 'init';
-      wasmModule: WebAssembly.Module;
-      busytexJsUrl: string;
+      texam: ResolvedTexamAssets;
       bundlesUrl: string;
       runtimeKey: string;
       manifest: FileManifest;
@@ -472,8 +476,9 @@ interface MerklePdfCacheEntry {
 }
 
 export interface TexysWorkerDeps {
-  createModule: () => Promise<BusyTeXModule>;
-  destroyModule?: (module: BusyTeXModule | null) => void;
+  createProgramModule: (program: TexamProgram, hooks?: TexamModuleHooks) => Promise<TexamModule>;
+  loadBaseFormat: (format: TexamBaseFormat) => Promise<Uint8Array>;
+  destroyModule?: (module: TexamModule | null) => void;
   formatCache?: FormatCacheStore;
   loadBundle?: (bundleName: string, bundlesUrl: string) => Promise<ArrayBuffer>;
   clearBundleDiskCache?: () => Promise<void>;
@@ -495,22 +500,25 @@ function isFormatFailureLog(log: string, stderr: string, stdout: string): boolea
   return FORMAT_FAILURE_PATTERNS.some((pattern) => pattern.test(combined));
 }
 
-function buildTexArgs(engine: TexEngine, fmtPath: string, sourcePath: string): string[] {
+function buildTexArgs(
+  engine: TexEngine,
+  fmtPath: string,
+  sourcePath: string,
+  xelatexFmtPath = DEFAULT_XELATEX_FMT,
+): string[] {
   if (engine === 'xelatex') {
     return [
-      'xelatex',
       '--no-shell-escape',
       '--interaction=nonstopmode',
       '--file-line-error',
       '--halt-on-error',
       '--synctex=-1',
       '--no-pdf',
-      `--fmt=${DEFAULT_XELATEX_FMT}`,
+      `--fmt=${xelatexFmtPath}`,
       sourcePath,
     ];
   }
   return [
-    'pdflatex',
     '--no-shell-escape',
     '--interaction=nonstopmode',
     '--file-line-error',
@@ -544,16 +552,16 @@ function toRecordFromMap(filesMap: Map<string, FileDeltaEntry>): Record<string, 
 }
 
 function readPassLog(
-  fs: BusyTeXModule['FS'],
+  fs: TexamModule['FS'],
   docBase: string,
-  passResult: { exit_code: number; stdout: string; stderr: string },
+  passResult: { exitCode: number; stdout: string; stderr: string },
 ): string {
   const fileLog = readFileUtf8(fs, `${docBase}.log`) ?? '';
   if (!fileLog.trim()) {
     return [passResult.stdout, passResult.stderr].filter(Boolean).join('\n');
   }
   const stderr = passResult.stderr?.trim();
-  if (passResult.exit_code !== 0 && stderr && !fileLog.includes(stderr)) {
+  if (passResult.exitCode !== 0 && stderr && !fileLog.includes(stderr)) {
     return `${fileLog}\n${stderr}`;
   }
   return fileLog;
@@ -572,7 +580,7 @@ function extractFailureMessage(texLog: string, sourcePath: string, exitCode: num
 
 export class TexysWorkerController {
   private readonly deps: TexysWorkerDeps;
-  private readonly destroyMod: (module: BusyTeXModule | null) => void;
+  private readonly destroyMod: (module: TexamModule | null) => void;
   private readonly now: () => number;
   private readonly scheduleIdle: (fn: () => void) => () => void;
   private formatCache: FormatCacheStore;
@@ -583,6 +591,11 @@ export class TexysWorkerController {
   private manifestIndex: ManifestIndex = buildManifestIndex(null);
   private packageMap: Record<string, string> = {};
   private bundleRegistry = new Set<string>();
+  private baseFormatPaths: Record<TexamBaseFormat, string> = {
+    pdflatex: DEFAULT_PDFLATEX_FMT,
+    xelatex: DEFAULT_XELATEX_FMT,
+  };
+  private overlaidBundles = new Set<string>();
   private verbose = false;
 
   private readonly projectFiles = new Map<string, Map<string, FileDeltaEntry>>();
@@ -591,15 +604,16 @@ export class TexysWorkerController {
   private readonly bundleCache = new Map<string, ArrayBuffer>();
   private readonly fetchedFilesCache = new Map<string, Uint8Array>();
   private readonly finalizeCache = new Map<string, FinalizeOutput>();
+  private fontconfigCache: { fingerprint: string; files: Record<string, Uint8Array> } | null = null;
 
-  private activeModule: BusyTeXModule | null = null;
+  private activeModule: TexamModule | null = null;
   private compileEpoch = 0;
   private cancelIdleWarm: (() => void) | null = null;
   private idleWarmPromise: Promise<void> = Promise.resolve();
 
   constructor(deps: TexysWorkerDeps) {
     this.deps = deps;
-    this.destroyMod = deps.destroyModule ?? destroyBusyTeXModule;
+    this.destroyMod = deps.destroyModule ?? destroyTexamModule;
     this.formatCache = deps.formatCache ?? new FormatCacheStore();
     this.now = deps.now ?? (() => performance.now());
     this.scheduleIdle =
@@ -621,6 +635,15 @@ export class TexysWorkerController {
     this.manifestIndex = buildManifestIndex(this.manifest);
     this.packageMap = msg.packageMapData ?? {};
     this.bundleRegistry = new Set(msg.bundleRegistryData ?? []);
+    this.baseFormatPaths = {
+      pdflatex: msg.texam?.formats?.pdflatex?.mountPath ?? DEFAULT_PDFLATEX_FMT,
+      xelatex: msg.texam?.formats?.xelatex?.mountPath ?? DEFAULT_XELATEX_FMT,
+    };
+    this.overlaidBundles = new Set<string>();
+    for (const fmtPath of [this.baseFormatPaths.pdflatex, this.baseFormatPaths.xelatex]) {
+      const bundle = this.manifest[fmtPath]?.bundle;
+      if (bundle) this.overlaidBundles.add(bundle);
+    }
     this.verbose = msg.verbose ?? false;
     this.deps.emit({ type: 'ready' });
   }
@@ -653,6 +676,7 @@ export class TexysWorkerController {
       this.bundleCache.clear();
       this.fetchedFilesCache.clear();
       this.finalizeCache.clear();
+      this.fontconfigCache = null;
       await this.deps.clearBundleDiskCache?.();
       if (this.activeModule) {
         this.destroyMod(this.activeModule);
@@ -682,12 +706,14 @@ export class TexysWorkerController {
     await this.idleWarmPromise;
   }
 
-  private async acquireFreshModule(): Promise<BusyTeXModule> {
+  private async acquireFreshModule(program: TexamProgram): Promise<TexamModule> {
     if (this.activeModule) {
       this.destroyMod(this.activeModule);
       this.activeModule = null;
     }
-    const mod = await this.deps.createModule();
+    const mod = await this.deps.createProgramModule(program, {
+      verboseLogging: () => this.verbose,
+    });
     this.activeModule = mod;
     return mod;
   }
@@ -731,6 +757,7 @@ export class TexysWorkerController {
     bundleDataMap: Map<string, ArrayBuffer>,
     bundleMetaMap: Map<string, BundleMeta>,
   ): Promise<boolean> {
+    if (this.overlaidBundles.has(bundleName)) return false;
     if (bundleDataMap.has(bundleName)) return true;
 
     const cached = this.bundleCache.get(bundleName);
@@ -842,9 +869,11 @@ export class TexysWorkerController {
       return;
     }
 
-    let warmMod: BusyTeXModule | null = null;
+    let warmMod: TexamModule | null = null;
     try {
-      warmMod = await this.deps.createModule();
+      warmMod = await this.deps.createProgramModule('pdftex', {
+        verboseLogging: () => this.verbose,
+      });
       if (this.compileEpoch !== params.epoch) return;
 
       const fs = warmMod.FS;
@@ -854,7 +883,6 @@ export class TexysWorkerController {
         lazyEnabled: params.enableLazyFS,
         manifestIndex: this.manifestIndex,
         fetchedFilesCache: this.fetchedFilesCache,
-        icuCnvalias: warmMod.icuCnvalias,
       });
       if (params.enableLazyFS) vfs.patchForLazyLoading();
 
@@ -874,6 +902,9 @@ export class TexysWorkerController {
       if (params.ctanSnapshot.size > 0) {
         vfs.mountCtanFiles(params.ctanSnapshot);
       }
+      const pdfFmtMountPath = this.baseFormatPaths.pdflatex;
+      const baseFmt = await this.deps.loadBaseFormat('pdflatex');
+      vfs.mount(pdfFmtMountPath, baseFmt, false);
 
       vfs.mountProjectFiles(
         [...params.filesSnapshot.entries()].map(([path, entry]) => [path, entry.content]),
@@ -884,7 +915,7 @@ export class TexysWorkerController {
 
       const sig =
         params.ctanSnapshot.size === 0
-          ? `b:${[...params.bundlesSnapshot.keys()].sort().join(',')}|d:${[...params.deferredSnapshot].sort().join(',')}`
+          ? `p:pdftex|b:${[...params.bundlesSnapshot.keys()].sort().join(',')}|d:${[...params.deferredSnapshot].sort().join(',')}`
           : null;
       this.finalizeVfs(vfs, sig);
 
@@ -894,21 +925,21 @@ export class TexysWorkerController {
       fs.writeFile('/myformat.ini', `${preparedPreamble}\n\\dump\n`);
       const filesBefore = snapshotWorkTree(fs);
 
-      const res = warmMod.callMainWithRedirects([
-        'pdflatex',
+      const baseFmtDumpArg = `&${pdfFmtMountPath.replace(/\.fmt$/i, '')}`;
+      const res = runTexamProgram(warmMod, [
         '-ini',
         '--no-shell-escape',
         '--interaction=nonstopmode',
         '--file-line-error',
         '--halt-on-error',
         '-jobname=myformat',
-        '&/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex',
+        baseFmtDumpArg,
         '/myformat.ini',
       ]);
 
       if (this.compileEpoch !== params.epoch) return;
 
-      if (res.exit_code !== 0) {
+      if (res.exitCode !== 0) {
         await this.formatCache.markNegative(params.preambleCacheKey);
         return;
       }
@@ -1133,15 +1164,37 @@ export class TexysWorkerController {
     let prevCitationsSig: string | null =
       storedAux && storedAux.runtimeKey === this.runtimeKey ? storedAux.citationsSig : null;
 
-    const computeFinalizeSig = (): string | null =>
+    const primaryProgram: TexamProgram = request.engine === 'xelatex' ? 'xetex' : 'pdftex';
+
+    const computeFinalizeSig = (program: TexamProgram): string | null =>
       accumulatedCtanFiles.size === 0
-        ? `b:${[...bundleDataMap.keys()].sort().join(',')}|d:${[...deferredBundles].sort().join(',')}`
+        ? `p:${program}|b:${[...bundleDataMap.keys()].sort().join(',')}|d:${[...deferredBundles].sort().join(',')}`
         : null;
 
+    const currentFontFingerprint = async (): Promise<string> => {
+      const taggedBundles = [
+        ...[...bundleDataMap.keys()].map((name) => `loaded:${name}`),
+        ...[...deferredBundles]
+          .filter((name) => !bundleDataMap.has(name))
+          .map((name) => `deferred:${name}`),
+      ];
+      const ctanFontHashes: Array<[string, string]> = [];
+      for (const [path, value] of accumulatedCtanFiles.entries()) {
+        if (!/\.(otf|ttf|ttc|pfb)$/i.test(path)) continue;
+        ctanFontHashes.push([path, await sha256Hex(value)]);
+      }
+      return computeFontFingerprint(
+        taggedBundles,
+        [...filesMap.entries()].map(([path, entry]) => [path, entry.hash]),
+        ctanFontHashes,
+      );
+    };
+
     const mountFreshPass = async (
+      program: TexamProgram,
       passAuxFiles: Record<string, string>,
-    ): Promise<{ mod: BusyTeXModule; vfs: TexysVfs }> => {
-      const mod = await this.acquireFreshModule();
+    ): Promise<{ mod: TexamModule; vfs: TexysVfs; fontFingerprint: string | null }> => {
+      const mod = await this.acquireFreshModule(program);
       const fs = mod.FS;
       resetWorkFS(fs, docBase);
 
@@ -1149,7 +1202,6 @@ export class TexysWorkerController {
         lazyEnabled: enableLazyFS,
         manifestIndex: this.manifestIndex,
         fetchedFilesCache: this.fetchedFilesCache,
-        icuCnvalias: mod.icuCnvalias,
       });
       if (enableLazyFS) vfs.patchForLazyLoading();
 
@@ -1164,7 +1216,22 @@ export class TexysWorkerController {
       if (accumulatedCtanFiles.size > 0) {
         vfs.mountCtanFiles(accumulatedCtanFiles);
       }
+      if (program === 'pdftex' || program === 'xetex') {
+        const baseFmtName: TexamBaseFormat = program === 'pdftex' ? 'pdflatex' : 'xelatex';
+        const fmtMountPath = this.baseFormatPaths[baseFmtName];
+        const baseFmtBytes = await this.deps.loadBaseFormat(baseFmtName);
+        // Always overwrite legacy .fmt bundled inside Siglum archives.
+        vfs.mount(fmtMountPath, baseFmtBytes, false);
+      }
       vfs.mountProjectFiles([...filesMap.entries()].map(([path, entry]) => [path, entry.content]));
+
+      let fontFingerprint: string | null = null;
+      if (program === 'xetex') {
+        fontFingerprint = await currentFontFingerprint();
+        if (this.fontconfigCache?.fingerprint === fontFingerprint) {
+          restoreFontconfigCache(fs, this.fontconfigCache.files);
+        }
+      }
 
       ensureDirectoryPath(fs, workingDirectory);
       fs.chdir(workingDirectory);
@@ -1177,13 +1244,13 @@ export class TexysWorkerController {
         filteredAuxFiles[key] = content;
       }
       restoreAuxFiles(fs, docBase, filteredAuxFiles);
-      this.finalizeVfs(vfs, computeFinalizeSig());
+      this.finalizeVfs(vfs, computeFinalizeSig(program));
 
-      return { mod, vfs };
+      return { mod, vfs, fontFingerprint };
     };
 
     const preparePassSource = (
-      fs: BusyTeXModule['FS'],
+      fs: TexamModule['FS'],
       fmtEntry: CachedFormatEntry | null,
     ): { docSource: string; fmtPath: string } => {
       if (fmtEntry && request.engine === 'pdflatex' && graph.cacheable) {
@@ -1196,8 +1263,19 @@ export class TexysWorkerController {
         request.engine === 'pdflatex' ? injectMicrotypeWorkaround(mainSource) : mainSource;
       return {
         docSource: injectKernelCompatShim(prepared),
-        fmtPath: request.engine === 'pdflatex' ? DEFAULT_PDFLATEX_FMT : DEFAULT_XELATEX_FMT,
+        fmtPath:
+          request.engine === 'pdflatex'
+            ? this.baseFormatPaths.pdflatex
+            : this.baseFormatPaths.xelatex,
       };
+    };
+
+    const saveFontconfigCache = (fs: TexamModule['FS'], fingerprint: string | null): void => {
+      if (!fingerprint) return;
+      const captured = captureFontconfigCache(fs);
+      if (Object.keys(captured).length > 0) {
+        this.fontconfigCache = { fingerprint, files: captured };
+      }
     };
 
     let texMs = 0;
@@ -1213,12 +1291,14 @@ export class TexysWorkerController {
     let finalAuxFiles: Record<string, string> = {};
 
     while (!compileSuccess && retryCount < maxRetries) {
-      let mod: BusyTeXModule;
+      let mod: TexamModule;
       let vfs: TexysVfs;
+      let fontFingerprint: string | null;
       try {
-        const mounted = await mountFreshPass(initialAuxFiles);
+        const mounted = await mountFreshPass(primaryProgram, initialAuxFiles);
         mod = mounted.mod;
         vfs = mounted.vfs;
+        fontFingerprint = mounted.fontFingerprint;
       } catch (err) {
         compileError = (err as Error).message;
         break;
@@ -1237,18 +1317,22 @@ export class TexysWorkerController {
       });
 
       const passStart = this.now();
-      let passResult = mod.callMainWithRedirects(buildTexArgs(request.engine, fmtPath, sourcePath));
+      let passResult = runTexamProgram(
+        mod,
+        buildTexArgs(request.engine, fmtPath, sourcePath, this.baseFormatPaths.xelatex),
+      );
       texMs += Math.max(0, this.now() - passStart);
       passesCompleted = 1;
+      saveFontconfigCache(fs, fontFingerprint);
 
       texLog = readPassLog(fs, docBase, passResult);
       if (texLog) {
         this.deps.emit({ type: 'compile-log', requestId, chunk: texLog });
       }
 
-      // Review Focus #3: self-heal if cached custom.fmt causes BusyTeX to fail.
+      // Review Focus #3: self-heal if cached custom.fmt causes pdftex to fail.
       if (
-        passResult.exit_code !== 0 &&
+        passResult.exitCode !== 0 &&
         usedCustomFormat &&
         preambleCacheKey &&
         isFormatFailureLog(texLog, passResult.stderr, passResult.stdout)
@@ -1261,7 +1345,7 @@ export class TexysWorkerController {
         continue;
       }
 
-      if (passResult.exit_code !== 0) {
+      if (passResult.exitCode !== 0) {
         const retried = await this.tryFetchMissingResources({
           requestId,
           vfs,
@@ -1277,7 +1361,7 @@ export class TexysWorkerController {
           retryCount += 1;
           continue;
         }
-        compileError = extractFailureMessage(texLog, sourcePath, passResult.exit_code);
+        compileError = extractFailureMessage(texLog, sourcePath, passResult.exitCode);
         break;
       }
 
@@ -1322,7 +1406,7 @@ export class TexysWorkerController {
           }
         }
 
-        const bibMount = await mountFreshPass(auxAfterPass);
+        const bibMount = await mountFreshPass('bibtex8', auxAfterPass);
         this.deps.emit({
           type: 'compile-progress',
           requestId,
@@ -1330,13 +1414,13 @@ export class TexysWorkerController {
           detail: 'Running BibTeX...',
         });
         const bibStart = this.now();
-        const bibRes = bibMount.mod.callMainWithRedirects(['bibtex8', '--8bit', jobName]);
+        const bibRes = runTexamProgram(bibMount.mod, ['--8bit', jobName]);
         bibtexMs += Math.max(0, this.now() - bibStart);
 
         const bibLog =
           readFileUtf8(bibMount.mod.FS, `${docBase}.blg`) ??
           [bibRes.stdout, bibRes.stderr].filter(Boolean).join('\n');
-        if (bibRes.exit_code !== 0) {
+        if (bibRes.exitCode !== 0) {
           texLog += `\n${bibLog}`;
           compileError =
             bibLog.match(/^(?:I couldn.t|I found no|.*---line).*$/m)?.[0] ??
@@ -1394,17 +1478,20 @@ export class TexysWorkerController {
           detail: `Pass ${passesCompleted}/${maxPasses}...`,
         });
 
-        const rerunMount = await mountFreshPass(auxAfterPass);
+        const rerunMount = await mountFreshPass(primaryProgram, auxAfterPass);
         mod = rerunMount.mod;
         vfs = rerunMount.vfs;
+        fontFingerprint = rerunMount.fontFingerprint;
         const rerunPrep = preparePassSource(mod.FS, activeFormat);
         mod.FS.writeFile(sourcePath, rerunPrep.docSource);
 
         const rerunStart = this.now();
-        passResult = mod.callMainWithRedirects(
-          buildTexArgs(request.engine, rerunPrep.fmtPath, sourcePath),
+        passResult = runTexamProgram(
+          mod,
+          buildTexArgs(request.engine, rerunPrep.fmtPath, sourcePath, this.baseFormatPaths.xelatex),
         );
         texMs += Math.max(0, this.now() - rerunStart);
+        saveFontconfigCache(mod.FS, fontFingerprint);
 
         texLog = readPassLog(mod.FS, docBase, passResult);
         if (texLog) {
@@ -1412,7 +1499,7 @@ export class TexysWorkerController {
         }
 
         if (
-          passResult.exit_code !== 0 &&
+          passResult.exitCode !== 0 &&
           activeFormat !== null &&
           request.engine === 'pdflatex' &&
           preambleCacheKey &&
@@ -1426,7 +1513,7 @@ export class TexysWorkerController {
           break;
         }
 
-        if (passResult.exit_code !== 0) {
+        if (passResult.exitCode !== 0) {
           const retried = await this.tryFetchMissingResources({
             requestId,
             vfs,
@@ -1442,7 +1529,7 @@ export class TexysWorkerController {
             retryWholeCompile = true;
             break;
           }
-          compileError = extractFailureMessage(texLog, sourcePath, passResult.exit_code);
+          compileError = extractFailureMessage(texLog, sourcePath, passResult.exitCode);
           fatalPassError = true;
           break;
         }
@@ -1467,7 +1554,7 @@ export class TexysWorkerController {
         break;
       }
 
-      // Run xdvipdfmx only on the final converged XeLaTeX pass.
+      // Run xdvipdfmx in its own split MEMFS module only on the final converged XeLaTeX pass.
       if (
         shouldRunXdvipdfmx({
           engine: request.engine,
@@ -1475,6 +1562,18 @@ export class TexysWorkerController {
           hasEmittedIntermediate,
         })
       ) {
+        const xdvBytes = readFileBytes(mod.FS, `${docBase}.xdv`);
+        // Capture SyncTeX before destroying xetex.FS for the xdvipdfmx handoff.
+        syncTexRaw = readFileUtf8(mod.FS, `${docBase}.synctex`) ?? undefined;
+        if (!xdvBytes || xdvBytes.byteLength === 0) {
+          compileError = `No XDV produced for ${sourcePath}`;
+          break;
+        }
+
+        const dpxMount = await mountFreshPass('xdvipdfmx', {});
+        ensureDirectoryPath(dpxMount.mod.FS, workingDirectory);
+        dpxMount.mod.FS.writeFile(`${docBase}.xdv`, xdvBytes);
+
         this.deps.emit({
           type: 'compile-progress',
           requestId,
@@ -1482,19 +1581,14 @@ export class TexysWorkerController {
           detail: 'Generating PDF...',
         });
         const xdvStart = this.now();
-        const xdvRes = mod.callMainWithRedirects([
-          'xdvipdfmx',
-          '-o',
-          `${docBase}.pdf`,
-          `${docBase}.xdv`,
-        ]);
+        const xdvRes = runTexamProgram(dpxMount.mod, ['-o', `${docBase}.pdf`, `${docBase}.xdv`]);
         xdvipdfmxMs += Math.max(0, this.now() - xdvStart);
 
-        if (xdvRes.exit_code !== 0) {
+        if (xdvRes.exitCode !== 0) {
           const xdvOut = [xdvRes.stdout, xdvRes.stderr].filter(Boolean).join('\n');
           const retried = await this.tryFetchMissingResources({
             requestId,
-            vfs,
+            vfs: dpxMount.vfs,
             logOutput: `${texLog}\n${xdvOut}`,
             fetchedPackages,
             bundleDataMap,
@@ -1508,17 +1602,20 @@ export class TexysWorkerController {
             continue;
           }
           texLog += xdvOut ? `\n${xdvOut}` : '';
-          compileError = xdvOut.trim() || `xdvipdfmx failed (exit code ${xdvRes.exit_code})`;
+          compileError = xdvOut.trim() || `xdvipdfmx failed (exit code ${xdvRes.exitCode})`;
           break;
         }
+
+        pdfData = readFileBytes(dpxMount.mod.FS, `${docBase}.pdf`);
+      } else {
+        pdfData = readFileBytes(mod.FS, `${docBase}.pdf`);
+        syncTexRaw = readFileUtf8(mod.FS, `${docBase}.synctex`) ?? undefined;
       }
 
-      pdfData = readFileBytes(mod.FS, `${docBase}.pdf`);
       if (!pdfData || pdfData.byteLength === 0) {
         compileError = `No PDF produced for ${sourcePath}`;
         break;
       }
-      syncTexRaw = readFileUtf8(mod.FS, `${docBase}.synctex`) ?? undefined;
       finalAuxFiles = auxAfterPass;
       compileSuccess = true;
     }
@@ -1754,230 +1851,6 @@ export class TexysWorkerController {
   }
 }
 
-// ============ Module-Safe BusyTeX Loader & Instantiation ============
-
-export type BusyTeXFactory = (config: Record<string, unknown>) => Promise<BusyTeXModule>;
-
-export interface LoadBusyTeXFactoryOptions {
-  fetchImpl?: typeof fetch;
-  targetGlobal?: Record<string, unknown>;
-  importScriptsImpl?: (...urls: string[]) => void;
-  createObjectURLImpl?: (blob: Blob) => string;
-  revokeObjectURLImpl?: (url: string) => void;
-}
-
-function readBusyTeXFromModule(
-  mod: unknown,
-  targetGlobal: Record<string, unknown>,
-): BusyTeXFactory | null {
-  if (mod && typeof mod === 'object') {
-    const rec = mod as Record<string, unknown>;
-    if (typeof rec.default === 'function') return rec.default as BusyTeXFactory;
-    if (typeof rec.busytex === 'function') return rec.busytex as BusyTeXFactory;
-  }
-  if (typeof targetGlobal.busytex === 'function') {
-    return targetGlobal.busytex as BusyTeXFactory;
-  }
-  return null;
-}
-
-/**
- * Loads Emscripten's busytex.js cleanly in ES module workers (where importScripts()
- * throws TypeError) as well as classic workers and Node test environments.
- */
-export async function loadBusyTeXFactory(
-  jsUrl: string,
-  options: LoadBusyTeXFactoryOptions = {},
-): Promise<BusyTeXFactory> {
-  const targetGlobal = options.targetGlobal ?? (globalThis as unknown as Record<string, unknown>);
-  if (typeof targetGlobal.busytex === 'function') {
-    return targetGlobal.busytex as BusyTeXFactory;
-  }
-
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl(jsUrl);
-  if (!response.ok) throw new Error(`Failed to fetch busytex.js: ${response.status}`);
-  const code = await response.text();
-
-  const createUrl = options.createObjectURLImpl ?? ((blob: Blob) => URL.createObjectURL(blob));
-  const revokeUrl = options.revokeObjectURLImpl ?? ((url: string) => URL.revokeObjectURL(url));
-
-  const importAsModule = async (): Promise<BusyTeXFactory> => {
-    const blobUrl = createUrl(new Blob([code], { type: 'application/javascript' }));
-    try {
-      const mod = (await import(/* @vite-ignore */ blobUrl)) as unknown;
-      const factory = readBusyTeXFromModule(mod, targetGlobal);
-      if (!factory) {
-        throw new Error('busytex factory not found after importing busytex.js module');
-      }
-      targetGlobal.busytex = factory;
-      return factory;
-    } finally {
-      revokeUrl(blobUrl);
-    }
-  };
-
-  // Native ES module bundle: import via Blob URL directly.
-  if (/(?:^|\n)\s*export\s+(?:default|function|const|var|let|\{)/.test(code)) {
-    return importAsModule();
-  }
-
-  // Classic Emscripten script (MODULARIZE=1 / UMD): evaluate without importScripts()
-  // so ES module workers never hit TypeError: Module scripts don't support importScripts().
-  try {
-    const evaluator = new Function(
-      'self',
-      'globalThis',
-      'module',
-      'exports',
-      `${code}\n;return (typeof busytex === 'function' ? busytex : (self && typeof self.busytex === 'function' ? self.busytex : (globalThis && typeof globalThis.busytex === 'function' ? globalThis.busytex : (module && typeof module.exports === 'function' ? module.exports : (module && module.exports && typeof module.exports.busytex === 'function' ? module.exports.busytex : (module && module.exports && typeof module.exports.default === 'function' ? module.exports.default : (exports && typeof exports.busytex === 'function' ? exports.busytex : (exports && typeof exports.default === 'function' ? exports.default : null))))))));`,
-    );
-    const fakeModule: { exports: Record<string, unknown> } = { exports: {} };
-    const factory = evaluator(
-      targetGlobal,
-      targetGlobal,
-      fakeModule,
-      fakeModule.exports,
-    ) as unknown;
-    if (typeof factory === 'function') {
-      targetGlobal.busytex = factory;
-      return factory as BusyTeXFactory;
-    }
-  } catch (evalErr) {
-    // Classic-worker CSP fallback when dynamic function evaluation is blocked.
-    if (typeof options.importScriptsImpl === 'function') {
-      const blobUrl = createUrl(new Blob([code], { type: 'application/javascript' }));
-      try {
-        options.importScriptsImpl(blobUrl);
-        if (typeof targetGlobal.busytex === 'function') {
-          return targetGlobal.busytex as BusyTeXFactory;
-        }
-      } catch (importScriptsErr) {
-        if (importScriptsErr instanceof TypeError) {
-          return importAsModule();
-        }
-        throw importScriptsErr;
-      } finally {
-        revokeUrl(blobUrl);
-      }
-    }
-    throw evalErr;
-  }
-
-  throw new Error('busytex factory not found after loading busytex.js');
-}
-
-export interface CreateBusyTeXModuleOptions {
-  wasmModule: WebAssembly.Module;
-  busytexFactory: BusyTeXFactory;
-  instantiateWasmImpl?: typeof WebAssembly.instantiate;
-  verboseLogging?: () => boolean;
-  onStdout?: (text: string) => void;
-  onInitError?: (error: string) => void;
-}
-
-const icuCnvaliasCache = new WeakMap<WebAssembly.Module, EmbeddedIcuData | null>();
-
-export async function createBusyTeXModule(
-  options: CreateBusyTeXModuleOptions,
-): Promise<BusyTeXModule> {
-  const instantiateImpl = options.instantiateWasmImpl ?? WebAssembly.instantiate;
-  const outputCapture = { stdout: [] as string[], stderr: [] as string[] };
-  let rejectInstantiate: ((err: Error) => void) | null = null;
-  const instantiateFailed = new Promise<never>((_resolve, reject) => {
-    rejectInstantiate = reject;
-  });
-
-  const moduleConfig: Record<string, unknown> = {
-    thisProgram: '/bin/busytex',
-    noInitialRun: true,
-    noExitRuntime: true,
-    instantiateWasm: (
-      imports: WebAssembly.Imports,
-      successCallback: (instance: WebAssembly.Instance) => void,
-    ) => {
-      Promise.resolve(instantiateImpl(options.wasmModule, imports))
-        .then((instance) => {
-          const wasmInstance = instance as WebAssembly.Instance;
-          if (!icuCnvaliasCache.has(options.wasmModule)) {
-            const memory = wasmInstance.exports?.memory;
-            if (memory instanceof WebAssembly.Memory) {
-              icuCnvaliasCache.set(options.wasmModule, extractEmbeddedIcuCnvalias(memory.buffer));
-            }
-          }
-          successCallback(wasmInstance);
-        })
-        .catch((err: unknown) => {
-          const normalized = err instanceof Error ? err : new Error(String(err));
-          const message = `WebAssembly.instantiate failed: ${normalized.message}`;
-          options.onInitError?.(message);
-          rejectInstantiate?.(new Error(message));
-        });
-      return {};
-    },
-    print: (text: string) => {
-      if (
-        text.includes('ambiguous entry') ||
-        text.includes('duplicates ignored') ||
-        text.includes('will be treated as font file not present') ||
-        text.includes('font file present but not included') ||
-        text.includes('invalid entry for') ||
-        text.includes('SlantFont/ExtendFont')
-      ) {
-        return;
-      }
-      outputCapture.stdout.push(text);
-      if (options.verboseLogging?.()) {
-        options.onStdout?.(text);
-      }
-    },
-    printErr: (text: string) => {
-      if (text.includes('mktexpk') || text.includes('kpathsea: fork')) return;
-      outputCapture.stderr.push(text);
-    },
-    locateFile: (path: string) => path,
-    preRun: [
-      () => {
-        const env = (moduleConfig.ENV as Record<string, string> | undefined) ?? {};
-        configureTexEnvironment(env);
-        moduleConfig.ENV = env;
-      },
-    ],
-  };
-
-  const mod = await Promise.race([options.busytexFactory(moduleConfig), instantiateFailed]);
-  mod.icuCnvalias = icuCnvaliasCache.get(options.wasmModule) ?? null;
-  try {
-    mod.FS.mkdir('/bin');
-  } catch {
-    // Exists.
-  }
-  try {
-    mod.FS.writeFile('/bin/busytex', '');
-  } catch {
-    // Exists.
-  }
-
-  mod.setPrefix = (prefix: string) => {
-    mod.thisProgram = `/bin/${prefix}`;
-  };
-  mod.callMainWithRedirects = (args: string[] = [], print = false) => {
-    mod.do_print = print;
-    outputCapture.stdout.length = 0;
-    outputCapture.stderr.length = 0;
-    if (args.length > 0) mod.setPrefix(args[0]);
-    const exit_code = mod.callMain(args);
-    mod._flush_streams();
-    return {
-      exit_code,
-      stdout: outputCapture.stdout.join('\n'),
-      stderr: outputCapture.stderr.join('\n'),
-    };
-  };
-
-  return mod;
-}
-
 // ============ Dedicated Web Worker Binding ============
 
 interface WorkerGlobalLike {
@@ -1985,7 +1858,6 @@ interface WorkerGlobalLike {
   document?: unknown;
   WorkerGlobalScope?: abstract new (...args: never[]) => unknown;
   importScripts?: (...urls: string[]) => void;
-  busytex?: BusyTeXFactory;
   onmessage: ((event: MessageEvent<WorkerInboundMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   postMessage(message: WorkerOutboundMessage, transfer?: Transferable[]): void;
@@ -2006,7 +1878,7 @@ export async function fetchBundleWithTimeout(
   url: string,
   options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<{ raw: ArrayBuffer; contentEncoding: string | null }> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   const timeoutMs = options.timeoutMs ?? BUNDLE_NETWORK_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = setTimeout(() => {
@@ -2025,10 +1897,8 @@ export async function fetchBundleWithTimeout(
 function bootstrapWorker(): void {
   const workerGlobal = globalThis as unknown as WorkerGlobalLike;
 
-  let cachedWasmModule: WebAssembly.Module | null = null;
-  let busytexJsUrl = '';
+  let runtimePool: TexamRuntimePool | null = null;
   let currentRuntimeKey = '';
-  let cachedBusyTeXFactory: BusyTeXFactory | null = null;
   let verboseLogging = false;
   let canUseOpfs = false;
   let nextFetchId = 0;
@@ -2149,26 +2019,27 @@ function bootstrapWorker(): void {
     return decompressed;
   };
 
-  const initBusyTeX = async (): Promise<BusyTeXModule> => {
-    if (!cachedWasmModule) throw new Error('WASM module not initialized');
-    if (!cachedBusyTeXFactory) {
-      cachedBusyTeXFactory = await loadBusyTeXFactory(busytexJsUrl, {
-        targetGlobal: workerGlobal as unknown as Record<string, unknown>,
-        importScriptsImpl: workerGlobal.importScripts,
-      });
-    }
-
-    return createBusyTeXModule({
-      wasmModule: cachedWasmModule,
-      busytexFactory: cachedBusyTeXFactory,
-      verboseLogging: () => verboseLogging,
+  const createProgramModule = async (
+    program: TexamProgram,
+    hooks?: TexamModuleHooks,
+  ): Promise<TexamModule> => {
+    if (!runtimePool) throw new Error('TeXam runtime pool not initialized');
+    return runtimePool.createModule(program, {
+      verboseLogging: hooks?.verboseLogging ?? (() => verboseLogging),
       onStdout: (text) => emit({ type: 'compile-log', requestId: 'stdout', chunk: `${text}\n` }),
+      onStderr: hooks?.onStderr,
       onInitError: (error) => emit({ type: 'init-error', error }),
     });
   };
 
+  const loadBaseFormat = async (format: TexamBaseFormat): Promise<Uint8Array> => {
+    if (!runtimePool) throw new Error('TeXam runtime pool not initialized');
+    return runtimePool.loadBaseFormat(format);
+  };
+
   const controller = new TexysWorkerController({
-    createModule: initBusyTeX,
+    createProgramModule,
+    loadBaseFormat,
     loadBundle: loadBundleFromOpfsOrNetwork,
     clearBundleDiskCache: () => bundleDiskCache.clear(),
     requestBundleFetch,
@@ -2185,8 +2056,7 @@ function bootstrapWorker(): void {
 
     switch (msg.type) {
       case 'init': {
-        cachedWasmModule = msg.wasmModule;
-        busytexJsUrl = msg.busytexJsUrl;
+        runtimePool = new TexamRuntimePool(msg.texam);
         currentRuntimeKey = msg.runtimeKey;
         verboseLogging = msg.verbose ?? false;
 

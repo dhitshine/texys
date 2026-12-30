@@ -23,7 +23,7 @@ TeXys is a `pnpm` workspace with three packages.
 | --- | --- |
 | `apps/web` | Vite, React 19, and Tailwind v4 frontend. Serves the landing page at `/`, project dashboard at `/projects`, and IDE at `/editor`. Owns IndexedDB storage, `.zip` archive I/O, and optional WebDAV/GitHub sync. |
 | `packages/compiler-core` | Engine-agnostic `CompilerAdapter` contract, SHA-256 hashing, preamble dependency graph, TeX log parser, and SyncTeX parser. |
-| `packages/engine-wasm` | `@siglum/engine` runtime and bundle integration, BusyTeX Web Worker, `.fmt` cache, and pass planner. |
+| `packages/engine-wasm` | `@siglum/engine` bundle integration, TeXam Web Worker, `.fmt` cache, and pass planner. |
 
 `apps/web` depends on `packages/engine-wasm`, and both depend on `packages/compiler-core`. The landing page at `/` loads none of the editor, PDF.js, or WebAssembly bundles.
 
@@ -38,7 +38,7 @@ pnpm install
 pnpm dev
 ```
 
-Vite serves the landing page at `/`, the project dashboard at `/projects`, and the IDE at `/editor`. The first compile fetches TeX Live 2026 runtime assets from `https://packages.siglum.org`. Set the `VITE_TEXYS_*` variables to use a different runtime.
+Vite serves the landing page at `/`, the project dashboard at `/projects`, and the IDE at `/editor`. `predev` and `prebuild` automatically download and SHA-256-verify the pinned **TeXam** release assets into `apps/web/public/texam/` (gitignored). TeX Live 2026 macro and font bundles are fetched on demand from `https://packages.siglum.org` (pinned to TeXam's `macroSnapshotId`). Set the `VITE_TEXYS_*` variables to use custom endpoints. TeXam requires WebAssembly tail-call support (Chrome 112+, Firefox 121+, Edge 112+, or Safari 18.2+).
 
 ## Checks
 
@@ -69,4 +69,4 @@ See [docs/self-hosting.md](./docs/self-hosting.md) for host configs, all `VITE_T
 
 MIT. See [LICENSE](./LICENSE).
 
-TeXys builds on [`SiglumProject/siglum`](https://github.com/SiglumProject/siglum) and [`busytex/busytex`](https://github.com/busytex/busytex). The `XeLaTeX` starter template bundles a subset of `DejaVuSans.ttf`. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for full attributions.
+TeXys builds on [`SiglumProject/siglum`](https://github.com/SiglumProject/siglum) and [`dhitshine/texam`](https://github.com/dhitshine/texam). The `XeLaTeX` starter template bundles a subset of `DejaVuSans.ttf`. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for full attributions.

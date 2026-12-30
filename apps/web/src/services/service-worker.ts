@@ -34,12 +34,7 @@ function collectResourceUrls(): string[] {
 }
 
 function isEngineCachedRuntimePath(pathname: string): boolean {
-  return (
-    pathname.endsWith('.wasm') ||
-    pathname.endsWith('.data.gz') ||
-    pathname.endsWith('.raw') ||
-    pathname.includes('/api/')
-  );
+  return pathname.endsWith('.data.gz') || pathname.endsWith('.raw') || pathname.includes('/api/');
 }
 
 export async function cacheRuntimeAssets(urls: string[]): Promise<void> {

@@ -1,8 +1,7 @@
 /**
- * Texys BusyTeX Virtual FileSystem & fontconfig helpers.
+ * TeXys TeXam Virtual FileSystem & fontconfig helpers.
  *
- * Adapted from Siglum (https://github.com/SiglumProject/siglum, MIT License)
- * and BusyTeX (https://github.com/busytex/busytex, MIT License).
+ * Adapted from Siglum (https://github.com/SiglumProject/siglum, MIT License).
  * See LICENSE and THIRD_PARTY_NOTICES.md for full attribution.
  */
 
@@ -10,10 +9,10 @@ import type { ProjectFileValue } from '@texys/compiler-core';
 
 export const TEXLIVE_ROOT = '/texlive';
 export const TEXMF_DIST = '/texlive/texmf-dist';
-export const ICU_DATA_ROOT = '/texlive/icu';
 export const PDFTEX_MAP_PATH = '/texlive/texmf-dist/texmf-var/fonts/map/pdftex/updmap/pdftex.map';
 export const LSR_PATH = '/texlive/texmf-dist/ls-R';
 export const FONTS_CONF_PATH = '/texlive/fonts.conf';
+export const FONTCONFIG_CACHE_DIR = '/tmp/fontconfig-cache';
 export const DEFAULT_PDFLATEX_FMT = '/texlive/texmf-dist/texmf-var/web2c/pdftex/pdflatex.fmt';
 export const DEFAULT_XELATEX_FMT = '/texlive/texmf-dist/texmf-var/web2c/xetex/xelatex.fmt';
 export const CUSTOM_FMT_PATH = '/custom.fmt';
@@ -24,6 +23,7 @@ export const SOURCE_DATE_EPOCH = '1577836800';
 export const FONTS_CONF = `<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
 <fontconfig>
+  <cachedir>/tmp/fontconfig-cache</cachedir>
   <dir>/texlive/texmf-dist/fonts/opentype</dir>
   <dir>/texlive/texmf-dist/fonts/truetype</dir>
   <dir>/texlive/texmf-dist/fonts/type1</dir>
@@ -140,6 +140,9 @@ interface MemfsStreamOps {
 interface MemfsLike {
   createNode(parent: MemfsNode, name: string, mode: number, dev: number): MemfsNode;
   stream_ops: MemfsStreamOps;
+  getFileDataAsTypedArray?: (node: MemfsNode) => Uint8Array;
+  expandFileStorage?: (node: MemfsNode, newCapacity: number) => void;
+  resizeFileStorage?: (node: MemfsNode, newSize: number) => void;
   ops_table?: {
     file?: { stream?: { read: MemfsStreamOps['read']; mmap?: MemfsStreamOps['mmap'] } };
   };
@@ -165,149 +168,38 @@ export interface EmscriptenFS {
   root?: { mount?: { mounts?: Array<{ mountpoint: string }> } };
 }
 
-export interface BusyTeXCallResult {
-  exit_code: number;
-  stdout: string;
-  stderr: string;
-}
-
-export interface EmbeddedIcuData {
-  prefix: string;
-  bytes: Uint8Array;
-}
-
-const ICU_CNVALIAS_SUFFIX = [
-  0x2f, 0x63, 0x6e, 0x76, 0x61, 0x6c, 0x69, 0x61, 0x73, 0x2e, 0x69, 0x63, 0x75, 0x00,
-]; // "/cnvalias.icu\0"
-const ICU_PREFIX_RE = /^icudt\d+[lb]$/;
-
-function findIcuCnvaliasPrefix(u8: Uint8Array): string | null {
-  for (let i = 0; i <= u8.length - ICU_CNVALIAS_SUFFIX.length; i += 1) {
-    if (u8[i] !== ICU_CNVALIAS_SUFFIX[0]) continue;
-    let matched = true;
-    for (let k = 1; k < ICU_CNVALIAS_SUFFIX.length; k += 1) {
-      if (u8[i + k] !== ICU_CNVALIAS_SUFFIX[k]) {
-        matched = false;
-        break;
-      }
-    }
-    if (!matched) continue;
-
-    const scanStart = Math.max(0, i - 16);
-    for (let j = i - 5; j >= scanStart; j -= 1) {
-      if (
-        u8[j] === 0x69 && // 'i'
-        u8[j + 1] === 0x63 && // 'c'
-        u8[j + 2] === 0x75 && // 'u'
-        u8[j + 3] === 0x64 && // 'd'
-        u8[j + 4] === 0x74 // 't'
-      ) {
-        const candidate = textDecoder.decode(u8.subarray(j, i));
-        if (ICU_PREFIX_RE.test(candidate)) {
-          return candidate;
-        }
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * Extracts ICU's embedded `cnvalias.icu` (`CvAl` DataHeader) and package prefix
- * (e.g., `icudt78l`) from BusyTeX WASM linear memory into an independent buffer.
- */
-export function extractEmbeddedIcuCnvalias(memoryBuffer: ArrayBufferLike): EmbeddedIcuData | null {
-  const u8 = new Uint8Array(memoryBuffer);
-  if (u8.length < 24) return null;
-
-  const prefix = findIcuCnvaliasPrefix(u8);
-  if (!prefix) return null;
-
-  const dv = new DataView(memoryBuffer);
-  for (let off = 0; off + 24 <= u8.length; off += 4) {
-    if (
-      u8[off + 2] !== 0xda ||
-      u8[off + 3] !== 0x27 ||
-      dv.getUint16(off + 4, true) !== 20 ||
-      u8[off + 8] !== 0 ||
-      u8[off + 12] !== 0x43 || // 'C'
-      u8[off + 13] !== 0x76 || // 'v'
-      u8[off + 14] !== 0x41 || // 'A'
-      u8[off + 15] !== 0x6c // 'l'
-    ) {
-      continue;
-    }
-
-    const hdrSize = dv.getUint16(off, true);
-    if (hdrSize < 20 || off + hdrSize + 4 > u8.length) continue;
-
-    const body = off + hdrSize;
-    const tocCount = dv.getUint32(body, true);
-    if (tocCount < 8 || tocCount > 32) continue;
-
-    const tocBytes = (tocCount + 1) * 4;
-    if (body + tocBytes > u8.length) continue;
-
-    let sectionBytes = 0;
-    for (let i = 1; i <= tocCount; i += 1) {
-      sectionBytes += dv.getUint32(body + i * 4, true) * 2;
-    }
-    const totalBytes = hdrSize + tocBytes + sectionBytes;
-    if (totalBytes <= hdrSize || off + totalBytes > u8.length) continue;
-
-    return {
-      prefix,
-      bytes: u8.slice(off, off + totalBytes),
-    };
-  }
-
-  return null;
-}
-
-export interface BusyTeXModule {
-  FS: EmscriptenFS;
-  ENV?: Record<string, string>;
-  thisProgram?: string;
-  do_print?: boolean;
-  PThread?: { terminateAllThreads(): void };
-  HEAPU8?: Uint8Array | null;
-  wasmMemory?: WebAssembly.Memory | null;
-  icuCnvalias?: EmbeddedIcuData | null;
-  callMain(args: string[]): number;
-  _flush_streams(): void;
-  setPrefix(prefix: string): void;
-  callMainWithRedirects(args: string[], print?: boolean): BusyTeXCallResult;
-  [key: string]: unknown;
-}
-
 export function configureTexEnvironment(env: Record<string, string>): void {
   env.TEXMFCNF = '/texlive/texmf-dist/web2c';
   env.TEXMFROOT = TEXLIVE_ROOT;
   env.TEXMFDIST = TEXMF_DIST;
   env.TEXMFVAR = '/texlive/texmf-dist/texmf-var';
   env.TEXMFSYSVAR = '/texlive/texmf-dist/texmf-var';
-  env.TEXMFSYSCONFIG = TEXMF_DIST;
-  env.TEXMFLOCAL = TEXMF_DIST;
-  env.TEXMFHOME = TEXMF_DIST;
-  env.TEXMFCONFIG = TEXMF_DIST;
+  env.TEXMFSYSCONFIG = '/nonexistent';
+  env.TEXMFLOCAL = '/nonexistent';
+  env.TEXMFHOME = '/nonexistent';
+  env.TEXMFCONFIG = '/nonexistent';
   env.TEXMFAUXTREES = '';
-  env.TEXMF = TEXMF_DIST;
+  env.TEXMFDBS = TEXMF_DIST;
+  env.TEXMF = '{/texlive/texmf-dist/texmf-var,!!/texlive/texmf-dist}';
+  env.TEXFORMATS =
+    '.:/texlive/texmf-dist/texmf-var/web2c/{$engine,}//:!!/texlive/texmf-dist/web2c/{$engine,}//';
   env.TEXMFDOTDIR = '.';
-  env.BIBINPUTS = '.:/texlive/texmf-dist/bibtex/bib//:';
-  env.BSTINPUTS = '.:/texlive/texmf-dist/bibtex/bst//:';
+  env.BIBINPUTS = '.:!!/texlive/texmf-dist/bibtex/bib//';
+  env.BSTINPUTS = '.:!!/texlive/texmf-dist/bibtex/bst//';
   env.TEXINPUTS =
-    '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:';
-  env.T1FONTS = '.:/texlive/texmf-dist/fonts/type1//';
-  env.ENCFONTS = '.:/texlive/texmf-dist/fonts/enc//';
-  env.TFMFONTS = '.:/texlive/texmf-dist/fonts/tfm//';
-  env.VFFONTS = '.:/texlive/texmf-dist/fonts/vf//';
+    '.:!!/texlive/texmf-dist/tex/latex//:!!/texlive/texmf-dist/tex/generic//:!!/texlive/texmf-dist/tex//';
+  env.T1FONTS = '.:!!/texlive/texmf-dist/fonts/type1//';
+  env.ENCFONTS = '.:!!/texlive/texmf-dist/fonts/enc//';
+  env.TFMFONTS = '.:!!/texlive/texmf-dist/fonts/tfm//';
+  env.VFFONTS = '.:!!/texlive/texmf-dist/fonts/vf//';
+  env.OPENTYPEFONTS = '.:!!/texlive/texmf-dist/fonts/opentype//';
+  env.TTFONTS = '.:!!/texlive/texmf-dist/fonts/truetype//';
   env.TEXFONTMAPS =
-    '.:/texlive/texmf-dist/fonts/map/dvips//:/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//';
+    '.:!!/texlive/texmf-dist/fonts/map/dvips//:!!/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//';
   env.TEXPSHEADERS =
-    '.:/texlive/texmf-dist/dvips//:/texlive/texmf-dist/fonts/enc//:/texlive/texmf-dist/fonts/type1//:/texlive/texmf-dist/fonts/type42//';
+    '.:!!/texlive/texmf-dist/dvips//:!!/texlive/texmf-dist/fonts/enc//:!!/texlive/texmf-dist/fonts/type1//:!!/texlive/texmf-dist/fonts/type42//';
   env.FONTCONFIG_PATH = TEXLIVE_ROOT;
   env.FONTCONFIG_FILE = FONTS_CONF_PATH;
-  env.ICU_DATA = ICU_DATA_ROOT;
   env.SOURCE_DATE_EPOCH = SOURCE_DATE_EPOCH;
 }
 
@@ -450,7 +342,6 @@ export interface TexysVfsOptions {
   lazyEnabled?: boolean;
   manifestIndex?: ManifestIndex | null;
   fetchedFilesCache?: Map<string, Uint8Array>;
-  icuCnvalias?: EmbeddedIcuData | null;
 }
 
 export class TexysVfs {
@@ -470,7 +361,6 @@ export class TexysVfs {
 
   private readonly onLog: (msg: string) => void;
   private readonly manifestIndex: ManifestIndex | null;
-  private readonly icuCnvalias: EmbeddedIcuData | null;
   private pendingDeferredFiles: Array<{ bundleName: string; start: number; end: number }> = [];
 
   constructor(fs: EmscriptenFS, options: TexysVfsOptions = {}) {
@@ -479,7 +369,6 @@ export class TexysVfs {
     this.lazyEnabled = options.lazyEnabled ?? false;
     this.manifestIndex = options.manifestIndex ?? null;
     this.fetchedFiles = options.fetchedFilesCache ?? new Map<string, Uint8Array>();
-    this.icuCnvalias = options.icuCnvalias ?? null;
   }
 
   mount(path: string, content: ProjectFileValue, trackFontMaps = true): void {
@@ -846,6 +735,46 @@ export class TexysVfs {
           memfs.ops_table.file.stream.mmap = lazyMmap;
         }
       }
+
+      const origGetFileData = memfs.getFileDataAsTypedArray;
+      if (typeof origGetFileData === 'function') {
+        memfs.getFileDataAsTypedArray = function (this: unknown, node) {
+          resolveNode(node);
+          return origGetFileData.call(this, node);
+        };
+      }
+
+      const origExpand = memfs.expandFileStorage;
+      if (typeof origExpand === 'function') {
+        memfs.expandFileStorage = function (this: unknown, node, newCapacity) {
+          resolveNode(node);
+          return origExpand.call(this, node, newCapacity);
+        };
+      }
+
+      const origResize = memfs.resizeFileStorage;
+      if (typeof origResize === 'function') {
+        memfs.resizeFileStorage = function (this: unknown, node, newSize) {
+          const vfs = holder.vfs;
+          const contents = node.contents;
+          if (
+            vfs &&
+            contents &&
+            !ArrayBuffer.isView(contents) &&
+            !Array.isArray(contents) &&
+            (vfs.isLazyMarker(contents) || vfs.isDeferredMarker(contents))
+          ) {
+            // Avoid unnecessary lazy decompression when truncating to empty (e.g., O_TRUNC overwrite).
+            if (newSize === 0) {
+              node.contents = new Uint8Array(0);
+              node.usedBytes = 0;
+              return;
+            }
+            resolveNode(node);
+          }
+          return origResize.call(this, node, newSize);
+        };
+      }
     }
 
     memfs._lazyVfs.vfs = this;
@@ -873,6 +802,7 @@ export class TexysVfs {
 
     if (appended > 0) {
       this.fs.writeFile(PDFTEX_MAP_PATH, existingMap);
+      this.mountedFiles.add(PDFTEX_MAP_PATH);
     }
     this.pendingFontMaps.clear();
   }
@@ -961,17 +891,15 @@ export class TexysVfs {
     };
     getDir(basePath);
 
+    const prefix = `${basePath}/`;
     for (const path of this.mountedFiles) {
-      if (!path.startsWith(basePath)) continue;
+      if (!path.startsWith(prefix)) continue;
       const slash = path.lastIndexOf('/');
       if (slash < 0) continue;
       const dirPath = path.slice(0, slash);
       const fileName = path.slice(slash + 1);
       let current = basePath;
-      for (const part of dirPath
-        .slice(basePath.length + 1)
-        .split('/')
-        .filter(Boolean)) {
+      for (const part of dirPath.slice(prefix.length).split('/').filter(Boolean)) {
         const parent = getDir(current);
         current = `${current}/${part}`;
         if (!parent.subdirs.includes(part)) parent.subdirs.push(part);
@@ -980,18 +908,18 @@ export class TexysVfs {
       getDir(dirPath).files.push(fileName);
     }
 
-    const output = ['% ls-R -- filename database.', '% Created by texys VFS', ''];
-    const emitDir = (dirPath: string): void => {
+    const output = ['% ls-R -- filename database for kpathsea; do not change this line.', ''];
+    const emitDir = (dirPath: string, relPath: string): void => {
       const contents = dirContents.get(dirPath);
       if (!contents) return;
-      output.push(`${dirPath}:`);
+      output.push(`${relPath}:`);
       for (const f of [...contents.files].sort()) output.push(f);
       const sortedSubdirs = [...contents.subdirs].sort();
       for (const d of sortedSubdirs) output.push(d);
       output.push('');
-      for (const sub of sortedSubdirs) emitDir(`${dirPath}/${sub}`);
+      for (const sub of sortedSubdirs) emitDir(`${dirPath}/${sub}`, `${relPath}/${sub}`);
     };
-    emitDir(basePath);
+    emitDir(basePath, '.');
 
     const lsRContent = output.join('\n');
     ensureDirectoryPath(this.fs, basePath, this.mountedDirs);
@@ -1008,23 +936,11 @@ export class TexysVfs {
     }
   }
 
-  writeIcuData(): void {
-    if (!this.icuCnvalias) return;
-    const dirPath = `${ICU_DATA_ROOT}/${this.icuCnvalias.prefix}`;
-    try {
-      ensureDirectoryPath(this.fs, dirPath, this.mountedDirs);
-      this.fs.writeFile(`${dirPath}/cnvalias.icu`, this.icuCnvalias.bytes);
-    } catch (err) {
-      this.onLog(`[icu] failed to write cnvalias.icu: ${(err as Error).message}`);
-    }
-  }
-
   finalize(): void {
     this.processFontMaps();
     this.rewritePdftexMapPaths();
     this.generateLsR();
     this.writeFontconfig();
-    this.writeIcuData();
   }
 
   captureFinalizeOutput(): FinalizeOutput {
@@ -1043,13 +959,13 @@ export class TexysVfs {
         this.mountedDirs,
       );
       this.fs.writeFile(PDFTEX_MAP_PATH, cached.pdftexMap);
+      this.mountedFiles.add(PDFTEX_MAP_PATH);
     }
     if (cached.lsR) {
       ensureDirectoryPath(this.fs, TEXMF_DIST, this.mountedDirs);
       this.fs.writeFile(LSR_PATH, cached.lsR);
     }
     this.writeFontconfig();
-    this.writeIcuData();
   }
 
   private shouldEagerLoad(path: string): boolean {
@@ -1192,83 +1108,86 @@ function removePathRecursive(fs: EmscriptenFS, targetPath: string): void {
   }
 }
 
+export function captureFontconfigCache(fs: EmscriptenFS): Record<string, Uint8Array> {
+  const captured: Record<string, Uint8Array> = {};
+  const walk = (dir: string): void => {
+    let entries: string[];
+    try {
+      entries = fs.readdir(dir);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      if (name === '.' || name === '..') continue;
+      const fullPath = dir === '/' ? `/${name}` : `${dir}/${name}`;
+      let stat: EmscriptenStat;
+      try {
+        stat = fs.stat(fullPath);
+      } catch {
+        continue;
+      }
+      if (fs.isDir(stat.mode)) {
+        walk(fullPath);
+      } else {
+        const data = readFileBytes(fs, fullPath);
+        if (data) captured[fullPath] = data;
+      }
+    }
+  };
+  walk(FONTCONFIG_CACHE_DIR);
+  return captured;
+}
+
+export function restoreFontconfigCache(
+  fs: EmscriptenFS,
+  cache: Record<string, Uint8Array> | null | undefined,
+): number {
+  if (!cache) return 0;
+  let restored = 0;
+  for (const [path, data] of Object.entries(cache)) {
+    const slash = path.lastIndexOf('/');
+    ensureDirectoryPath(fs, slash > 0 ? path.slice(0, slash) : FONTCONFIG_CACHE_DIR);
+    fs.writeFile(path, data instanceof Uint8Array ? data : new Uint8Array(data));
+    restored += 1;
+  }
+  return restored;
+}
+
+export function computeFontFingerprint(
+  bundleNames: Iterable<string>,
+  projectFiles: Iterable<[string, string]>,
+  ctanFonts: Iterable<[string, string]>,
+): string {
+  const sortedBundles = [...new Set(bundleNames)].sort();
+  const projectFontEntries: Array<[string, string]> = [];
+  for (const [rawPath, hash] of projectFiles) {
+    if (CUSTOM_FONT_EXT_RE.test(rawPath)) {
+      projectFontEntries.push([normalizeProjectPath(rawPath), hash]);
+    }
+  }
+  projectFontEntries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const ctanFontEntries: Array<[string, string]> = [];
+  for (const [path, hash] of ctanFonts) {
+    if (CUSTOM_FONT_EXT_RE.test(path)) {
+      ctanFontEntries.push([path, hash]);
+    }
+  }
+  ctanFontEntries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+  return JSON.stringify({
+    bundles: sortedBundles,
+    projectFonts: projectFontEntries,
+    ctanFonts: ctanFontEntries,
+  });
+}
+
 export function resetWorkFS(fs: EmscriptenFS, docBase?: string): void {
   removePathRecursive(fs, TEXLIVE_ROOT);
   if (docBase) {
     for (const ext of ['.pdf', '.xdv', '.log', '.aux', '.synctex']) {
       removePathRecursive(fs, docBase + ext);
     }
-  }
-}
-
-export function destroyBusyTeXModule(module: BusyTeXModule | null): void {
-  if (!module) return;
-
-  if (module.PThread) {
-    try {
-      module.PThread.terminateAllThreads();
-    } catch {
-      // Ignore teardown errors.
-    }
-  }
-
-  try {
-    const mounts = module.FS?.root?.mount?.mounts;
-    if (mounts) {
-      for (const mount of [...mounts]) {
-        try {
-          module.FS.unmount?.(mount.mountpoint);
-        } catch {
-          // Ignore unmount errors.
-        }
-      }
-    }
-  } catch {
-    // Ignore FS teardown errors.
-  }
-
-  try {
-    const lazyVfs = module.FS?.filesystems?.MEMFS?._lazyVfs;
-    if (lazyVfs) lazyVfs.vfs = null;
-  } catch {
-    // Ignore holder cleanup errors.
-  }
-
-  const heapKeys = [
-    'HEAPU8',
-    'HEAPU16',
-    'HEAPU32',
-    'HEAP8',
-    'HEAP16',
-    'HEAP32',
-    'HEAPF32',
-    'HEAPF64',
-    'buffer',
-    'wasmMemory',
-    'wasmExports',
-    'asm',
-  ];
-  for (const key of heapKeys) {
-    try {
-      module[key] = null;
-    } catch {
-      // Ignore readonly properties.
-    }
-  }
-
-  for (const key of Object.keys(module)) {
-    try {
-      module[key] = null;
-      delete module[key];
-    } catch {
-      // Ignore non-configurable properties.
-    }
-  }
-
-  try {
-    Object.setPrototypeOf(module, null);
-  } catch {
-    // Ignore prototype cleanup errors.
   }
 }
 

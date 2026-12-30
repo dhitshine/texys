@@ -1,6 +1,6 @@
 /**
  * Main-thread adapter implementing CompilerAdapter atop @siglum/engine primitives
- * and the Texys accelerated BusyTeX Web Worker.
+ * and the TeXys accelerated TeXam Web Worker.
  *
  * Adapted from Siglum (https://github.com/SiglumProject/siglum, MIT License).
  * See LICENSE and THIRD_PARTY_NOTICES.md for full attribution.
@@ -25,6 +25,7 @@ import type {
   TexEngine,
 } from '@texys/compiler-core';
 import {
+  type ResolvedTexamAssets,
   type ResolvedTexysRuntime,
   resolveTexysRuntime,
   type TexysRuntimeEnv,
@@ -35,7 +36,6 @@ import { type BundleDepsData, type FileManifest, normalizeProjectPath } from './
 const DEFAULT_RANGE_DEBOUNCE_MS = 10;
 const DEFAULT_RANGE_COALESCE_GAP_BYTES = 64 * 1024;
 const DEFAULT_INIT_TIMEOUT_MS = 30_000;
-const WASM_CACHE_NAME = 'texys-wasm-tl2026-v1';
 const LOCAL_FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb']);
 
 function normalizeFontToken(value: string): string {
@@ -113,7 +113,6 @@ export interface WasmCompilerAdapterOptions {
     runtime: ResolvedTexysRuntime,
     onLog: (msg: string) => void,
   ) => CtanFetcherLike;
-  loadWasmModule?: (wasmUrl: string) => Promise<WebAssembly.Module>;
   fetchImpl?: typeof fetch;
   enableCtan?: boolean;
   enableLazyFS?: boolean;
@@ -139,6 +138,19 @@ interface PendingRangeRequest {
   end: number;
 }
 
+function collectOverlaidFormatBundles(
+  fileManifest: FileManifest | null,
+  texam: ResolvedTexamAssets,
+): Set<string> {
+  const bundles = new Set<string>();
+  if (!fileManifest) return bundles;
+  for (const fmt of [texam.formats.pdflatex, texam.formats.xelatex]) {
+    const bundle = fileManifest[fmt.mountPath]?.bundle;
+    if (bundle) bundles.add(bundle);
+  }
+  return bundles;
+}
+
 function createAbortError(message = 'Compilation cancelled'): Error {
   if (typeof DOMException !== 'undefined') {
     return new DOMException(message, 'AbortError');
@@ -148,38 +160,41 @@ function createAbortError(message = 'Compilation cancelled'): Error {
   return err;
 }
 
-async function defaultLoadWasmModule(
-  wasmUrl: string,
-  fetchImpl: typeof fetch,
-): Promise<WebAssembly.Module> {
-  if (typeof WebAssembly.compileStreaming === 'function' && typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(WASM_CACHE_NAME);
-      const cached = await cache.match(wasmUrl);
-      if (cached) {
-        try {
-          return await WebAssembly.compileStreaming(cached);
-        } catch {
-          await cache.delete(wasmUrl).catch(() => undefined);
-        }
-      }
-      const response = await fetchImpl(wasmUrl);
-      if (response.ok) {
-        const clone = response.clone();
-        const compiled = await WebAssembly.compileStreaming(response);
-        cache.put(wasmUrl, clone).catch(() => undefined);
-        return compiled;
-      }
-    } catch {
-      // Fall back to arrayBuffer + WebAssembly.compile.
-    }
-  }
-
-  const response = await fetchImpl(wasmUrl);
-  if (!response.ok) {
-    throw new Error(`WASM fetch failed: ${response.status} ${response.statusText}`);
-  }
-  return WebAssembly.compile(await response.arrayBuffer());
+function absolutizeTexamAssets(assets: ResolvedTexamAssets, baseHref: string): ResolvedTexamAssets {
+  const resolveUrl = (raw: string) => new URL(raw, baseHref).href;
+  return {
+    ...assets,
+    baseUrl: resolveUrl(assets.baseUrl),
+    manifestUrl: resolveUrl(assets.manifestUrl),
+    modules: {
+      pdftex: {
+        wasmUrl: resolveUrl(assets.modules.pdftex.wasmUrl),
+        jsUrl: resolveUrl(assets.modules.pdftex.jsUrl),
+      },
+      xetex: {
+        wasmUrl: resolveUrl(assets.modules.xetex.wasmUrl),
+        jsUrl: resolveUrl(assets.modules.xetex.jsUrl),
+      },
+      xdvipdfmx: {
+        wasmUrl: resolveUrl(assets.modules.xdvipdfmx.wasmUrl),
+        jsUrl: resolveUrl(assets.modules.xdvipdfmx.jsUrl),
+      },
+      bibtex8: {
+        wasmUrl: resolveUrl(assets.modules.bibtex8.wasmUrl),
+        jsUrl: resolveUrl(assets.modules.bibtex8.jsUrl),
+      },
+    },
+    formats: {
+      pdflatex: {
+        ...assets.formats.pdflatex,
+        url: resolveUrl(assets.formats.pdflatex.url),
+      },
+      xelatex: {
+        ...assets.formats.xelatex,
+        url: resolveUrl(assets.formats.xelatex.url),
+      },
+    },
+  };
 }
 
 export class WasmCompilerAdapter implements CompilerAdapter {
@@ -192,7 +207,6 @@ export class WasmCompilerAdapter implements CompilerAdapter {
   private runtime: ResolvedTexysRuntime | null = null;
   private bundleManager: BundleManagerLike | null = null;
   private ctanFetcher: CtanFetcherLike | null = null;
-  private wasmModule: WebAssembly.Module | null = null;
   private enableCtan = false;
 
   private worker: WorkerLike | null = null;
@@ -221,7 +235,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
 
   constructor(options: WasmCompilerAdapterOptions = {}) {
     this.options = options;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.onLog = options.onLog ?? (() => {});
     this.rangeDebounceMs = options.rangeDebounceMs ?? DEFAULT_RANGE_DEBOUNCE_MS;
     this.rangeCoalesceGapBytes = options.rangeCoalesceGapBytes ?? DEFAULT_RANGE_COALESCE_GAP_BYTES;
@@ -259,17 +273,9 @@ export class WasmCompilerAdapter implements CompilerAdapter {
           onLog: this.onLog,
         }) as unknown as CtanFetcherLike);
 
-    onProgress?.('loading', 'Loading compiler manifests and WASM...');
-    const loadWasm =
-      this.options.loadWasmModule ?? ((url: string) => defaultLoadWasmModule(url, this.fetchImpl));
-
+    onProgress?.('loading', 'Loading compiler manifests...');
     const bundleManager = this.bundleManager;
-    await Promise.all([
-      bundleManager.loadManifest().then(() => bundleManager.loadBundleDeps()),
-      loadWasm(this.runtime.wasmUrl).then((mod) => {
-        this.wasmModule = mod;
-      }),
-    ]);
+    await bundleManager.loadManifest().then(() => bundleManager.loadBundleDeps());
 
     onProgress?.('worker', 'Starting compiler worker...');
     await this.ensureWorkerReady();
@@ -280,11 +286,24 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     return this.runtime?.releaseId ?? '';
   }
 
-  getRuntimeWarmupUrls(): string[] {
+  getRuntimeWarmupUrls(engine: TexEngine = 'pdflatex'): string[] {
     if (!this.runtime) return [];
-    const { bundlesUrl, jsUrl, xzwasmUrl } = this.runtime;
+    const { bundlesUrl, texam, xzwasmUrl } = this.runtime;
+    const engineUrls =
+      engine === 'xelatex'
+        ? [
+            texam.modules.xetex.jsUrl,
+            texam.modules.xetex.wasmUrl,
+            texam.modules.xdvipdfmx.jsUrl,
+            texam.modules.xdvipdfmx.wasmUrl,
+            texam.formats.xelatex.url,
+          ]
+        : [texam.modules.pdftex.jsUrl, texam.modules.pdftex.wasmUrl, texam.formats.pdflatex.url];
     return [
-      jsUrl,
+      texam.manifestUrl,
+      ...engineUrls,
+      texam.modules.bibtex8.jsUrl,
+      texam.modules.bibtex8.wasmUrl,
       xzwasmUrl,
       `${bundlesUrl}/bundles.json`,
       `${bundlesUrl}/file-manifest.json`,
@@ -312,7 +331,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
   }
 
   private async spawnWorker(): Promise<void> {
-    if (!this.runtime || !this.wasmModule || !this.bundleManager) {
+    if (!this.runtime || !this.bundleManager) {
       throw new Error('WasmCompilerAdapter must be initialized before spawning worker.');
     }
 
@@ -327,9 +346,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     this.workerSyncedHashes.clear();
 
     const baseHref = typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
-    const busytexJsUrl = this.runtime.jsUrl
-      ? new URL(this.runtime.jsUrl, baseHref).href
-      : new URL('busytex.js', new URL(this.runtime.wasmUrl, baseHref).href).href;
+    const texam = absolutizeTexamAssets(this.runtime.texam, baseHref);
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -377,8 +394,8 @@ export class WasmCompilerAdapter implements CompilerAdapter {
         reject(new Error(event.message || 'Worker error during initialization'));
       };
 
-      const { wasmModule, runtime, bundleManager } = this;
-      if (!wasmModule || !runtime || !bundleManager) {
+      const { runtime, bundleManager } = this;
+      if (!runtime || !bundleManager) {
         clearTimeout(timeout);
         reject(new Error('Compiler adapter is not initialized'));
         return;
@@ -386,8 +403,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
 
       worker.postMessage({
         type: 'init',
-        wasmModule,
-        busytexJsUrl,
+        texam,
         bundlesUrl: runtime.bundlesUrl,
         runtimeKey: runtime.releaseId,
         manifest: bundleManager.fileManifest ?? {},
@@ -885,9 +901,17 @@ export class WasmCompilerAdapter implements CompilerAdapter {
             throw createAbortError();
           }
 
-          const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
+          const overlaidFormatBundles = this.runtime
+            ? collectOverlaidFormatBundles(bundleManager.fileManifest, this.runtime.texam)
+            : new Set<string>();
+          const bundleNames = [
+            ...new Set([...bundles, ...eagerBundles, ...additionalBundles]),
+          ].filter((b) => !overlaidFormatBundles.has(b));
           const deferredBundleNames = (bundleManager.bundleDeps?.deferred ?? []).filter(
-            (b) => !eagerBundles.includes(b) && !(request.engine === 'xelatex' && b === 'cm-super'),
+            (b) =>
+              !overlaidFormatBundles.has(b) &&
+              !eagerBundles.includes(b) &&
+              !(request.engine === 'xelatex' && b === 'cm-super'),
           );
           const ctanFiles = ctanFetcher.getCachedFiles();
           const requestId = String(++this.nextRequestId);

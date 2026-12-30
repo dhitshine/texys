@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**TeXys** is an open-source (MIT), local-first browser LaTeX IDE powered by WebAssembly (TeX Live 2026 via BusyTeX). It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects directly inside a browser Web Worker—using Vite + React 19, CodeMirror 6, PDF.js, IndexedDB, and `.zip` import/export—with no compile server or cloud timeout paywalls.
+**TeXys** is an open-source (MIT), local-first browser LaTeX IDE powered by WebAssembly (TeX Live 2026 via TeXam). It compiles multi-file `pdfLaTeX` and `XeLaTeX` projects directly inside a browser Web Worker—using Vite + React 19, CodeMirror 6, PDF.js, IndexedDB, and `.zip` import/export—with no compile server or cloud timeout paywalls.
 
 ## Reference Pointers
 
@@ -20,8 +20,9 @@ Read the target document before modifying anything in its branch:
 ## Engine & Caching Gotchas
 
 - **Preamble line parity (`pdfLaTeX`):** When stripping a cached preamble, pad with an exact count of `%\n` comment lines via `padStrippedPreambleLines()` so `--file-line-error` diagnostics and SyncTeX stay aligned 1-to-1 with editor lines.
-- **`XeLaTeX` acceleration path:** Keep `shouldUseFormatCache()` false for `XeLaTeX` (`xelatex -ini` aborts dumping `TU` OpenType fonts). Accelerate `XeLaTeX` via persistent worker VFS, `fontconfig`, warm `.aux`/`.bbl`, and final-pass-only `xdvipdfmx`. Preserve pure-VFS `extractEmbeddedIcuCnvalias()` in `packages/engine-wasm/src/worker-vfs.ts` for BusyTeX ICU 78 `cnvalias.icu` resolution.
-- **Cache keys & TeX sandboxing:** Key `.fmt` entries with `runtimeKey` so changing `VITE_TEXYS_*` URLs invalidates stale formats automatically. Keep TeX flags sandboxed (`--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1`).
+- **`XeLaTeX` acceleration & split-MEMFS handoff:** Keep `shouldUseFormatCache()` false for `XeLaTeX` (`xelatex -ini` aborts dumping `TU` OpenType fonts). Accelerate `XeLaTeX` via worker-level `bundleCache`, `finalizeCache`, warm `.aux`/`.bbl`, `/tmp/fontconfig-cache` persistence (keyed by mounted font paths + content hashes), and final-pass-only `xdvipdfmx`. Always overlay TeXam's base `.fmt` bytes over Siglum bundle `.fmt` paths, and capture `${docBase}.synctex` from `xetex.FS` alongside `${docBase}.xdv` before destroying the `xetex` module to run `xdvipdfmx`.
+- **TeXam ABI & browser floor:** Invoke `pdftex`, `xetex`, `xdvipdfmx`, and `bibtex8` using POSIX `thisProgram: '/bin/<prog>'`, a dummy `/bin/<prog>` stub for kpathsea `lstat(argv[0])`, in-place `mod.ENV` mutation inside `preRun`, flags/filenames only in `callMain(args)`, and `mod._flush_streams()` in `finally`. `xetex.wasm` statically links Minimal ICU (no `ICU_DATA` or `/texlive/icu`), and all modules require WebAssembly tail-call support (Safari 18.2+).
+- **Cache keys & TeX sandboxing:** Key `.fmt` entries with `runtimeKey` (`texam-<release>-<snapshotIdOrHash>`) so changing TeXam or `VITE_TEXYS_*` URLs invalidates stale formats automatically. Keep TeX flags sandboxed (`--no-shell-escape`, `--interaction=nonstopmode`, `--file-line-error`, `--halt-on-error`, `--synctex=-1`).
 - **Write-before-compile & sync ordering:** Await pending `ProjectStore` writes before invoking `CompileScheduler` or any mutating GitHub operation (`Link`, `Pull`, `Push`, `Create Branch`, `Switch Branch`) so `FileDelta` hashes and Git commits always match persisted file contents.
 - **WebDAV ↔ GitHub mutual exclusivity & Ignore-and-Preserve:** Keep `WebDAV Sync` and per-project GitHub `Repository Binding` mutually exclusive per project (`webdav-sync.ts` skips bound project IDs across all four sync loops so prior WebDAV backups are never tombstoned). On GitHub `Push`, never emit `sha: null` for dotfiles/CI, submodules, symlinks, LFS pointers, files `> 10 MB`, `preservedRemotePaths`, or entries outside `Base Path`, and always block `Push` while `*.conflict-*` files exist.
 

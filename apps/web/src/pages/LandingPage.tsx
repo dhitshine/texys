@@ -1333,12 +1333,12 @@ export function LandingPage({
               </a>{' '}
               and{' '}
               <a
-                href="https://github.com/busytex/busytex"
+                href="https://github.com/dhitshine/texam"
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`font-mono text-foreground underline decoration-border underline-offset-4 hover:text-accent-foreground ${focusRingClass}`}
               >
-                busytex/busytex
+                dhitshine/texam
               </a>
               .
             </p>

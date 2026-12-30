@@ -64,7 +64,7 @@ describe('registerServiceWorker', () => {
 });
 
 describe('cacheRuntimeAssets', () => {
-  it('caches runtime JS and manifests while skipping engine-managed assets', async () => {
+  it('caches TeXam wasm, mjs, fmt, and manifest assets while skipping bundle and CTAN assets', async () => {
     const stored = new Map<string, unknown>();
     const cache = {
       match: vi.fn(async (key: string) => stored.get(key)),
@@ -78,16 +78,24 @@ describe('cacheRuntimeAssets', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await cacheRuntimeAssets([
-      'https://example.test/releases/tl/wasm/busytex.js',
-      'https://example.test/releases/tl/wasm/busytex.wasm',
+      '/texam/manifest.json',
+      '/texam/pdftex.mjs',
+      '/texam/pdftex.wasm',
+      '/texam/formats/pdflatex.fmt.gz',
+      'https://cdn.example/texam/xetex.wasm',
       'https://example.test/releases/tl/bundles/core.data.gz',
       'https://example.test/releases/tl/bundles/core.raw',
       'https://example.test/releases/tl/api/texlive/foo',
     ]);
 
+    const origin = window.location.origin;
     expect(open).toHaveBeenCalledWith(RUNTIME_CACHE_NAME);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledWith('https://example.test/releases/tl/wasm/busytex.js');
-    expect(cache.put).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/manifest.json`);
+    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/pdftex.mjs`);
+    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/pdftex.wasm`);
+    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/formats/pdflatex.fmt.gz`);
+    expect(fetchMock).toHaveBeenCalledWith('https://cdn.example/texam/xetex.wasm');
+    expect(cache.put).toHaveBeenCalledTimes(5);
   });
 });

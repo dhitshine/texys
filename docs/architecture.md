@@ -43,7 +43,7 @@ flowchart TB
   subgraph Wasm["packages/engine-wasm (Web Worker + TeX Live 2026 WASM)"]
     Adapter["WasmCompilerAdapter"]
     Runtime["resolveTexysRuntime (VITE_TEXYS_* discovery/override)"]
-    Worker["texys-worker.ts (BusyTeX WASM + MEMFS)"]
+    Worker["texys-worker.ts (TeXam Split WASM + MEMFS)"]
     Planner["pass-planner.ts (smart passes, max 3)"]
     FmtCache["FormatCacheStore (L1 RAM: 2, L2 OPFS/IDB: 250 MB)"]
     BundleCache["Lazy TL 2026 Bundles (OPFS: 250 MB) + CTAN Proxy"]
@@ -66,7 +66,7 @@ flowchart TB
 
 1. **Sub-second repeat compiles:** Freeze stable multi-file `pdfLaTeX` preambles into reusable `.fmt` snapshots and reuse warm VFS/`.aux`/`.bbl` state across edits (`18×–33×` faster than cold builds in Chromium E2E).
 2. **Engine-agnostic frontend:** `apps/web` only talks to `CompilerAdapter` (`packages/compiler-core`). Future backends (e.g., a native local `texys-daemon` in Milestone 2) plug in behind the same interface with zero UI rewrites.
-3. **Strict landing-page isolation:** Visiting `/` never loads CodeMirror 6, `pdfjs-dist`, `@siglum/engine`, or `busytex.wasm`.
+3. **Strict landing-page isolation:** Visiting `/` never loads CodeMirror 6, `pdfjs-dist`, `@siglum/engine`, or any `/texam/` binary/manifest.
 4. **Universal static hosting:** Runs in a standard ES module Web Worker without `SharedArrayBuffer`, allowing deployment on Cloudflare Pages, Vercel, GitHub Pages, or Nginx with zero custom COOP/COEP headers.
 
 ---
@@ -83,7 +83,7 @@ texys/
 │   ├── src/templates/          # Multi-file pdfLaTeX & XeLaTeX starter projects + bundled DejaVuSans.ttf subset
 │   └── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
 ├── packages/compiler-core/     # Zero-DOM shared compiler contract, hashing, preamble graph, log & SyncTeX parsers
-├── packages/engine-wasm/       # @siglum/engine runtime integration, BusyTeX Web Worker, L1/L2 .fmt cache, pass planner
+├── packages/engine-wasm/       # @siglum/engine bundle integration, TeXam Web Worker, L1/L2 .fmt cache, pass planner
 └── docs/                       # architecture.md, design-system.md, self-hosting.md
 ```
 
@@ -95,7 +95,7 @@ apps/web  ───────────────────────�
 ```
 
 - `packages/compiler-core` has zero browser DOM or WASM runtime dependencies and runs cleanly in Node/Vitest, browser main thread, and Web Workers.
-- `packages/engine-wasm` isolates `@siglum/engine`, BusyTeX Emscripten MEMFS, OPFS/IndexedDB caching, and bundle/CTAN fetching behind `WasmCompilerAdapter`.
+- `packages/engine-wasm` isolates `@siglum/engine`, TeXam Emscripten MEMFS modules (`pdftex`, `xetex`, `xdvipdfmx`, `bibtex8`), OPFS/IndexedDB caching, and bundle/CTAN fetching behind `WasmCompilerAdapter`.
 
 ---
 
@@ -115,14 +115,15 @@ apps/web  ───────────────────────�
 
 ### 4.1 Runtime Resolution (`runtime-config.ts`)
 
-`resolveTexysRuntime()` resolves the TeX Live 2026 WASM binary, JS loader, lazy bundle base URL, `xz` decompressor, and optional CTAN proxy via `VITE_TEXYS_*` environment variables:
-- **Static direct override:** If `VITE_TEXYS_RUNTIME_URL` is unset and all four asset URLs are explicitly provided, discovery is skipped and a deterministic `runtimeKey` (`custom-<12-char-sha256>`) is derived from those URLs.
-- **Discovery + selective overrides:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches metadata (default `https://packages.siglum.org`) and applies any per-asset overrides.
-- Every `.fmt` cache key incorporates `runtimeKey`, so upgrading TeX Live binaries or changing URLs automatically invalidates stale `.fmt` images.
+`resolveTexysRuntime()` fetches and validates `${VITE_TEXYS_TEXAM_URL}/manifest.json` (default `/texam/manifest.json`), resolving URLs for the 4 split TeXam modules (`pdftex`, `xetex`, `xdvipdfmx`, `bibtex8`), both paired base `.fmt` files (`pdflatex.fmt`, `xelatex.fmt`), and the pinned Siglum `macroSnapshotId` (`tl2026-0cc2592f50103429`):
+- **Static direct override:** If `VITE_TEXYS_RUNTIME_URL` is unset and both `VITE_TEXYS_BUNDLES_URL` and `VITE_TEXYS_XZWASM_URL` are provided, Siglum discovery is skipped and a deterministic `runtimeKey` (`texam-<release>-custom-<12-char-sha256>`) is derived.
+- **Discovery + pinned snapshot:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches CTAN proxy and `xzwasm.js` metadata (default `https://packages.siglum.org`) while `bundlesUrl` defaults to `<runtimeBase>/releases/<macroSnapshotId>/bundles`.
+- Every `.fmt` cache key incorporates `runtimeKey`, so upgrading TeXam or changing URLs automatically invalidates stale `.fmt` images.
 
-### 4.2 Worker Communication & Incremental VFS (`wasm-adapter.ts`, `texys-worker.ts`, `worker-vfs.ts`)
+### 4.2 Worker Communication & TeXam Multi-Module Pool (`wasm-adapter.ts`, `texam-runtime.ts`, `texys-worker.ts`, `worker-vfs.ts`)
 
-- `WasmCompilerAdapter` owns a single dedicated ES module Web Worker (`texys-worker.ts`).
+- `WasmCompilerAdapter` owns a single dedicated ES module Web Worker (`texys-worker.ts`). No WASM is downloaded or compiled on the main thread; the worker initializes `TexamRuntimePool` lazily on demand and caches compiled `WebAssembly.Module` instances, ES6 factories, and base `.fmt` buffers per program.
+- Each pass instantiates a fresh Emscripten module via `createTexamModule()` (matching Web2C non-reentrancy), configures POSIX `thisProgram: '/bin/<prog>'`, writes a dummy `/bin/<prog>` stub for kpathsea `lstat(argv[0])`, mutates `mod.ENV` in place inside `preRun` with `!!` kpathsea lookup prefixes and relative `./` `ls-R` databases, invokes `callMain(args)` with flags/filenames only, and calls `mod._flush_streams()` in `finally`.
 - Instead of cloning the entire project on every save, `CompileScheduler` computes a SHA-256 `FileDelta` (`upserts` + `deletes`) and calls `syncProjectFiles(delta)`. Images, `.bib` files, and custom `.ttf`/`.otf` fonts remain resident in the worker's virtual filesystem (`TexysVfs`) across edits.
 - Cancellation (`cancel()`) bumps the active compile generation and terminates + respawns the worker if an Emscripten WASM call is stuck in a tight loop, enforcing the `20 s` safeguard without blocking the UI thread.
 
@@ -136,16 +137,16 @@ apps/web  ───────────────────────�
    - **L1 RAM cache:** Max **2** LRU entries for instant in-session reuse.
    - **L2 persistent cache:** Worker-side **OPFS** (`texys-fmt-cache-v1`, `"TFMT"` binary framing) with automatic **IndexedDB** fallback, capped at **250 MB** LRU.
    - **Negative cache:** Up to **64** keys for preambles known to be un-dumpable, preventing repeated failed dump attempts.
-4. On subsequent body edits, the preamble hash matches L1/L2 `.fmt`, the stripped body is padded with `%\n` lines (`padStrippedPreambleLines`), and BusyTeX loads the `.fmt` directly — skipping preamble parsing entirely.
+4. On subsequent body edits, the preamble hash matches L1/L2 `.fmt`, the stripped body is padded with `%\n` lines (`padStrippedPreambleLines`), and TeXam `pdftex` loads the `.fmt` directly — skipping preamble parsing entirely.
 
-#### `XeLaTeX` — Warm VFS, `fontconfig` & ICU Workaround
+#### `XeLaTeX` — Split-MEMFS `xetex -> xdvipdfmx` Handoff & `fontconfig` Cache
 
 - `XeLaTeX` deliberately **skips `.fmt` dumping** (`shouldUseFormatCache()` returns `false`), because `xelatex -ini` aborts when dumping OpenType `TU`-encoded fonts.
-- Acceleration comes from:
-  1. Persistent worker VFS and `fontconfig` cache across edits (custom project `.ttf`/`.otf`/`.ttc`/`.pfb` files mirror directly into fontconfig paths).
+- Acceleration and compatibility come from:
+  1. Worker-level `bundleCache`, `finalizeCache` (keyed by program + bundle set), and `/tmp/fontconfig-cache` persistence across runs (invalidated via `computeFontFingerprint()` whenever bundles, CTAN fonts, or project fonts change; custom `.ttf`/`.otf`/`.ttc`/`.pfb` files mirror directly into fontconfig paths).
   2. Warm `.aux`/`.bbl` preservation between edits.
-  3. Skipping `xdvipdfmx` on intermediate passes (`shouldRunXdvipdfmx()` runs `xdvipdfmx` only on the final pass).
-  4. Pure-VFS `extractEmbeddedIcuCnvalias()` extraction in `worker-vfs.ts`, supplying `cnvalias.icu` directly inside MEMFS to resolve upstream ICU 78 packaging issues in BusyTeX `XeLaTeX`.
+  3. Final-pass-only `xdvipdfmx` (`shouldRunXdvipdfmx()`): after `xetex` converges with `--no-pdf`, the worker reads `${docBase}.xdv` and `${docBase}.synctex` from `xetex.FS` before destroying `xetex`, mounts a fresh `xdvipdfmx` module with active bundles + project files + `${docBase}.xdv`, runs `xdvipdfmx -o <pdf> <xdv>`, and preserves SyncTeX in `CompileResult`.
+  4. TeXam's `xetex.wasm` statically links Minimal ICU and patches Fontconfig for MEMFS — eliminating `ICU_DATA` and WASM memory scanning.
 
 ### 4.4 Smart Multi-Pass Planner & Whole-Project Merkle Cache (`pass-planner.ts`)
 
@@ -165,7 +166,7 @@ sequenceDiagram
   participant User
   participant Editor as CodeMirror 6 + CompileScheduler
   participant Adapter as WasmCompilerAdapter
-  participant Worker as texys-worker.ts (BusyTeX WASM)
+  participant Worker as texys-worker.ts (TeXam Split WASM)
   participant Cache as L1 RAM / L2 OPFS (.fmt & Bundles)
   participant PDF as PdfPreviewPane (PDF.js)
 
@@ -192,7 +193,7 @@ sequenceDiagram
 
 - Lightweight History API router matching `/` (`LandingPage`), `/projects` (`React.lazy(() => import('./pages/ProjectsPage.js'))`), and `/editor` (`React.lazy(() => import('./pages/EditorPage.js'))`), with unknown paths falling back cleanly to `/`.
 - Hovering or focusing primary CTAs on `/` opportunistically prefetches `EditorPage` and `ProjectsPage`.
-- Static test guards (`apps/web/tests/landing-page.test.tsx`) and Playwright E2E network assertions ensure `/` never requests `EditorPage-*`, `busytex.wasm`, or `pdf.worker`.
+- Static test guards (`apps/web/tests/landing-page.test.tsx`) and Playwright E2E network assertions ensure `/` never requests `EditorPage-*`, `/texam/`, or `pdf.worker`.
 
 ### 6.2 Scheduling & Coalescing (`services/compile-scheduler.ts`)
 
@@ -259,6 +260,6 @@ sequenceDiagram
 ## 8. Extensibility & Roadmap
 
 - **Milestone 2 — Native Companion Daemon (`texys-daemon`):** Because `apps/web` depends strictly on `CompilerAdapter`, a local native TeX Live / Tectonic WebSocket daemon can be implemented as a sibling package (`packages/engine-daemon`) without modifying editor, scheduler, or preview components.
-- **Service Worker Offline Reload (`sw.template.js`, `services/service-worker.ts`, Vite plugin):** Production builds emit `/sw.js` with an injected precache list, full build-asset list, and runtime origins. The worker precaches the app shell, caches all built assets when `/editor` is opened, serves navigation requests from cached `index.html`, and caches runtime JS/manifest responses while leaving WASM/bundles/CTAN in the engine's own caches. Cache matches ignore `Vary: Origin` so `crossorigin` module scripts resolve from precached entries.
+- **Service Worker Offline Reload (`sw.template.js`, `services/service-worker.ts`, Vite plugin):** Production builds emit `/sw.js` with an injected precache list, full build-asset list, `TEXAM_BASE_PATH`, and runtime origins (`SW_VERSION` hashes `public/texam/manifest.json` when present). The worker precaches the app shell, caches all built assets when `/editor` is opened, serves navigation requests from cached `index.html`, and warms all 4 TeXam engine modules + both base `.fmt` files + `manifest.json` + Siglum JSON manifests in `texys-runtime-v1` (evicting stale same-origin `/texam/*` entries on `activate`), while leaving Siglum `.data.gz` bundles and CTAN packages on-demand in OPFS / IndexedDB. Cache matches ignore `Vary: Origin` so `crossorigin` module scripts resolve from precached entries.
 - **Milestone 2 — OAuth Sync:** Plug cloud sync adapters alongside `ProjectStore` (`project-db.ts`).
 - **Milestone 3 — Real-Time Collaboration:** Attach CRDT document bindings (e.g., Yjs) to `EditorPane` while keeping local browser WASM compilation instant for every collaborator.
