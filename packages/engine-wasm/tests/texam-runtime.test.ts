@@ -165,6 +165,30 @@ describe('TexamRuntimePool', () => {
     await pool.loadWasmModule('pdftex');
     expect(wasmCalls).toBe(2);
   });
+
+  it('invokes default global fetch without binding the pool instance as `this` (avoids WorkerGlobalScope Illegal invocation)', async () => {
+    const strictFetch = function (this: unknown) {
+      if (this instanceof TexamRuntimePool) {
+        return Promise.reject(
+          new TypeError("Failed to execute 'fetch' on 'WorkerGlobalScope': Illegal invocation"),
+        );
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new Uint8Array([7, 8, 9]).buffer,
+      });
+    } as unknown as typeof fetch;
+
+    vi.stubGlobal('fetch', strictFetch);
+    try {
+      const pool = new TexamRuntimePool(SAMPLE_ASSETS);
+      const fmt = await pool.loadBaseFormat('pdflatex');
+      expect([...fmt]).toEqual([7, 8, 9]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('createTexamModule', () => {

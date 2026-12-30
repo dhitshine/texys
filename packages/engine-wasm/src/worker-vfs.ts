@@ -140,6 +140,9 @@ interface MemfsStreamOps {
 interface MemfsLike {
   createNode(parent: MemfsNode, name: string, mode: number, dev: number): MemfsNode;
   stream_ops: MemfsStreamOps;
+  getFileDataAsTypedArray?: (node: MemfsNode) => Uint8Array;
+  expandFileStorage?: (node: MemfsNode, newCapacity: number) => void;
+  resizeFileStorage?: (node: MemfsNode, newSize: number) => void;
   ops_table?: {
     file?: { stream?: { read: MemfsStreamOps['read']; mmap?: MemfsStreamOps['mmap'] } };
   };
@@ -731,6 +734,46 @@ export class TexysVfs {
         if (memfs.ops_table?.file?.stream) {
           memfs.ops_table.file.stream.mmap = lazyMmap;
         }
+      }
+
+      const origGetFileData = memfs.getFileDataAsTypedArray;
+      if (typeof origGetFileData === 'function') {
+        memfs.getFileDataAsTypedArray = function (this: unknown, node) {
+          resolveNode(node);
+          return origGetFileData.call(this, node);
+        };
+      }
+
+      const origExpand = memfs.expandFileStorage;
+      if (typeof origExpand === 'function') {
+        memfs.expandFileStorage = function (this: unknown, node, newCapacity) {
+          resolveNode(node);
+          return origExpand.call(this, node, newCapacity);
+        };
+      }
+
+      const origResize = memfs.resizeFileStorage;
+      if (typeof origResize === 'function') {
+        memfs.resizeFileStorage = function (this: unknown, node, newSize) {
+          const vfs = holder.vfs;
+          const contents = node.contents;
+          if (
+            vfs &&
+            contents &&
+            !ArrayBuffer.isView(contents) &&
+            !Array.isArray(contents) &&
+            (vfs.isLazyMarker(contents) || vfs.isDeferredMarker(contents))
+          ) {
+            // Avoid unnecessary lazy decompression when truncating to empty (e.g., O_TRUNC overwrite).
+            if (newSize === 0) {
+              node.contents = new Uint8Array(0);
+              node.usedBytes = 0;
+              return;
+            }
+            resolveNode(node);
+          }
+          return origResize.call(this, node, newSize);
+        };
       }
     }
 

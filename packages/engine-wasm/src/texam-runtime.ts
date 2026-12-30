@@ -332,7 +332,7 @@ export class TexamRuntimePool {
     } = {},
   ) {
     this.assets = assets;
-    this.fetchImpl = deps.fetchImpl ?? fetch;
+    this.fetchImpl = deps.fetchImpl ?? ((input, init) => fetch(input, init));
     this.importModule =
       deps.importModule ??
       ((url: string) => import(/* @vite-ignore */ url) as Promise<{ default?: unknown }>);

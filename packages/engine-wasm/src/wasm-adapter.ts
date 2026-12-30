@@ -222,7 +222,7 @@ export class WasmCompilerAdapter implements CompilerAdapter {
 
   constructor(options: WasmCompilerAdapterOptions = {}) {
     this.options = options;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.onLog = options.onLog ?? (() => {});
     this.rangeDebounceMs = options.rangeDebounceMs ?? DEFAULT_RANGE_DEBOUNCE_MS;
     this.rangeCoalesceGapBytes = options.rangeCoalesceGapBytes ?? DEFAULT_RANGE_COALESCE_GAP_BYTES;

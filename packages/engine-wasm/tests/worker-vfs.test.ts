@@ -209,4 +209,63 @@ describe('fontconfig cache persistence & invalidation', () => {
     );
     expect(ctanFontAdded).not.toBe(base);
   });
+
+  it('handles Emscripten 7.0.5 MEMFS resizeFileStorage, expandFileStorage, and getFileDataAsTypedArray on lazy nodes', () => {
+    const bundleBytes = new Uint8Array([1, 2, 3, 4, 5, 6]);
+    const lazyNode: {
+      contents: unknown;
+      usedBytes: number;
+    } = {
+      contents: {},
+      usedBytes: 0,
+    };
+
+    const memfs = {
+      createNode: () => lazyNode,
+      stream_ops: { read: () => 0 },
+      getFileDataAsTypedArray(node: { contents: unknown; usedBytes: number }) {
+        return (node.contents as Uint8Array).subarray(0, node.usedBytes);
+      },
+      expandFileStorage(node: { contents: unknown; usedBytes: number }, newCapacity: number) {
+        const oldContents = memfs.getFileDataAsTypedArray(node);
+        const next = new Uint8Array(newCapacity);
+        next.set(oldContents);
+        node.contents = next;
+      },
+      resizeFileStorage(node: { contents: unknown; usedBytes: number }, newSize: number) {
+        if (node.usedBytes === newSize) return;
+        const oldContents = node.contents as Uint8Array;
+        const next = new Uint8Array(newSize);
+        next.set(oldContents.subarray(0, Math.min(newSize, node.usedBytes)));
+        node.contents = next;
+        node.usedBytes = newSize;
+      },
+    };
+
+    const { fs } = createMinimalFs();
+    (fs.filesystems as unknown as { MEMFS: typeof memfs }).MEMFS = memfs;
+    const vfs = new TexysVfs(fs);
+    vfs.patchForLazyLoading();
+    vfs.bundleCache.set('core', bundleBytes);
+
+    // Truncating a lazy node (e.g. fs.writeFile overwriting ls-R with O_TRUNC -> resize(0))
+    vfs.mountLazy('/texlive/texmf-dist/ls-R', 'core', 0, 4, false);
+    expect(() => memfs.resizeFileStorage(lazyNode, 0)).not.toThrow();
+    expect(lazyNode.contents).toBeInstanceOf(Uint8Array);
+    expect(lazyNode.usedBytes).toBe(0);
+
+    // Resizing to non-zero resolves lazy marker bytes cleanly before slicing
+    vfs.mountLazy('/texlive/texmf-dist/sample.txt', 'core', 2, 6, false);
+    expect(() => memfs.resizeFileStorage(lazyNode, 3)).not.toThrow();
+    expect([...(lazyNode.contents as Uint8Array)]).toEqual([3, 4, 5]);
+    expect(lazyNode.usedBytes).toBe(3);
+
+    // getFileDataAsTypedArray & expandFileStorage resolve lazy marker bytes
+    vfs.mountLazy('/texlive/texmf-dist/sample2.txt', 'core', 1, 5, false);
+    expect([...memfs.getFileDataAsTypedArray(lazyNode)]).toEqual([2, 3, 4, 5]);
+
+    vfs.mountLazy('/texlive/texmf-dist/sample3.txt', 'core', 0, 3, false);
+    expect(() => memfs.expandFileStorage(lazyNode, 8)).not.toThrow();
+    expect([...(lazyNode.contents as Uint8Array).subarray(0, 3)]).toEqual([1, 2, 3]);
+  });
 });
