@@ -158,9 +158,9 @@ const rowActionBaseClass = `inline-flex h-6 w-6 shrink-0 cursor-pointer items-ce
 
 const rowActionDefaultClass = `${rowActionBaseClass} hover:bg-secondary hover:text-foreground`;
 
-const rowActionAccentClass = `${rowActionBaseClass} hover:bg-accent/15 hover:text-accent-foreground`;
+const rowActionAccentClass = `${rowActionBaseClass} hover:bg-card hover:text-accent-foreground`;
 
-const rowActionDestructiveClass = `${rowActionBaseClass} hover:bg-destructive/10 hover:text-destructive-foreground`;
+const rowActionDestructiveClass = `${rowActionBaseClass} hover:bg-card hover:text-destructive-foreground`;
 
 function getExtension(path: string): string {
   const slashIdx = path.lastIndexOf('/');

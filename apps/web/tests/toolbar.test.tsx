@@ -1121,4 +1121,40 @@ describe('EditorCommandPalette', () => {
       expect(hexPattern.test(source), `${relPath} must not contain raw hex literals`).toBe(false);
     }
   });
+
+  it('disambiguates duplicate project display names by id inside cmdk', async () => {
+    const user = userEvent.setup();
+    const duplicateProjects: ProjectMeta[] = [
+      {
+        id: 'proj-alpha',
+        name: 'Shared Draft',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      {
+        id: 'proj-beta',
+        name: 'Shared Draft',
+        engine: 'xelatex',
+        mainFile: 'main.tex',
+        autoCompile: false,
+        createdAt: 1500,
+        updatedAt: 2500,
+      },
+    ];
+    const { props } = renderCommandPalette({
+      projects: duplicateProjects,
+      activeProjectId: 'proj-alpha',
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    const options = within(dialog).getAllByRole('option', { name: /Shared Draft/i });
+    expect(options).toHaveLength(2);
+
+    await user.click(options[1]);
+    expect(props.onSelectProject).toHaveBeenCalledWith('proj-beta');
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+  });
 });

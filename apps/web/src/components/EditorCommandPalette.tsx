@@ -219,7 +219,7 @@ export function EditorCommandPalette({
                   {projects.map((project) => (
                     <CommandItem
                       key={project.id}
-                      value={`project ${project.name}`}
+                      value={`project ${project.id} ${project.name}`}
                       onSelect={() => runCommand(() => onSelectProject(project.id))}
                     >
                       <FolderOpen aria-hidden="true" />

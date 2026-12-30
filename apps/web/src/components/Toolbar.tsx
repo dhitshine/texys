@@ -676,7 +676,7 @@ export function Toolbar({
               Cancel
             </Button>
           ) : (
-            <ButtonGroup className="shrink-0">
+            <ButtonGroup className="shrink-0 [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-md!">
               <Button
                 type="button"
                 variant="default"
@@ -696,7 +696,7 @@ export function Toolbar({
                       variant="default"
                       size="icon-sm"
                       aria-label="More compile options"
-                      className="w-6 rounded-r-md!"
+                      className="w-6"
                     />
                   }
                 >
