@@ -35,10 +35,19 @@ export interface DashboardSyncSummaryCounts {
   conflicts: number;
   errors: number;
   localOnly: number;
+  githubBound: number;
 }
 
 export type DashboardFilter =
-  'all' | 'synced' | 'unsynced' | 'conflict' | 'local-only' | 'error' | 'pdflatex' | 'xelatex';
+  | 'all'
+  | 'synced'
+  | 'unsynced'
+  | 'conflict'
+  | 'local-only'
+  | 'error'
+  | 'github'
+  | 'pdflatex'
+  | 'xelatex';
 
 export type DashboardSort = 'updated-desc' | 'name-asc' | 'synced-desc';
 
@@ -187,9 +196,13 @@ export function summarizeDashboardSync(
     conflicts: 0,
     errors: 0,
     localOnly: 0,
+    githubBound: 0,
   };
 
   for (const item of items) {
+    if (item.syncProvider === 'github') {
+      counts.githubBound += 1;
+    }
     switch (item.syncState) {
       case 'synced':
         counts.synced += 1;
@@ -225,6 +238,8 @@ export function filterAndSortDashboardProjects(
   const filtered = items.filter((item) => {
     if (options.filter === 'pdflatex' || options.filter === 'xelatex') {
       if (item.meta.engine !== options.filter) return false;
+    } else if (options.filter === 'github') {
+      if (item.syncProvider !== 'github') return false;
     } else if (options.filter !== 'all') {
       if (item.syncState !== options.filter) return false;
     }

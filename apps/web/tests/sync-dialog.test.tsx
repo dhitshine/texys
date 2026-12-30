@@ -2,9 +2,19 @@ import { useState } from 'react';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SyncDialog, type SyncDialogProps } from '../src/components/SyncDialog';
 import type { SyncSnapshot, WebDavConfig } from '../src/services/sync-types';
+
+beforeAll(() => {
+  if (typeof window !== 'undefined' && !window.PointerEvent) {
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      writable: true,
+      value: window.MouseEvent,
+    });
+  }
+});
 
 afterEach(() => {
   cleanup();
@@ -132,12 +142,16 @@ describe('SyncDialog', () => {
     await user.click(trigger);
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    expect(screen.getByLabelText('WebDAV URL')).toHaveFocus();
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      expect(screen.getByLabelText('WebDAV URL')).toHaveFocus();
+    });
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it('keeps edited draft and status when re-rendering with a new config object', async () => {

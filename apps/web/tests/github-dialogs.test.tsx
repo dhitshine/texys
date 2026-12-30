@@ -342,7 +342,7 @@ describe('ImportGitHubDialog', () => {
 
     expect(screen.getByLabelText('Owner')).toHaveValue('lab-ai');
     expect(screen.getByLabelText('Repository')).toHaveValue('icml-2026');
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
 
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
@@ -371,7 +371,7 @@ describe('ImportGitHubDialog', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
   });
@@ -391,7 +391,7 @@ describe('ImportGitHubDialog', () => {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
 
@@ -402,7 +402,7 @@ describe('ImportGitHubDialog', () => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
       expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
       expect(screen.getByLabelText('Base Path')).toHaveValue('');
-      expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('trunk');
     });
     expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
   });
@@ -425,9 +425,10 @@ describe('ImportGitHubDialog', () => {
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('alice', 'thesis'));
 
     const branchSelect = screen.getByLabelText('Branch');
-    expect(branchSelect.tagName).toBe('SELECT');
-    await user.selectOptions(branchSelect, 'feat/intro');
-    expect(branchSelect).toHaveValue('feat/intro');
+    expect(branchSelect).toHaveAttribute('role', 'combobox');
+    await user.click(branchSelect);
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
+    expect(branchSelect).toHaveTextContent('feat/intro');
   });
 
   it('displays skipped LFS and > 10 MB warnings from onImport result', async () => {
@@ -450,7 +451,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'lab-ai/icml-2026' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() => {
@@ -472,7 +473,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('proj-existing'));
@@ -487,11 +488,13 @@ describe('ImportGitHubDialog', () => {
     const trigger = screen.getByRole('button', { name: 'Open import' });
     await user.click(trigger);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByLabelText('GitHub URL or owner/repo')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('GitHub URL or owner/repo')).toHaveFocus());
 
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it('shows Create new repo on GitHub shortcut and reports empty-repo initialization', async () => {
@@ -548,7 +551,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() =>
@@ -642,7 +645,9 @@ describe('ImportGitHubDialog', () => {
 
     await user.click(screen.getByRole('button', { name: /lab-ai\/icml-2026/i }));
     expect(onListBranches).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('option', { name: 'feat/intro' })).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Branch'));
+    expect(await screen.findByRole('option', { name: 'feat/intro' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
 
     // Explicit Refresh branches bypasses the cache
     await user.click(screen.getByRole('button', { name: 'Refresh branches' }));
@@ -664,17 +669,21 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'lab-ai/icml-2026' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled(),
     );
 
-    const closeButtons = screen.getAllByRole('button', { name: 'Close dialog' });
-    expect(closeButtons[0]).toBeDisabled();
-    expect(closeButtons[1]).toBeDisabled();
-    fireEvent.click(closeButtons[0]);
-    fireEvent.click(closeButtons[1]);
+    const closeButton = screen.getByRole('button', { name: 'Close dialog' });
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    expect(closeButton).toBeDisabled();
+    expect(overlay).not.toBeNull();
+    fireEvent.click(closeButton);
+    if (overlay) {
+      fireEvent.pointerDown(overlay);
+      fireEvent.click(overlay);
+    }
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(props.onClose).not.toHaveBeenCalled();
 

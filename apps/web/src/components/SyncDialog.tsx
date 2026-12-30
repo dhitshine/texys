@@ -1,5 +1,27 @@
-import { ArrowClockwise, Check, CloudArrowUp, WarningCircle, X } from '@phosphor-icons/react';
+import {
+  ArrowClockwise,
+  Check,
+  CloudArrowUp,
+  SpinnerGap,
+  WarningCircle,
+  X,
+} from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
 import { validateSyncConfig } from '../services/sync-config';
 import type { SyncSnapshot, WebDavConfig } from '../services/sync-types';
 
@@ -23,13 +45,6 @@ const EMPTY_DRAFT: WebDavConfig = {
   autoSync: false,
 };
 
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
-
-const fieldClass = `h-8 w-full rounded-md border border-border-subtle bg-background px-2.5 text-xs text-foreground ${focusRingClass}`;
-
-const secondaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
 export function SyncDialog({
   open,
   config,
@@ -39,7 +54,7 @@ export function SyncDialog({
   onTestConnection,
   onSyncNow,
   onDisconnect,
-}: SyncDialogProps): ReactElement | null {
+}: SyncDialogProps): ReactElement {
   const [draft, setDraft] = useState<WebDavConfig>(() => config ?? EMPTY_DRAFT);
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -48,7 +63,6 @@ export function SyncDialog({
   const urlInputRef = useRef<HTMLInputElement>(null);
   const wasOpenRef = useRef(false);
 
-  const titleId = useId();
   const urlId = useId();
   const usernameId = useId();
   const passwordId = useId();
@@ -62,29 +76,6 @@ export function SyncDialog({
     }
     wasOpenRef.current = open;
   }, [open, config]);
-
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    urlInputRef.current?.focus();
-    return () => {
-      previous?.focus();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [open, onClose]);
-
-  if (!open) return null;
 
   function validateDraft(): WebDavConfig | null {
     const { config: validated, error } = validateSyncConfig(draft);
@@ -138,110 +129,118 @@ export function SyncDialog({
   const busy = pending !== null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close dialog"
-        tabIndex={-1}
-        onClick={onClose}
-        className="fixed inset-0 bg-background/70"
-      />
-      <div
-        role="dialog"
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          onClose();
+        }
+      }}
+    >
+      <DialogContent
         aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+        showCloseButton={false}
+        initialFocus={urlInputRef}
+        className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-md"
       >
-        <div className="flex items-start justify-between gap-3">
+        <DialogHeader>
           <div className="flex items-center gap-2">
-            <CloudArrowUp
-              size={20}
-              className="shrink-0 text-accent-foreground"
-              aria-hidden="true"
-            />
-            <h2 id={titleId} className="text-sm font-semibold text-foreground">
-              WebDAV sync
-            </h2>
+            <CloudArrowUp className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
+            <DialogTitle>WebDAV sync</DialogTitle>
           </div>
-        </div>
+          <DialogDescription className="sr-only">
+            Configure your Nextcloud or WebDAV server credentials for cross-device sync.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="mt-3 flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs leading-relaxed text-warning-foreground">
-          <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-          <p>Use a Nextcloud/WebDAV app password, not your main password.</p>
-        </div>
+        <Alert
+          role="note"
+          className="border-warning-foreground/30 bg-primary text-warning-foreground"
+        >
+          <WarningCircle weight="fill" aria-hidden="true" />
+          <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
+            Use a Nextcloud/WebDAV app password, not your main password.
+          </AlertDescription>
+        </Alert>
 
-        <div className="mt-4 flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={urlId} className="text-xs font-medium text-foreground">
+        <FieldGroup className="gap-3">
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={urlId} className="text-xs font-medium">
               WebDAV URL
-            </label>
-            <input
+            </FieldLabel>
+            <Input
               ref={urlInputRef}
               id={urlId}
               type="url"
               value={draft.url}
               onChange={(event) => setDraft({ ...draft, url: event.target.value })}
               disabled={busy}
-              className={fieldClass}
+              className="h-8 text-xs"
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor={usernameId} className="text-xs font-medium text-foreground">
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={usernameId} className="text-xs font-medium">
               Username
-            </label>
-            <input
+            </FieldLabel>
+            <Input
               id={usernameId}
               type="text"
               autoComplete="username"
               value={draft.username}
               onChange={(event) => setDraft({ ...draft, username: event.target.value })}
               disabled={busy}
-              className={fieldClass}
+              className="h-8 text-xs"
             />
-          </div>
+          </Field>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor={passwordId} className="text-xs font-medium text-foreground">
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor={passwordId} className="text-xs font-medium">
               App password
-            </label>
-            <input
+            </FieldLabel>
+            <Input
               id={passwordId}
               type="password"
               autoComplete="current-password"
               value={draft.password}
               onChange={(event) => setDraft({ ...draft, password: event.target.value })}
               disabled={busy}
-              className={fieldClass}
+              className="h-8 text-xs"
             />
-          </div>
+          </Field>
 
-          <label
-            htmlFor={autoSyncId}
-            className="flex cursor-pointer items-center gap-2 text-xs text-foreground"
-          >
-            <input
+          <Field orientation="horizontal" className="items-center gap-2.5 pt-0.5">
+            <Switch
               id={autoSyncId}
-              type="checkbox"
+              nativeButton
+              render={<button type="button" />}
               checked={draft.autoSync}
-              onChange={(event) => setDraft({ ...draft, autoSync: event.target.checked })}
+              onCheckedChange={(checked) => setDraft({ ...draft, autoSync: checked })}
               disabled={busy}
-              className={`h-3.5 w-3.5 cursor-pointer accent-accent ${focusRingClass}`}
+              size="sm"
             />
-            <span>Sync automatically after edits</span>
-          </label>
-        </div>
+            <FieldLabel htmlFor={autoSyncId} className="cursor-pointer text-xs font-normal">
+              Sync automatically after edits
+            </FieldLabel>
+          </Field>
+        </FieldGroup>
 
         {alert && (
-          <p role="alert" className="mt-3 text-xs text-destructive-foreground">
-            {alert}
-          </p>
+          <Alert variant="destructive" className="py-2">
+            <AlertDescription className="text-xs text-destructive-foreground">
+              {alert}
+            </AlertDescription>
+          </Alert>
         )}
 
-        <div className="mt-3 space-y-0.5 text-xs text-muted-foreground">
-          <p>
-            Status: <span className="font-medium text-foreground">{snapshot.state}</span>
-          </p>
+        <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <span>Status:</span>
+            <Badge variant="secondary" className="font-mono font-medium">
+              {snapshot.state}
+            </Badge>
+            {snapshot.state === 'syncing' && <Spinner className="size-3.5 text-ring" />}
+          </div>
           {snapshot.message && <p>{snapshot.message}</p>}
           {status && (
             <p role="status" className="font-medium text-foreground">
@@ -250,52 +249,60 @@ export function SyncDialog({
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <button
+        <DialogFooter className="flex-row flex-wrap items-center gap-2 sm:justify-start">
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={handleTestConnection}
             disabled={busy}
-            className={secondaryButtonClass}
           >
+            {pending === 'test' && (
+              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            )}
             Test connection
-          </button>
-          <button
+          </Button>
+          <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={busy}>
+            {pending === 'save' ? (
+              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            ) : (
+              <Check weight="bold" aria-hidden="true" data-icon="inline-start" />
+            )}
+            Save
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleSyncNow} disabled={busy}>
+            {pending === 'sync' ? (
+              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            ) : (
+              <ArrowClockwise aria-hidden="true" data-icon="inline-start" />
+            )}
+            Sync now
+          </Button>
+          <Button
             type="button"
-            onClick={handleSave}
-            disabled={busy}
-            className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
-          >
-            <Check size={14} weight="bold" aria-hidden="true" />
-            <span>Save</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSyncNow}
-            disabled={busy}
-            className={secondaryButtonClass}
-          >
-            <ArrowClockwise size={14} aria-hidden="true" />
-            <span>Sync now</span>
-          </button>
-          <button
-            type="button"
+            variant="destructive"
+            size="sm"
             onClick={handleDisconnect}
             disabled={busy}
-            className={`inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
           >
+            {pending === 'disconnect' && (
+              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            )}
             Disconnect
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onClose}
             disabled={busy}
-            className={`${secondaryButtonClass} ml-auto`}
+            className="ml-auto"
           >
-            <X size={14} aria-hidden="true" />
-            <span>Close</span>
-          </button>
-        </div>
-      </div>
-    </div>
+            <X aria-hidden="true" data-icon="inline-start" />
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
