@@ -1,5 +1,5 @@
 import { ArrowLeft, Lightning } from '@phosphor-icons/react';
-import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
+import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
@@ -264,7 +264,7 @@ export function App() {
   }
 
   return (
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">{content}</MotionConfig>
     </LazyMotion>
   );

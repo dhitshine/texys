@@ -197,10 +197,10 @@ const SCENARIOS: readonly StageScenario[] = [
       },
     ],
     blockCount: 5,
-    paperTitle: 'ZIP Archive Import',
-    paperAuthor: 'Bidirectional SyncTeX',
-    paperSection: '4. Measured Benchmarks',
-    paperBody: 'Stripped preamble lines are padded with comments for 1-to-1 line parity:',
+    paperTitle: 'Bidirectional SyncTeX',
+    paperAuthor: 'TeXys SyncTeX Bridge',
+    paperSection: 'Benchmarks',
+    paperBody: 'Warm edits keep exact lines for 1-to-1 source-to-PDF navigation:',
     paperFooterLeft: 'Ctrl/Cmd+J: to PDF',
     paperFooterRight: 'Double-click: to source',
   },
@@ -565,16 +565,14 @@ export function AutoTypingStage(): ReactElement {
                     {scenarioId === 'xelatex' && (
                       <div className="rounded-[3px] bg-black/[0.03] px-2.5 py-2 text-center ring-1 ring-black/10">
                         <p className="text-[11px] font-medium text-pdf-ink">
-                          α, β, Ω — Привет, мир — café &amp; Größe
+                          α, β, Ω — café &amp; Größe
                         </p>
                       </div>
                     )}
 
                     {scenarioId === 'synctex' && (
                       <div className="rounded-[3px] bg-synctex-highlight px-2.5 py-1.5 ring-1 ring-synctex-highlight-border">
-                        <p className="text-[11px] font-medium text-pdf-ink">
-                          after preamble caching via .fmt.
-                        </p>
+                        <p className="text-[11px] font-medium text-pdf-ink">after .fmt caching.</p>
                       </div>
                     )}
                   </BlockReveal>

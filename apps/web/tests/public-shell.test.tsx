@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { domAnimation, LazyMotion, MotionConfig } from 'motion/react';
+import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoTypingStage } from '../src/components/AutoTypingStage';
@@ -16,7 +16,7 @@ const RAW_HEX_REGEX = /#[0-9a-fA-F]{3,8}\b/;
 
 function renderWithMotion(ui: ReactNode) {
   return render(
-    <LazyMotion features={domAnimation} strict>
+    <LazyMotion features={domMax} strict>
       <MotionConfig reducedMotion="user">{ui}</MotionConfig>
     </LazyMotion>,
   );
@@ -64,7 +64,7 @@ describe('BrandWordmark', () => {
     expect(heroControl).toHaveAttribute('data-replay-count', '2');
 
     rerender(
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={domMax} strict>
         <MotionConfig reducedMotion="user">
           <BrandWordmark variant="navbar" />
         </MotionConfig>
@@ -173,7 +173,7 @@ describe('RouteTransition', () => {
     expect(screen.getByText('Home route')).toBeInTheDocument();
 
     rerender(
-      <LazyMotion features={domAnimation} strict>
+      <LazyMotion features={domMax} strict>
         <MotionConfig reducedMotion="user">
           <RouteTransition routeKey="/guide">
             <p>Guide route</p>
@@ -210,12 +210,14 @@ describe('AutoTypingStage', () => {
     expect(screen.getByRole('tab', { name: 'XeLaTeX' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('status')).toHaveTextContent('360 ms · XeLaTeX');
     expect(screen.getByText('Unicode Typography with Project Fonts')).toBeInTheDocument();
+    expect(screen.getAllByText('α, β, Ω — café & Größe')).toHaveLength(2);
 
     // Switch to SyncTeX
     await user.click(screen.getByRole('tab', { name: 'SyncTeX' }));
     expect(screen.getByRole('tab', { name: 'SyncTeX' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('status')).toHaveTextContent('Line 14 ⇄ p. 1');
-    expect(screen.getByText('ZIP Archive Import')).toBeInTheDocument();
+    expect(screen.getByText('Bidirectional SyncTeX')).toBeInTheDocument();
+    expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
 
     // Zero emojis and zero AutoTypingStage timers scheduled under reduced motion
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
