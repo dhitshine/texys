@@ -11,7 +11,7 @@ const badgeVariants = cva(
         default: 'bg-accent text-on-accent [a]:hover:bg-accent/90',
         secondary: 'bg-secondary text-foreground [a]:hover:bg-secondary/80',
         destructive:
-          'bg-destructive/10 text-destructive-foreground focus-visible:ring-destructive/20 [a]:hover:bg-destructive/20',
+          'bg-destructive/10 text-destructive-foreground focus-visible:ring-destructive/20 [a]:hover:bg-destructive/15',
         outline: 'border-border text-foreground [a]:hover:bg-secondary [a]:hover:text-foreground',
         ghost: 'hover:bg-secondary hover:text-foreground',
         link: 'text-accent-foreground underline-offset-4 hover:underline',
