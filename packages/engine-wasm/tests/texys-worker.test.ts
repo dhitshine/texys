@@ -1196,4 +1196,74 @@ describe('TexysWorkerController TeXam orchestration', () => {
     const oneByteBuf = new Uint8Array([0x1f]).buffer;
     expect(await maybeGunzipArrayBuffer(oneByteBuf)).toBe(oneByteBuf);
   });
+
+  it('skips fetching Siglum format bundles overlaid by TeXam in worker ensureBundleLoaded', async () => {
+    const requestedBundles: string[] = [];
+    const controller = new TexysWorkerController({
+      createProgramModule: async (program, hooks) => {
+        const { fs } = createMinimalControllerFs();
+        return createTexamModule({
+          program,
+          wasmModule: {} as WebAssembly.Module,
+          hooks,
+          factory: async (config) => {
+            const mod: TexamModule = {
+              FS: fs,
+              ENV: {},
+              callMain: () => {
+                fs.writeFile('/main.pdf', new TextEncoder().encode('%PDF-1.4'));
+                return 0;
+              },
+              _flush_streams: () => {},
+            };
+            for (const fn of config.preRun as Array<(m: TexamModule) => void>) fn(mod);
+            return mod;
+          },
+        });
+      },
+      loadBaseFormat: async () => new Uint8Array([1, 2, 3]),
+      emit: () => {},
+      requestBundleFetch: async (bundleName) => {
+        requestedBundles.push(bundleName);
+        return { success: false, error: 'unexpected fetch' };
+      },
+      requestRangeFetch: async () => ({ success: false }),
+      requestCtanFetch: async () => ({ success: false }),
+    });
+
+    controller.handleInit({
+      type: 'init',
+      texam: TEST_TEXAM_ASSETS,
+      bundlesUrl: 'https://example.test/bundles',
+      runtimeKey: 'rt-skip-fmt',
+      manifest: {
+        [DEFAULT_PDFLATEX_FMT]: { bundle: 'fmt-pdflatex', start: 0, end: 10 },
+        [DEFAULT_XELATEX_FMT]: { bundle: 'fmt-xelatex', start: 0, end: 10 },
+      },
+      packageMapData: {},
+      bundleDepsData: { engines: {}, bundles: {}, deferred: [] },
+      bundleRegistryData: ['fmt-pdflatex', 'fmt-xelatex'],
+    });
+    const src = '\\documentclass{article}\\begin{document}Hi\\end{document}\n';
+    controller.handleSyncFiles({
+      type: 'sync-files',
+      projectId: 'p-skip-fmt',
+      delta: { upsert: { 'main.tex': { content: src, hash: await sha256Hex(src) } }, remove: [] },
+    });
+
+    const result = await controller.handleCompile({
+      type: 'compile',
+      requestId: 'skip-fmt-1',
+      request: {
+        projectId: 'p-skip-fmt',
+        mainFile: 'main.tex',
+        engine: 'pdflatex',
+        projectMerkleHash: 'mh-skip-1',
+      },
+      bundleNames: ['fmt-pdflatex', 'fmt-xelatex'],
+      deferredBundleNames: [],
+    });
+    expect(result.success).toBe(true);
+    expect(requestedBundles).toEqual([]);
+  });
 });

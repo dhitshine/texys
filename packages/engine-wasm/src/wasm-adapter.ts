@@ -138,6 +138,19 @@ interface PendingRangeRequest {
   end: number;
 }
 
+function collectOverlaidFormatBundles(
+  fileManifest: FileManifest | null,
+  texam: ResolvedTexamAssets,
+): Set<string> {
+  const bundles = new Set<string>();
+  if (!fileManifest) return bundles;
+  for (const fmt of [texam.formats.pdflatex, texam.formats.xelatex]) {
+    const bundle = fileManifest[fmt.mountPath]?.bundle;
+    if (bundle) bundles.add(bundle);
+  }
+  return bundles;
+}
+
 function createAbortError(message = 'Compilation cancelled'): Error {
   if (typeof DOMException !== 'undefined') {
     return new DOMException(message, 'AbortError');
@@ -273,21 +286,24 @@ export class WasmCompilerAdapter implements CompilerAdapter {
     return this.runtime?.releaseId ?? '';
   }
 
-  getRuntimeWarmupUrls(): string[] {
+  getRuntimeWarmupUrls(engine: TexEngine = 'pdflatex'): string[] {
     if (!this.runtime) return [];
     const { bundlesUrl, texam, xzwasmUrl } = this.runtime;
+    const engineUrls =
+      engine === 'xelatex'
+        ? [
+            texam.modules.xetex.jsUrl,
+            texam.modules.xetex.wasmUrl,
+            texam.modules.xdvipdfmx.jsUrl,
+            texam.modules.xdvipdfmx.wasmUrl,
+            texam.formats.xelatex.url,
+          ]
+        : [texam.modules.pdftex.jsUrl, texam.modules.pdftex.wasmUrl, texam.formats.pdflatex.url];
     return [
       texam.manifestUrl,
-      texam.modules.pdftex.jsUrl,
-      texam.modules.pdftex.wasmUrl,
-      texam.modules.xetex.jsUrl,
-      texam.modules.xetex.wasmUrl,
-      texam.modules.xdvipdfmx.jsUrl,
-      texam.modules.xdvipdfmx.wasmUrl,
+      ...engineUrls,
       texam.modules.bibtex8.jsUrl,
       texam.modules.bibtex8.wasmUrl,
-      texam.formats.pdflatex.url,
-      texam.formats.xelatex.url,
       xzwasmUrl,
       `${bundlesUrl}/bundles.json`,
       `${bundlesUrl}/file-manifest.json`,
@@ -885,9 +901,17 @@ export class WasmCompilerAdapter implements CompilerAdapter {
             throw createAbortError();
           }
 
-          const bundleNames = [...new Set([...bundles, ...eagerBundles, ...additionalBundles])];
+          const overlaidFormatBundles = this.runtime
+            ? collectOverlaidFormatBundles(bundleManager.fileManifest, this.runtime.texam)
+            : new Set<string>();
+          const bundleNames = [
+            ...new Set([...bundles, ...eagerBundles, ...additionalBundles]),
+          ].filter((b) => !overlaidFormatBundles.has(b));
           const deferredBundleNames = (bundleManager.bundleDeps?.deferred ?? []).filter(
-            (b) => !eagerBundles.includes(b) && !(request.engine === 'xelatex' && b === 'cm-super'),
+            (b) =>
+              !overlaidFormatBundles.has(b) &&
+              !eagerBundles.includes(b) &&
+              !(request.engine === 'xelatex' && b === 'cm-super'),
           );
           const ctanFiles = ctanFetcher.getCachedFiles();
           const requestId = String(++this.nextRequestId);

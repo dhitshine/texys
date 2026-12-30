@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import type { ResolvedTexamAssets } from '../src/runtime-config.js';
 import {
@@ -188,6 +189,40 @@ describe('TexamRuntimePool', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('decompresses gzipped .fmt.gz base formats and passes already-decoded bytes through safely', async () => {
+    const raw = new Uint8Array([10, 20, 30, 40, 50, 60]);
+    const gz = gzipSync(raw);
+    let returnAlreadyDecoded = false;
+
+    const assets: ResolvedTexamAssets = {
+      ...SAMPLE_ASSETS,
+      formats: {
+        pdflatex: {
+          url: 'https://example.test/texam/formats/pdflatex.fmt.gz',
+          mountPath: SAMPLE_ASSETS.formats.pdflatex.mountPath,
+        },
+        xelatex: {
+          url: 'https://example.test/texam/formats/xelatex.fmt.gz?v=1',
+          mountPath: SAMPLE_ASSETS.formats.xelatex.mountPath,
+        },
+      },
+    };
+
+    const fetchImpl = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => (returnAlreadyDecoded ? raw : new Uint8Array(gz)).slice().buffer,
+    })) as unknown as typeof fetch;
+
+    const pool = new TexamRuntimePool(assets, { fetchImpl });
+    const decoded = await pool.loadBaseFormat('pdflatex');
+    expect([...decoded]).toEqual([...raw]);
+
+    returnAlreadyDecoded = true;
+    const passthrough = await pool.loadBaseFormat('xelatex');
+    expect([...passthrough]).toEqual([...raw]);
   });
 });
 

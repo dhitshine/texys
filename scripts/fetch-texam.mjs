@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import zlib from 'node:zlib';
 
 export const PINNED_RELEASE = 'v0.2.0-tl2026.20260301';
 export const PINNED_TARBALL_URL =
@@ -57,26 +58,56 @@ function readManifestJson(dir) {
   }
 }
 
+function resolveContainedFile(dir, relPath) {
+  const baseDir = path.resolve(dir);
+  const fullPath = path.resolve(baseDir, relPath);
+  if (!fullPath.startsWith(`${baseDir}${path.sep}`)) {
+    return null;
+  }
+  try {
+    if (!fs.statSync(fullPath).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return fullPath;
+}
+
 function verifyFileEntry(dir, entry) {
   if (!entry || typeof entry.path !== 'string' || typeof entry.sha256 !== 'string') {
     return false;
   }
-  const baseDir = path.resolve(dir);
-  const fullPath = path.resolve(baseDir, entry.path);
-  if (!fullPath.startsWith(`${baseDir}${path.sep}`)) {
-    return false;
-  }
-  try {
-    if (!fs.statSync(fullPath).isFile()) return false;
-  } catch {
-    return false;
-  }
+  const fullPath = resolveContainedFile(dir, entry.path);
+  if (!fullPath) return false;
   const bytes = fs.readFileSync(fullPath);
   if (bytes.byteLength === 0) return false;
   return sha256Hex(bytes) === entry.sha256.toLowerCase();
 }
 
-export function isValidProvisionedDir(targetDir, expectedRelease = PINNED_RELEASE) {
+function verifyFormatEntry(dir, entry, requireGzip) {
+  if (!entry || typeof entry.path !== 'string' || typeof entry.sha256 !== 'string') {
+    return false;
+  }
+  const isGzip = entry.path.endsWith('.gz');
+  if (requireGzip && !isGzip) return false;
+  const fullPath = resolveContainedFile(dir, entry.path);
+  if (!fullPath) return false;
+  const raw = fs.readFileSync(fullPath);
+  if (raw.byteLength === 0) return false;
+  if (!isGzip) {
+    return sha256Hex(raw) === entry.sha256.toLowerCase();
+  }
+  if (typeof entry.gzipSha256 === 'string' && sha256Hex(raw) !== entry.gzipSha256.toLowerCase()) {
+    return false;
+  }
+  try {
+    const decoded = zlib.gunzipSync(raw);
+    return decoded.byteLength > 0 && sha256Hex(decoded) === entry.sha256.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function validateManifestDir(targetDir, expectedRelease, requireGzipFormats) {
   const manifest = readManifestJson(targetDir);
   if (manifest?.schemaVersion !== 1) return false;
   if (expectedRelease !== null && manifest.release !== expectedRelease) return false;
@@ -90,9 +121,41 @@ export function isValidProvisionedDir(targetDir, expectedRelease = PINNED_RELEAS
   }
   for (const fmtName of FORMAT_NAMES) {
     const fmt = manifest.formats[fmtName];
-    if (!fmt || !verifyFileEntry(targetDir, fmt)) return false;
+    if (!fmt || !verifyFormatEntry(targetDir, fmt, requireGzipFormats)) return false;
   }
   return true;
+}
+
+export function isValidProvisionedDir(targetDir, expectedRelease = PINNED_RELEASE) {
+  return validateManifestDir(targetDir, expectedRelease, true);
+}
+
+function compressFormatsInPlace(stageDir) {
+  const manifestPath = path.join(stageDir, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  for (const fmtName of FORMAT_NAMES) {
+    const entry = manifest.formats[fmtName];
+    if (!entry || typeof entry.path !== 'string' || entry.path.endsWith('.gz')) continue;
+    const rawPath = resolveContainedFile(stageDir, entry.path);
+    if (!rawPath) {
+      throw new Error(`Missing base format artifact for compression: ${entry.path}`);
+    }
+    const rawBytes = fs.readFileSync(rawPath);
+    const gzBytes = zlib.gzipSync(rawBytes, { level: 9 });
+    const gzRelPath = `${entry.path}.gz`;
+    const gzPath = path.join(stageDir, gzRelPath);
+    fs.writeFileSync(gzPath, gzBytes);
+    fs.chmodSync(gzPath, 0o644);
+    fs.unlinkSync(rawPath);
+    manifest.formats[fmtName] = {
+      ...entry,
+      path: gzRelPath,
+      gzipBytes: gzBytes.byteLength,
+      gzipSha256: sha256Hex(gzBytes),
+    };
+  }
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.chmodSync(manifestPath, 0o644);
 }
 
 function stageRequiredFiles(srcDir, stageDir) {
@@ -183,10 +246,14 @@ export async function provisionTexam(options = {}) {
     const stageDir = fs.mkdtempSync(path.join(parentDir, '.texam-stage-'));
     try {
       stageRequiredFiles(resolvedLocal, stageDir);
-      if (!isValidProvisionedDir(stageDir, null)) {
+      if (!validateManifestDir(stageDir, null, false)) {
         throw new Error(
           `TEXAM_LOCAL_DIR failed manifest.json SHA-256 verification: ${resolvedLocal}`,
         );
+      }
+      compressFormatsInPlace(stageDir);
+      if (!isValidProvisionedDir(stageDir, null)) {
+        throw new Error(`Compressed TeXam formats failed verification: ${resolvedLocal}`);
       }
       atomicSwapDir(stageDir, targetDir);
       return { status: 'copied-local', targetDir };
@@ -219,8 +286,12 @@ export async function provisionTexam(options = {}) {
     execFileSync('tar', ['-xzf', tarballPath, '-C', extractDir]);
     const manifestDir = findExtractedManifestDir(extractDir);
     stageRequiredFiles(manifestDir, stageDir);
-    if (!isValidProvisionedDir(stageDir, release)) {
+    if (!validateManifestDir(stageDir, release, false)) {
       throw new Error(`Extracted TeXam artifacts failed manifest.json verification for ${release}`);
+    }
+    compressFormatsInPlace(stageDir);
+    if (!isValidProvisionedDir(stageDir, release)) {
+      throw new Error(`Compressed TeXam formats failed verification for ${release}`);
     }
     atomicSwapDir(stageDir, targetDir);
     return { status: 'downloaded', targetDir };

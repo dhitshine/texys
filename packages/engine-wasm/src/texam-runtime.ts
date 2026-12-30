@@ -313,6 +313,24 @@ export function destroyTexamModule(module: TexamModule | null): void {
   }
 }
 
+async function maybeDecompressGzipFormat(bytes: Uint8Array, url: string): Promise<Uint8Array> {
+  const pathname = url.split('?')[0]?.split('#')[0] ?? url;
+  if (!pathname.toLowerCase().endsWith('.gz')) {
+    return bytes;
+  }
+  // Skip decompression if a proxy/CDN already decoded Content-Encoding: gzip transparently.
+  if (bytes.byteLength < 2 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+    return bytes;
+  }
+  if (typeof DecompressionStream !== 'function') {
+    throw new Error(`Browser lacks DecompressionStream support required to load "${url}".`);
+  }
+  const stream = new Blob([new Uint8Array(bytes)])
+    .stream()
+    .pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 export class TexamRuntimePool {
   private readonly assets: ResolvedTexamAssets;
   private readonly fetchImpl: typeof fetch;
@@ -393,7 +411,8 @@ export class TexamRuntimePool {
             `Failed to fetch TeXam base format "${format}": ${res.status} ${res.statusText} (${url})`,
           );
         }
-        return new Uint8Array(await res.arrayBuffer());
+        const raw = new Uint8Array(await res.arrayBuffer());
+        return maybeDecompressGzipFormat(raw, url);
       })
       .catch((err) => {
         this.formatCache.delete(format);

@@ -469,8 +469,8 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
               '/texam/xdvipdfmx.wasm',
               '/texam/bibtex8.mjs',
               '/texam/bibtex8.wasm',
-              '/texam/formats/pdflatex.fmt',
-              '/texam/formats/xelatex.fmt',
+              '/texam/formats/pdflatex.fmt.gz',
+              '/texam/formats/xelatex.fmt.gz',
             ];
             return (
               shellRequests.some((request) => /EditorPage-/.test(request.url)) &&
@@ -512,9 +512,24 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
             if (!shellKey) return false;
             const cache = await caches.open(shellKey);
             const requests = await cache.keys();
+            const runtimeCache = await caches.open('texys-runtime-v1');
+            const runtimeUrls = (await runtimeCache.keys()).map((request) => request.url);
+            const hasPdflatexWarmup = [
+              '/texam/manifest.json',
+              '/texam/pdftex.wasm',
+              '/texam/bibtex8.wasm',
+              '/texam/formats/pdflatex.fmt.gz',
+            ].every((suffix) => runtimeUrls.some((url) => url.endsWith(suffix)));
+            const skipsXelatexWarmup = [
+              '/texam/xetex.wasm',
+              '/texam/xdvipdfmx.wasm',
+              '/texam/formats/xelatex.fmt.gz',
+            ].every((suffix) => !runtimeUrls.some((url) => url.endsWith(suffix)));
             return (
               requests.some((request) => /worker-[^/]+\.js$/.test(request.url)) &&
-              requests.some((request) => /IndexedDBBackend-[^/]+\.js$/.test(request.url))
+              requests.some((request) => /IndexedDBBackend-[^/]+\.js$/.test(request.url)) &&
+              hasPdflatexWarmup &&
+              skipsXelatexWarmup
             );
           }),
         { timeout: 30_000 },

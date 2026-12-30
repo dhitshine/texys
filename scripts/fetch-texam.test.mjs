@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import zlib from 'node:zlib';
 
 import {
   isValidProvisionedDir,
@@ -65,6 +66,27 @@ function writeSyntheticTexamDist(dir, release = PINNED_RELEASE) {
   return manifest;
 }
 
+function writeProvisionedTexamDist(dir, release = PINNED_RELEASE) {
+  const manifest = writeSyntheticTexamDist(dir, release);
+  for (const fmtName of ['pdflatex', 'xelatex']) {
+    const entry = manifest.formats[fmtName];
+    const rawPath = path.join(dir, entry.path);
+    const rawBytes = fs.readFileSync(rawPath);
+    const gzBytes = zlib.gzipSync(rawBytes, { level: 9 });
+    const gzRelPath = `${entry.path}.gz`;
+    fs.writeFileSync(path.join(dir, gzRelPath), gzBytes);
+    fs.unlinkSync(rawPath);
+    manifest.formats[fmtName] = {
+      ...entry,
+      path: gzRelPath,
+      gzipBytes: gzBytes.byteLength,
+      gzipSha256: sha256Hex(gzBytes),
+    };
+  }
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  return manifest;
+}
+
 test('skips provisioning when VITE_TEXYS_TEXAM_URL points to an external http(s) origin', async () => {
   const root = createTempDir('texam-fetch-ext-');
   const targetDir = path.join(root, 'public/texam');
@@ -87,13 +109,13 @@ test('skips provisioning when VITE_TEXYS_TEXAM_URL points to an external http(s)
   }
 });
 
-test('provisions from TEXAM_LOCAL_DIR and verifies all 11 files without copying .br/.gz', async () => {
+test('provisions from TEXAM_LOCAL_DIR, gzip-compresses base formats, and skips .br/.gz sidecars', async () => {
   const root = createTempDir('texam-fetch-local-');
   const srcDir = path.join(root, 'src-dist');
   const targetDir = path.join(root, 'public/texam');
 
   try {
-    writeSyntheticTexamDist(srcDir);
+    const srcManifest = writeSyntheticTexamDist(srcDir);
     const res = await provisionTexam({
       targetDir,
       env: { TEXAM_LOCAL_DIR: srcDir },
@@ -102,11 +124,38 @@ test('provisions from TEXAM_LOCAL_DIR and verifies all 11 files without copying 
     assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), true);
 
     for (const relPath of REQUIRED_FILES) {
-      assert.equal(fs.existsSync(path.join(targetDir, relPath)), true, `missing ${relPath}`);
+      if (relPath.endsWith('.fmt')) {
+        assert.equal(
+          fs.existsSync(path.join(targetDir, relPath)),
+          false,
+          `unexpected raw ${relPath}`,
+        );
+        assert.equal(
+          fs.existsSync(path.join(targetDir, `${relPath}.gz`)),
+          true,
+          `missing ${relPath}.gz`,
+        );
+      } else {
+        assert.equal(fs.existsSync(path.join(targetDir, relPath)), true, `missing ${relPath}`);
+      }
+    }
+    const provisionedManifest = JSON.parse(
+      fs.readFileSync(path.join(targetDir, 'manifest.json'), 'utf8'),
+    );
+    for (const fmtName of ['pdflatex', 'xelatex']) {
+      const entry = provisionedManifest.formats[fmtName];
+      assert.equal(entry.path, `formats/${fmtName}.fmt.gz`);
+      assert.equal(entry.sha256, srcManifest.formats[fmtName].sha256);
+      assert.equal(entry.bytes, srcManifest.formats[fmtName].bytes);
+      const gzBytes = fs.readFileSync(path.join(targetDir, entry.path));
+      assert.equal(entry.gzipBytes, gzBytes.byteLength);
+      assert.equal(entry.gzipSha256, sha256Hex(gzBytes));
+      assert.equal(sha256Hex(zlib.gunzipSync(gzBytes)), srcManifest.formats[fmtName].sha256);
     }
     assert.equal(fs.statSync(targetDir).mode & 0o777, 0o755);
     assert.equal(fs.statSync(path.join(targetDir, 'formats')).mode & 0o777, 0o755);
     assert.equal(fs.statSync(path.join(targetDir, 'manifest.json')).mode & 0o777, 0o644);
+    assert.equal(fs.statSync(path.join(targetDir, 'formats/pdflatex.fmt.gz')).mode & 0o777, 0o644);
     assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.br')), false);
     assert.equal(fs.existsSync(path.join(targetDir, 'pdftex.wasm.gz')), false);
   } finally {
@@ -120,7 +169,7 @@ test('skips download when targetDir already matches pinned release and all SHA-2
   let fetched = false;
 
   try {
-    writeSyntheticTexamDist(targetDir);
+    writeProvisionedTexamDist(targetDir);
     const res = await provisionTexam({
       targetDir,
       env: {},
@@ -136,7 +185,7 @@ test('skips download when targetDir already matches pinned release and all SHA-2
   }
 });
 
-test('re-provisions atomically when an existing file in targetDir is corrupt or missing', async () => {
+test('re-provisions atomically when an existing file in targetDir is corrupt, missing, or uncompressed', async () => {
   const root = createTempDir('texam-fetch-corrupt-');
   const srcDir = path.join(root, 'src-dist');
   const targetDir = path.join(root, 'public/texam');
@@ -144,7 +193,9 @@ test('re-provisions atomically when an existing file in targetDir is corrupt or 
   try {
     writeSyntheticTexamDist(srcDir);
     writeSyntheticTexamDist(targetDir);
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), false);
 
+    writeProvisionedTexamDist(targetDir);
     const wasmPath = path.join(targetDir, 'pdftex.wasm');
     const bytes = fs.readFileSync(wasmPath);
     bytes[0] ^= 0xff;
@@ -192,7 +243,7 @@ test('isValidProvisionedDir returns false on directory collisions and rejects tr
   const targetDir = path.join(root, 'public/texam');
 
   try {
-    writeSyntheticTexamDist(targetDir);
+    writeProvisionedTexamDist(targetDir);
     const wasmPath = path.join(targetDir, 'pdftex.wasm');
     fs.unlinkSync(wasmPath);
     fs.mkdirSync(wasmPath);

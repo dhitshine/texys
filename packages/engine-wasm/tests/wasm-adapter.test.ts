@@ -1057,19 +1057,14 @@ describe('WasmCompilerAdapter', () => {
       /^https?:\/\/.*\/texam\/xdvipdfmx\.mjs$/,
     );
 
-    const warmup = adapter.getRuntimeWarmupUrls();
+    const pdfWarmup = adapter.getRuntimeWarmupUrls();
     for (const expected of [
       '/texam/manifest.json',
       '/texam/pdftex.mjs',
       '/texam/pdftex.wasm',
-      '/texam/xetex.mjs',
-      '/texam/xetex.wasm',
-      '/texam/xdvipdfmx.mjs',
-      '/texam/xdvipdfmx.wasm',
       '/texam/bibtex8.mjs',
       '/texam/bibtex8.wasm',
       '/texam/formats/pdflatex.fmt',
-      '/texam/formats/xelatex.fmt',
       'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/xzwasm.js',
       'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/bundles.json',
       'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/file-manifest.json',
@@ -1077,9 +1072,114 @@ describe('WasmCompilerAdapter', () => {
       'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/file-to-package.json',
       'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/font-name-to-package.json',
     ]) {
-      expect(warmup).toContain(expected);
+      expect(pdfWarmup).toContain(expected);
     }
+    expect(pdfWarmup).not.toContain('/texam/xetex.wasm');
+    expect(pdfWarmup).not.toContain('/texam/xdvipdfmx.wasm');
+    expect(pdfWarmup).not.toContain('/texam/formats/xelatex.fmt');
 
+    const xeWarmup = adapter.getRuntimeWarmupUrls('xelatex');
+    for (const expected of [
+      '/texam/manifest.json',
+      '/texam/xetex.mjs',
+      '/texam/xetex.wasm',
+      '/texam/xdvipdfmx.mjs',
+      '/texam/xdvipdfmx.wasm',
+      '/texam/bibtex8.mjs',
+      '/texam/bibtex8.wasm',
+      '/texam/formats/xelatex.fmt',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/xzwasm.js',
+      'https://packages.siglum.org/releases/tl2026-0cc2592f50103429/bundles/bundles.json',
+    ]) {
+      expect(xeWarmup).toContain(expected);
+    }
+    expect(xeWarmup).not.toContain('/texam/pdftex.wasm');
+    expect(xeWarmup).not.toContain('/texam/formats/pdflatex.fmt');
+
+    adapter.dispose();
+  });
+
+  it('excludes Siglum fmt bundles overlaid by TeXam from compile bundleNames and deferredBundleNames', async () => {
+    const workers: MockWorker[] = [];
+    const bundleManager: BundleManagerLike = {
+      ...createStubBundleManager(),
+      fileManifest: {
+        [DEFAULT_PDFLATEX_FMT]: { bundle: 'fmt-pdflatex', start: 0, end: 10 },
+        [DEFAULT_XELATEX_FMT]: { bundle: 'fmt-xelatex', start: 0, end: 10 },
+      },
+      bundleDeps: {
+        engines: {},
+        bundles: {},
+        deferred: ['fmt-pdflatex', 'fmt-xelatex', 'fonts-cm'],
+      },
+      checkPackages: () => ({ packages: [], bundles: ['core', 'fmt-pdflatex', 'fmt-xelatex'] }),
+      prescanForCtanPackages: () => ({
+        bundledPackages: [],
+        ctanPackages: [],
+        additionalBundles: ['l3'],
+      }),
+    };
+
+    const adapter = new WasmCompilerAdapter({
+      resolveRuntime: async () => ({
+        releaseId: 'texam-test-runtime',
+        texLiveYear: 2026,
+        texam: makeTestTexamAssets('/texam'),
+        bundlesUrl: 'https://packages.siglum.org/releases/test/bundles',
+        ctanProxyUrl: null,
+        xzwasmUrl: 'https://packages.siglum.org/releases/test/xzwasm.js',
+      }),
+      bundleManagerFactory: () => bundleManager,
+      ctanFetcherFactory: () => createStubCtanFetcher(),
+      workerFactory: () => {
+        const w = new MockWorker();
+        w.onPost = (msg) => {
+          if (msg.type === 'init') {
+            queueMicrotask(() => w.emit({ type: 'ready' }));
+          } else if (msg.type === 'compile') {
+            queueMicrotask(() =>
+              w.emit({
+                type: 'compile-result',
+                requestId: msg.requestId,
+                result: {
+                  success: true,
+                  log: '',
+                  diagnostics: [],
+                  stats: {
+                    totalMs: 10,
+                    texMs: 5,
+                    bibtexMs: 0,
+                    passes: 1,
+                    formatCache: 'bypassed',
+                    pdfCacheHit: false,
+                    fetchedPackages: [],
+                  },
+                },
+              }),
+            );
+          }
+        };
+        workers.push(w);
+        return w;
+      },
+    });
+
+    await adapter.syncProjectFiles('p-fmt', {
+      upsert: { 'main.tex': { content: '\\documentclass{article}', hash: 'h1' } },
+      remove: [],
+    });
+    await adapter.compile({
+      projectId: 'p-fmt',
+      mainFile: 'main.tex',
+      engine: 'pdflatex',
+      projectMerkleHash: 'mh1',
+    });
+
+    const compileMsg = workers[0].posted.find(
+      (m): m is Extract<WorkerInboundMessage, { type: 'compile' }> => m.type === 'compile',
+    );
+    expect(compileMsg?.bundleNames).toEqual(['core', 'l3']);
+    expect(compileMsg?.deferredBundleNames).toEqual(['fonts-cm']);
     adapter.dispose();
   });
 });

@@ -81,7 +81,7 @@ describe('cacheRuntimeAssets', () => {
       '/texam/manifest.json',
       '/texam/pdftex.mjs',
       '/texam/pdftex.wasm',
-      '/texam/formats/pdflatex.fmt',
+      '/texam/formats/pdflatex.fmt.gz',
       'https://cdn.example/texam/xetex.wasm',
       'https://example.test/releases/tl/bundles/core.data.gz',
       'https://example.test/releases/tl/bundles/core.raw',
@@ -94,7 +94,7 @@ describe('cacheRuntimeAssets', () => {
     expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/manifest.json`);
     expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/pdftex.mjs`);
     expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/pdftex.wasm`);
-    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/formats/pdflatex.fmt`);
+    expect(fetchMock).toHaveBeenCalledWith(`${origin}/texam/formats/pdflatex.fmt.gz`);
     expect(fetchMock).toHaveBeenCalledWith('https://cdn.example/texam/xetex.wasm');
     expect(cache.put).toHaveBeenCalledTimes(5);
   });

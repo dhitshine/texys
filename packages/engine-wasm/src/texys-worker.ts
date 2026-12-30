@@ -595,6 +595,7 @@ export class TexysWorkerController {
     pdflatex: DEFAULT_PDFLATEX_FMT,
     xelatex: DEFAULT_XELATEX_FMT,
   };
+  private overlaidBundles = new Set<string>();
   private verbose = false;
 
   private readonly projectFiles = new Map<string, Map<string, FileDeltaEntry>>();
@@ -638,6 +639,11 @@ export class TexysWorkerController {
       pdflatex: msg.texam?.formats?.pdflatex?.mountPath ?? DEFAULT_PDFLATEX_FMT,
       xelatex: msg.texam?.formats?.xelatex?.mountPath ?? DEFAULT_XELATEX_FMT,
     };
+    this.overlaidBundles = new Set<string>();
+    for (const fmtPath of [this.baseFormatPaths.pdflatex, this.baseFormatPaths.xelatex]) {
+      const bundle = this.manifest[fmtPath]?.bundle;
+      if (bundle) this.overlaidBundles.add(bundle);
+    }
     this.verbose = msg.verbose ?? false;
     this.deps.emit({ type: 'ready' });
   }
@@ -751,6 +757,7 @@ export class TexysWorkerController {
     bundleDataMap: Map<string, ArrayBuffer>,
     bundleMetaMap: Map<string, BundleMeta>,
   ): Promise<boolean> {
+    if (this.overlaidBundles.has(bundleName)) return false;
     if (bundleDataMap.has(bundleName)) return true;
 
     const cached = this.bundleCache.get(bundleName);
