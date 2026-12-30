@@ -186,3 +186,31 @@ test('rejects tarball when SHA-256 does not match expectedTarballSha256 and pres
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('isValidProvisionedDir returns false on directory collisions and rejects traversal paths', () => {
+  const root = createTempDir('texam-fetch-safe-');
+  const targetDir = path.join(root, 'public/texam');
+
+  try {
+    writeSyntheticTexamDist(targetDir);
+    const wasmPath = path.join(targetDir, 'pdftex.wasm');
+    fs.unlinkSync(wasmPath);
+    fs.mkdirSync(wasmPath);
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), false);
+
+    fs.rmdirSync(wasmPath);
+    const outsideFile = path.join(root, 'outside.wasm');
+    fs.writeFileSync(outsideFile, 'outside');
+    const manifestPath = path.join(targetDir, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    manifest.modules.pdftex.wasm = {
+      path: '../../outside.wasm',
+      bytes: 7,
+      sha256: sha256Hex(Buffer.from('outside')),
+    };
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+    assert.equal(isValidProvisionedDir(targetDir, PINNED_RELEASE), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

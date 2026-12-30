@@ -84,6 +84,7 @@ async function defaultCompileWasm(
         typeof WebAssembly.CompileError === 'function' &&
         err instanceof WebAssembly.CompileError
       ) {
+        void streamingResponse.body?.cancel();
         throw formatWasmCompileError(program, err);
       }
       // Fall back to arrayBuffer() when MIME headers or runtime don't support streaming compile.
@@ -174,7 +175,9 @@ export async function createTexamModule(options: {
     ],
   };
 
-  const mod = await Promise.race([options.factory(moduleConfig), instantiateFailed]);
+  const factoryPromise = options.factory(moduleConfig);
+  factoryPromise.catch(() => undefined);
+  const mod = await Promise.race([factoryPromise, instantiateFailed]);
   modulePrintSinks.set(mod, sinkHolder);
 
   // kpathsea calls lstat(argv[0]) to resolve SELFAUTOLOC.
@@ -219,7 +222,8 @@ export function runTexamProgram(
 
   let exitCode = 0;
   try {
-    exitCode = mod.callMain(args);
+    // Copy args because Emscripten's callMain mutates the array via args.unshift(thisProgram).
+    exitCode = mod.callMain([...args]);
   } catch (err) {
     if (isExitStatusError(err)) {
       exitCode = err.status;

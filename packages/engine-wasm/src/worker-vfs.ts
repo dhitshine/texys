@@ -195,7 +195,7 @@ export function configureTexEnvironment(env: Record<string, string>): void {
   env.OPENTYPEFONTS = '.:!!/texlive/texmf-dist/fonts/opentype//';
   env.TTFONTS = '.:!!/texlive/texmf-dist/fonts/truetype//';
   env.TEXFONTMAPS =
-    '.:!!/texlive/texmf-dist/fonts/map/dvips//:!!/texlive/texmf-dist/fonts/map/pdftex//:!!/texlive/texmf-dist/texmf-var/fonts/map//';
+    '.:!!/texlive/texmf-dist/fonts/map/dvips//:!!/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//';
   env.TEXPSHEADERS =
     '.:!!/texlive/texmf-dist/dvips//:!!/texlive/texmf-dist/fonts/enc//:!!/texlive/texmf-dist/fonts/type1//:!!/texlive/texmf-dist/fonts/type42//';
   env.FONTCONFIG_PATH = TEXLIVE_ROOT;
@@ -802,6 +802,7 @@ export class TexysVfs {
 
     if (appended > 0) {
       this.fs.writeFile(PDFTEX_MAP_PATH, existingMap);
+      this.mountedFiles.add(PDFTEX_MAP_PATH);
     }
     this.pendingFontMaps.clear();
   }
@@ -958,6 +959,7 @@ export class TexysVfs {
         this.mountedDirs,
       );
       this.fs.writeFile(PDFTEX_MAP_PATH, cached.pdftexMap);
+      this.mountedFiles.add(PDFTEX_MAP_PATH);
     }
     if (cached.lsR) {
       ensureDirectoryPath(this.fs, TEXMF_DIST, this.mountedDirs);
@@ -1154,23 +1156,29 @@ export function restoreFontconfigCache(
 export function computeFontFingerprint(
   bundleNames: Iterable<string>,
   projectFiles: Iterable<[string, string]>,
-  ctanPaths: Iterable<string>,
+  ctanFonts: Iterable<[string, string]>,
 ): string {
   const sortedBundles = [...new Set(bundleNames)].sort();
-  const projectFonts: Array<[string, string]> = [];
+  const projectFontEntries: Array<[string, string]> = [];
   for (const [rawPath, hash] of projectFiles) {
     if (CUSTOM_FONT_EXT_RE.test(rawPath)) {
-      projectFonts.push([normalizeProjectPath(rawPath), hash]);
+      projectFontEntries.push([normalizeProjectPath(rawPath), hash]);
     }
   }
-  projectFonts.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  projectFontEntries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
-  const ctanFonts = [...new Set(ctanPaths)].filter((p) => CUSTOM_FONT_EXT_RE.test(p)).sort();
+  const ctanFontEntries: Array<[string, string]> = [];
+  for (const [path, hash] of ctanFonts) {
+    if (CUSTOM_FONT_EXT_RE.test(path)) {
+      ctanFontEntries.push([path, hash]);
+    }
+  }
+  ctanFontEntries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
   return JSON.stringify({
     bundles: sortedBundles,
-    projectFonts,
-    ctanFonts,
+    projectFonts: projectFontEntries,
+    ctanFonts: ctanFontEntries,
   });
 }
 

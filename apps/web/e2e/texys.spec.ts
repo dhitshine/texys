@@ -428,6 +428,14 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     }
     await waitForCompileSuccess(page);
 
+    // Also compile XeLaTeX once online so its Siglum bundles are cached in OPFS.
+    await projectSelect.selectOption('starter-xelatex-font');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
+    await waitForCompileSuccess(page);
+
+    await projectSelect.selectOption('starter-academic-paper');
+    await waitForCompileSuccess(page);
+
     await expect
       .poll(
         async () =>
@@ -477,6 +485,10 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
 
     await page.reload();
     await expect(page.getByLabel('Active project')).toHaveValue('starter-academic-paper');
+    await waitForCompileSuccess(page);
+
+    await page.getByLabel('Active project').selectOption('starter-xelatex-font');
+    await expect(page.getByLabel('TeX engine')).toHaveValue('xelatex');
     await waitForCompileSuccess(page);
 
     await page.goto('/');

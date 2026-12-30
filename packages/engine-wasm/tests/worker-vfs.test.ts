@@ -6,6 +6,7 @@ import {
   type EmscriptenFS,
   FONTCONFIG_CACHE_DIR,
   FONTS_CONF,
+  PDFTEX_MAP_PATH,
   restoreFontconfigCache,
   TexysVfs,
 } from '../src/worker-vfs.js';
@@ -105,6 +106,9 @@ describe('worker-vfs TeXam environment & ls-R', () => {
     expect(env.TEXMFSYSCONFIG).toBe('/nonexistent');
     expect(env.OPENTYPEFONTS).toBe('.:!!/texlive/texmf-dist/fonts/opentype//');
     expect(env.TTFONTS).toBe('.:!!/texlive/texmf-dist/fonts/truetype//');
+    expect(env.TEXFONTMAPS).toBe(
+      '.:!!/texlive/texmf-dist/fonts/map/dvips//:!!/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//',
+    );
     expect(env.TEXINPUTS).toBe(
       '.:!!/texlive/texmf-dist/tex/latex//:!!/texlive/texmf-dist/tex/generic//:!!/texlive/texmf-dist/tex//',
     );
@@ -129,6 +133,14 @@ describe('worker-vfs TeXam environment & ls-R', () => {
 
     const written = new TextDecoder().decode(files.get('/texlive/texmf-dist/ls-R'));
     expect(written).toBe(lsR);
+  });
+
+  it('adds generated pdftex.map to mountedFiles inside processFontMaps()', () => {
+    const { fs } = createMinimalFs();
+    const vfs = new TexysVfs(fs);
+    vfs.mount('/texlive/texmf-dist/fonts/map/dvips/pkg/pkg.map', 'cmr10 CMR10 <cmr10.pfb\n');
+    vfs.processFontMaps();
+    expect(vfs.mountedFiles.has(PDFTEX_MAP_PATH)).toBe(true);
   });
 });
 
@@ -205,9 +217,19 @@ describe('fontconfig cache persistence & invalidation', () => {
         ['main.tex', 'tex-h1'],
         ['fonts/DejaVuSans.ttf', 'font-h1'],
       ],
-      ['/texlive/texmf-dist/fonts/opentype/public/inter/Inter.otf'],
+      [['/texlive/texmf-dist/fonts/opentype/public/inter/Inter.otf', 'ctan-h1']],
     );
     expect(ctanFontAdded).not.toBe(base);
+
+    const ctanFontChanged = computeFontFingerprint(
+      ['core', 'fonts-lm-otf'],
+      [
+        ['main.tex', 'tex-h1'],
+        ['fonts/DejaVuSans.ttf', 'font-h1'],
+      ],
+      [['/texlive/texmf-dist/fonts/opentype/public/inter/Inter.otf', 'ctan-h2']],
+    );
+    expect(ctanFontChanged).not.toBe(ctanFontAdded);
   });
 
   it('handles Emscripten 7.0.5 MEMFS resizeFileStorage, expandFileStorage, and getFileDataAsTypedArray on lazy nodes', () => {

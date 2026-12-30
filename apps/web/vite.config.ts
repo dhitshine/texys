@@ -27,8 +27,9 @@ function resolveTexamBasePath(env: Record<string, string>): string | null {
   } catch {
     // Relative path served same-origin.
   }
-  const withLeading = raw.startsWith('/') ? raw : `/${raw}`;
-  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  const normalized = new URL(raw, 'http://localhost').pathname;
+  const withTrailing = normalized.endsWith('/') ? normalized : `${normalized}/`;
+  return withTrailing === '/' ? null : withTrailing;
 }
 
 function resolveRuntimeOrigins(env: Record<string, string>): string[] {

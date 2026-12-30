@@ -228,7 +228,7 @@ export async function resolveTexysRuntime(
 ): Promise<ResolvedTexysRuntime> {
   const merged = mergeRuntimeEnv(readViteRuntimeEnv(), env);
   const disableCtan = merged.disableCtan === true;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
 
   const texam = await fetchAndValidateTexamManifest(
     merged.texamUrl ?? DEFAULT_TEXAM_URL,

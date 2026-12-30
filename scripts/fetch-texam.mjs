@@ -61,8 +61,16 @@ function verifyFileEntry(dir, entry) {
   if (!entry || typeof entry.path !== 'string' || typeof entry.sha256 !== 'string') {
     return false;
   }
-  const fullPath = path.join(dir, entry.path);
-  if (!fs.existsSync(fullPath)) return false;
+  const baseDir = path.resolve(dir);
+  const fullPath = path.resolve(baseDir, entry.path);
+  if (!fullPath.startsWith(`${baseDir}${path.sep}`)) {
+    return false;
+  }
+  try {
+    if (!fs.statSync(fullPath).isFile()) return false;
+  } catch {
+    return false;
+  }
   const bytes = fs.readFileSync(fullPath);
   if (bytes.byteLength === 0) return false;
   return sha256Hex(bytes) === entry.sha256.toLowerCase();

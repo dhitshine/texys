@@ -1164,17 +1164,22 @@ export class TexysWorkerController {
         ? `p:${program}|b:${[...bundleDataMap.keys()].sort().join(',')}|d:${[...deferredBundles].sort().join(',')}`
         : null;
 
-    const currentFontFingerprint = (): string => {
+    const currentFontFingerprint = async (): Promise<string> => {
       const taggedBundles = [
         ...[...bundleDataMap.keys()].map((name) => `loaded:${name}`),
         ...[...deferredBundles]
           .filter((name) => !bundleDataMap.has(name))
           .map((name) => `deferred:${name}`),
       ];
+      const ctanFontHashes: Array<[string, string]> = [];
+      for (const [path, value] of accumulatedCtanFiles.entries()) {
+        if (!/\.(otf|ttf|ttc|pfb)$/i.test(path)) continue;
+        ctanFontHashes.push([path, await sha256Hex(value)]);
+      }
       return computeFontFingerprint(
         taggedBundles,
         [...filesMap.entries()].map(([path, entry]) => [path, entry.hash]),
-        accumulatedCtanFiles.keys(),
+        ctanFontHashes,
       );
     };
 
@@ -1208,14 +1213,14 @@ export class TexysWorkerController {
         const baseFmtName: TexamBaseFormat = program === 'pdftex' ? 'pdflatex' : 'xelatex';
         const fmtMountPath = this.baseFormatPaths[baseFmtName];
         const baseFmtBytes = await this.deps.loadBaseFormat(baseFmtName);
-        // Always overwrite BusyTeX .fmt bundled inside Siglum archives.
+        // Always overwrite legacy .fmt bundled inside Siglum archives.
         vfs.mount(fmtMountPath, baseFmtBytes, false);
       }
       vfs.mountProjectFiles([...filesMap.entries()].map(([path, entry]) => [path, entry.content]));
 
       let fontFingerprint: string | null = null;
       if (program === 'xetex') {
-        fontFingerprint = currentFontFingerprint();
+        fontFingerprint = await currentFontFingerprint();
         if (this.fontconfigCache?.fingerprint === fontFingerprint) {
           restoreFontconfigCache(fs, this.fontconfigCache.files);
         }
@@ -1866,7 +1871,7 @@ export async function fetchBundleWithTimeout(
   url: string,
   options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): Promise<{ raw: ArrayBuffer; contentEncoding: string | null }> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
   const timeoutMs = options.timeoutMs ?? BUNDLE_NETWORK_TIMEOUT_MS;
   const controller = new AbortController();
   const timer = setTimeout(() => {

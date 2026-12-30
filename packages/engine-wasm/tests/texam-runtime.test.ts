@@ -302,6 +302,29 @@ describe('runTexamProgram', () => {
     expect(() => runTexamProgram(mod, ['crash.tex'])).toThrow('boom');
     expect(flushSpy).toHaveBeenCalledTimes(3);
   });
+
+  it('does not mutate caller args array when Emscripten callMain unshifts thisProgram', async () => {
+    const stub = createStubFs();
+    const factory: TexamFactory = async () => ({
+      FS: stub.fs,
+      ENV: {},
+      callMain: (args: string[]) => {
+        args.unshift('/bin/pdflatex');
+        return 0;
+      },
+      _flush_streams: () => {},
+    });
+
+    const mod = await createTexamModule({
+      program: 'pdftex',
+      wasmModule: {} as WebAssembly.Module,
+      factory,
+    });
+
+    const callerArgs = ['--no-shell-escape', 'main.tex'];
+    runTexamProgram(mod, callerArgs);
+    expect(callerArgs).toEqual(['--no-shell-escape', 'main.tex']);
+  });
 });
 
 describe('formatWasmCompileError', () => {
