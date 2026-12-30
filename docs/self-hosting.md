@@ -8,32 +8,38 @@ All runtime, bundle, WASM, and CTAN proxy URLs are configured in `packages/engin
 
 | Variable | Type | Default | Description |
 | --- | --- | --- | --- |
-| `VITE_TEXYS_RUNTIME_URL` | URL string | Siglum public service (`https://packages.siglum.org`) | Base URL passed to `@siglum/engine`'s `resolveRuntime({ baseUrl })` for discovering TeX Live 2026 runtime metadata. |
-| `VITE_TEXYS_BUNDLES_URL` | URL string | From runtime discovery | Overrides the lazy TeX Live bundle base URL. |
-| `VITE_TEXYS_WASM_URL` | URL string | From runtime discovery | Overrides the BusyTeX `.wasm` binary URL. |
-| `VITE_TEXYS_JS_URL` | URL string | From runtime discovery | Overrides the BusyTeX JS loader URL. |
+| `VITE_TEXYS_TEXAM_URL` | URL string | `/texam` (same-origin) | Base URL for the TeXam `manifest.json`, split `.wasm`/`.mjs` engines, and base `.fmt` files. When set to an external `http(s)` origin, `scripts/fetch-texam.mjs` skips downloading local assets. |
+| `VITE_TEXYS_RUNTIME_URL` | URL string | Siglum public service (`https://packages.siglum.org`) | Base URL passed to `@siglum/engine`'s `resolveRuntime({ baseUrl })` and used to derive the pinned `<base>/releases/<macroSnapshotId>/bundles` default. |
+| `VITE_TEXYS_BUNDLES_URL` | URL string | `<runtimeBase>/releases/<macroSnapshotId>/bundles` | Overrides the lazy TeX Live bundle base URL pinned from TeXam's `manifest.provenance.macroSnapshotId`. |
 | `VITE_TEXYS_CTAN_PROXY_URL` | URL string | From runtime discovery | Overrides the on-demand CTAN package proxy endpoint. |
 | `VITE_TEXYS_XZWASM_URL` | URL string | From runtime discovery | Overrides the `xz` WASM decompressor URL used for CTAN package extraction. |
 | `VITE_TEXYS_DISABLE_CTAN` | Boolean (`true`/`1` or `false`/`0`) | `false` | Explicitly disables CTAN proxy lookups by setting `ctanProxyUrl` to `null`. |
 | `VITE_TEXYS_REPO_URL` | `http(s)` URL string or `none` | `https://github.com/dhitshine/texys` | Repository URL for the landing page and editor toolbar GitHub buttons, plus the default self-hosting guide link (`<repo>/blob/main/docs/self-hosting.md`). Set to `none` or `false` to hide repository links in private deployments. |
 | `VITE_TEXYS_SELF_HOST_URL` | `http(s)` URL string or `none` | `<VITE_TEXYS_REPO_URL>/blob/main/docs/self-hosting.md` | Optional override for the landing page footer **Self-Hosting Guide** link. When disabled (`none`) or when `VITE_TEXYS_REPO_URL=none`, the footer displays an inline `docs/self-hosting.md` reference. |
 
+### Provisioning TeXam Assets (`scripts/fetch-texam.mjs`)
+
+`predev` and `prebuild` run `scripts/fetch-texam.mjs` automatically to populate `apps/web/public/texam/` (gitignored, copied into `apps/web/dist/texam/` by Vite) with the pinned TeXam release (`v0.2.0-tl2026.20260301`):
+
+- **Local verification cache:** If `apps/web/public/texam/manifest.json` matches the pinned release and all 10 binary/JS/format files pass SHA-256 verification, the script exits immediately with no network call.
+- **Local TeXam build override:** Set `TEXAM_LOCAL_DIR=/path/to/texam/dist` to copy and SHA-256-verify the 11 required files directly from a local TeXam build.
+- **External CDN override:** If `VITE_TEXYS_TEXAM_URL` points to an `http://` or `https://` origin, local download is skipped.
+
 ### Runtime Resolution Rules
 
-`resolveTexysRuntime()` evaluates those variables in two modes:
+`resolveTexysRuntime()` always fetches and validates `${VITE_TEXYS_TEXAM_URL}/manifest.json` (`schemaVersion === 1`, all 4 engine modules, both base `.fmt` files, and `provenance.macroSnapshotId`), then resolves bundle/CTAN metadata in two modes:
 
-1. **Direct static override (no discovery request):** If `VITE_TEXYS_RUNTIME_URL` is **unset** and all four of `VITE_TEXYS_BUNDLES_URL`, `VITE_TEXYS_WASM_URL`, `VITE_TEXYS_JS_URL`, and `VITE_TEXYS_XZWASM_URL` are provided, **TeXys** skips runtime discovery completely and derives a deterministic `releaseId` (`custom-<12-char-sha256>`) from those four URLs. Changing any asset URL automatically invalidates cached `.fmt` entries because every cache key includes `runtimeKey`.
-2. **Discovery + selective overrides:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches metadata from `VITE_TEXYS_RUNTIME_URL` (or the default public endpoint when unset), and any provided individual `VITE_TEXYS_*` URL overrides the discovered field.
+1. **Direct static override (no discovery request):** If `VITE_TEXYS_RUNTIME_URL` is **unset** and both `VITE_TEXYS_BUNDLES_URL` and `VITE_TEXYS_XZWASM_URL` are provided, **TeXys** skips Siglum runtime discovery completely and derives a deterministic `releaseId` (`texam-<release>-custom-<12-char-sha256>`). Changing any URL or TeXam release automatically invalidates cached `.fmt` entries because every cache key includes `runtimeKey`.
+2. **Discovery + pinned snapshot:** Otherwise, `@siglum/engine`'s `resolveRuntime()` fetches CTAN proxy and `xzwasm.js` metadata from `VITE_TEXYS_RUNTIME_URL` (or `https://packages.siglum.org` when unset), while `bundlesUrl` defaults to `<runtimeBase>/releases/<macroSnapshotId>/bundles` unless `VITE_TEXYS_BUNDLES_URL` overrides it.
 
 In both modes, setting `VITE_TEXYS_DISABLE_CTAN=true` (or `1`) forces `ctanProxyUrl: null`.
 
 ### Example `.env.production`
 
 ```dotenv
+VITE_TEXYS_TEXAM_URL=/texam
 VITE_TEXYS_RUNTIME_URL=https://tex-runtime.example.com
 VITE_TEXYS_BUNDLES_URL=https://tex-runtime.example.com/bundles
-VITE_TEXYS_WASM_URL=https://tex-runtime.example.com/busytex.wasm
-VITE_TEXYS_JS_URL=https://tex-runtime.example.com/busytex.js
 VITE_TEXYS_CTAN_PROXY_URL=https://ctan-proxy.example.com
 VITE_TEXYS_XZWASM_URL=https://tex-runtime.example.com/xz.wasm
 VITE_TEXYS_DISABLE_CTAN=false
@@ -44,9 +50,8 @@ VITE_TEXYS_DISABLE_CTAN=false
 To run without any outbound CTAN proxy requests (for internal networks or strictly bundled deployments):
 
 ```dotenv
+VITE_TEXYS_TEXAM_URL=/texam
 VITE_TEXYS_BUNDLES_URL=https://assets.internal.example/texlive/bundles
-VITE_TEXYS_WASM_URL=https://assets.internal.example/texlive/busytex.wasm
-VITE_TEXYS_JS_URL=https://assets.internal.example/texlive/busytex.js
 VITE_TEXYS_XZWASM_URL=https://assets.internal.example/texlive/xz.wasm
 VITE_TEXYS_DISABLE_CTAN=true
 ```
@@ -76,11 +81,12 @@ Key hosting requirements for your runtime origin:
 
 ## Offline Reload (Service Worker)
 
-Production builds emit `/sw.js` at the site root. It precaches the landing shell (`index.html` + entry JS/CSS), warms all built assets when the editor route is opened, and caches runtime JS and manifest files from the configured TeX runtime origin. WASM binaries, TeX Live bundles, and CTAN packages remain in the worker's own caches (Cache Storage, OPFS, IndexedDB).
+Production builds emit `/sw.js` at the site root. It precaches the landing shell (`index.html` + entry JS/CSS), warms all built assets when `/editor` is opened, and caches all 4 TeXam engine modules (`.wasm` + `.mjs`), both base `.fmt` files, `manifest.json`, and Siglum JSON manifests inside `texys-runtime-v1`. Siglum `.data.gz` bundles and CTAN packages stay on-demand in OPFS / IndexedDB.
 
 - Service workers require HTTPS or `localhost`.
 - Serve `/sw.js` with `Cache-Control: no-cache` so deploy updates are discovered promptly.
-- A newly deployed worker waits for existing tabs to close before activating and deleting old shell caches.
+- Upgrading `apps/web/public/texam/manifest.json` rotates `SW_VERSION`, activating eviction of stale same-origin `/texam/*` entries in `texys-runtime-v1`.
+- TeXam requires WebAssembly tail-call support (Chrome 112+, Firefox 121+, Edge 112+, or Safari 18.2+).
 
 ## Optional WebDAV Sync (BYOS)
 

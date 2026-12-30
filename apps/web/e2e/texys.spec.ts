@@ -158,7 +158,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await assertNoHorizontalOverflow(page, '/ @ 375x812');
 
     const heavyRequests = requestedUrls.filter((url) =>
-      /busytex\.wasm|pdf\.worker|EditorPage-/i.test(url),
+      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-/i.test(url),
     );
     expect(
       heavyRequests,
@@ -450,9 +450,23 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
             const shellRequests = await shellCache.keys();
             const runtimeCache = await caches.open('texys-runtime-v1');
             const runtimeRequests = await runtimeCache.keys();
+            const runtimeUrls = runtimeRequests.map((request) => request.url);
+            const expectedTexamPaths = [
+              '/texam/manifest.json',
+              '/texam/pdftex.mjs',
+              '/texam/pdftex.wasm',
+              '/texam/xetex.mjs',
+              '/texam/xetex.wasm',
+              '/texam/xdvipdfmx.mjs',
+              '/texam/xdvipdfmx.wasm',
+              '/texam/bibtex8.mjs',
+              '/texam/bibtex8.wasm',
+              '/texam/formats/pdflatex.fmt',
+              '/texam/formats/xelatex.fmt',
+            ];
             return (
               shellRequests.some((request) => /EditorPage-/.test(request.url)) &&
-              runtimeRequests.some((request) => /busytex\.js/.test(request.url))
+              expectedTexamPaths.every((suffix) => runtimeUrls.some((url) => url.endsWith(suffix)))
             );
           }),
         { timeout: 30_000 },

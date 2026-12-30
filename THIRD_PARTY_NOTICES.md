@@ -6,13 +6,13 @@
 
 - **License:** MIT License
 - **Repository:** https://github.com/SiglumProject/siglum
-- **Usage:** `packages/engine-wasm` depends on `@siglum/engine` (MIT) for runtime discovery (`resolveRuntime`), lazy TeX Live bundle management, CTAN package fetching, and range-request coalescing. The custom **texys** Web Worker builds on Siglum's BusyTeX VFS and `fontconfig` initialization patterns while adding multi-file `.fmt` preamble caching, incremental file-delta sync, worker-resident L1/OPFS L2 caches, and smart multi-pass orchestration.
+- **Usage:** `packages/engine-wasm` depends on `@siglum/engine` (MIT) for runtime metadata discovery (`resolveRuntime`), lazy TeX Live bundle management, CTAN package fetching, and range-request coalescing. The custom **TeXys** Web Worker builds on Siglum's VFS and `fontconfig` initialization patterns while adding multi-file `.fmt` preamble caching, incremental file-delta sync, worker-resident L1/OPFS L2 caches, and smart multi-pass orchestration.
 
-## BusyTeX (`busytex/busytex`)
+## TeXam (`dhitshine/texam`)
 
 - **License:** MIT License
-- **Repository:** https://github.com/busytex/busytex
-- **Usage:** Provides the WebAssembly compilation of TeX Live (`pdfLaTeX`, `XeLaTeX`, `bibtex8`, and `xdvipdfmx`) executed inside the **texys** Web Worker.
+- **Repository:** https://github.com/dhitshine/texam
+- **Usage:** Provides the standalone split WebAssembly compilation of TeX Live 2026 (`pdftex`, `xetex`, `xdvipdfmx`, and `bibtex8`) and paired base formats (`pdflatex.fmt`, `xelatex.fmt`) executed inside the **TeXys** Web Worker. Linked upstream libraries include `zlib-ng` (Zlib license), `fontconfig` (MIT), and `expat` (MIT).
 
 ## DejaVu Fonts (`DejaVuSans.ttf` subset)
 

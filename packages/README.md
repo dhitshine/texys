@@ -29,16 +29,17 @@ apps/web  ───────────────────────�
 
 ### [`engine-wasm/`](./engine-wasm) (`@texys/engine-wasm`)
 
-**What it is:** The browser WebAssembly compilation backend for **TeXys**. It implements `CompilerAdapter` using TeX Live 2026 (BusyTeX via `@siglum/engine`) inside a standard ES module Web Worker—requiring no `SharedArrayBuffer` and no COOP/COEP response headers.
+**What it is:** The browser WebAssembly compilation backend for **TeXys**. It implements `CompilerAdapter` using TeX Live 2026 (**TeXam** split WASM engines + `@siglum/engine` lazy bundles) inside a standard ES module Web Worker—requiring no `SharedArrayBuffer` and no COOP/COEP response headers.
 
 | Module | Purpose |
 | --- | --- |
-| `src/wasm-adapter.ts` | `WasmCompilerAdapter` main-thread bridge that manages the dedicated Web Worker, streams incremental `FileDelta` updates, and handles compile cancellation/worker recovery. |
-| `src/texys-worker.ts` | Web Worker entry point coordinating BusyTeX WASM execution, whole-project Merkle PDF caching, lazy TeX Live 2026 bundle fetching, and optional CTAN proxy fallback. |
-| `src/worker-vfs.ts` | Persistent in-worker Emscripten MEMFS virtual filesystem, `fontconfig` font syncing, and pure-VFS ICU `cnvalias.icu` extraction for `XeLaTeX`. |
+| `src/wasm-adapter.ts` | `WasmCompilerAdapter` main-thread bridge that manages the dedicated Web Worker, streams incremental `FileDelta` updates, returns all TeXam + manifest warmup URLs, and handles compile cancellation/worker recovery. |
+| `src/texam-runtime.ts` | Lazy 4-program TeXam loader/cache (`pdftex`, `xetex`, `xdvipdfmx`, `bibtex8`), paired `.fmt` loader, POSIX `thisProgram`/in-place `ENV` wiring, `_flush_streams()`, and Safari 18.2+ tail-call error mapping. |
+| `src/texys-worker.ts` | Web Worker entry point coordinating fresh-module-per-pass TeXam execution, base `.fmt` overlay, split-MEMFS `xetex -> xdvipdfmx` handoff (preserving SyncTeX), whole-project Merkle PDF caching, lazy TeX Live 2026 bundle fetching, and optional CTAN proxy fallback. |
+| `src/worker-vfs.ts` | Emscripten MEMFS virtual filesystem helpers, relative `./` `ls-R` generation, `!!` kpathsea environment, `fontconfig` font mirroring, and `/tmp/fontconfig-cache` persistence/fingerprinting. |
 | `src/format-cache.ts` | Two-tier `.fmt` preamble snapshot cache for `pdfLaTeX` (L1 in-worker RAM LRU + L2 OPFS with IndexedDB fallback, 250 MB cap) plus a negative cache for un-dumpable preambles. |
 | `src/pass-planner.ts` | Smart multi-pass planner (up to 3 passes) deciding `.fmt` eligibility (disabled for `XeLaTeX`), whether BibTeX or extra TeX passes are needed, and final-pass-only `xdvipdfmx` execution. |
-| `src/runtime-config.ts` | Resolves `VITE_TEXYS_*` runtime discovery and static override URLs and derives a deterministic `runtimeKey` that automatically invalidates stale `.fmt` caches when runtime assets change. |
+| `src/runtime-config.ts` | Fetches and validates TeXam `manifest.json` (`VITE_TEXYS_TEXAM_URL`), pins Siglum's default `bundlesUrl` to `manifest.provenance.macroSnapshotId`, handles static overrides, and derives a deterministic `texam-` prefixed `runtimeKey`. |
 
 ## Development & Verification
 
