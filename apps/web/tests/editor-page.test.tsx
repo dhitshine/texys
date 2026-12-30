@@ -1271,11 +1271,19 @@ describe('EditorPage regressions', () => {
       await slowStatus.promise;
     });
 
+    const user = userEvent.setup();
     await waitFor(() => {
       const ghBtn = screen.getByRole('button', { name: 'GitHub repository' });
-      expect(ghBtn.getAttribute('title')).toContain('alice/paper@main');
       expect(ghBtn.querySelector('.bg-ring')).not.toBeNull();
     });
+    const ghBtnBeforeOpen = screen.getByRole('button', { name: 'GitHub repository' });
+    await user.hover(ghBtnBeforeOpen);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/paper@main',
+      );
+    });
+    await user.unhover(ghBtnBeforeOpen);
 
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
@@ -1326,9 +1334,14 @@ describe('EditorPage regressions', () => {
       await staleCheck.promise;
     });
 
-    expect(
-      screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
-    ).toContain('alice/paper@main');
+    const ghBtnAfterSwitch = screen.getByRole('button', { name: 'GitHub repository' });
+    await user.hover(ghBtnAfterSwitch);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/paper@main',
+      );
+    });
+    await user.unhover(ghBtnAfterSwitch);
     expect(screen.queryByText(/Network down/i)).not.toBeInTheDocument();
   });
 
@@ -1407,12 +1420,18 @@ describe('EditorPage regressions', () => {
       />,
     );
 
+    const user = userEvent.setup();
     await waitFor(() => {
       expect(screen.getByLabelText('Mock LaTeX editor')).toHaveValue(midTex);
-      expect(
-        screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
-      ).toContain('alice/paper@main');
     });
+    const ghBtn = screen.getByRole('button', { name: 'GitHub repository' });
+    await user.hover(ghBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/paper@main',
+      );
+    });
+    await user.unhover(ghBtn);
 
     storeState.events.length = 0;
     fireEvent.change(screen.getByLabelText('Mock LaTeX editor'), {
@@ -1665,11 +1684,15 @@ describe('EditorPage regressions', () => {
       />,
     );
 
+    const user = userEvent.setup();
+    const ghBtn = await screen.findByRole('button', { name: 'GitHub repository' });
+    await user.hover(ghBtn);
     await waitFor(() => {
-      expect(
-        screen.getByRole('button', { name: 'GitHub repository' }).getAttribute('title'),
-      ).toContain('alice/empty-paper@main');
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/empty-paper@main',
+      );
     });
+    await user.unhover(ghBtn);
 
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');

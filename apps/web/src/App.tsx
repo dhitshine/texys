@@ -87,12 +87,16 @@ function EditorLoadingSkeleton() {
   );
 }
 
-function ProjectsLoadingSkeleton() {
+function ProjectsLoadingSkeleton({
+  routeLabel = 'Loading TeXys projects',
+}: {
+  routeLabel?: string;
+}) {
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading TeXys projects"
+      aria-label={routeLabel}
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
       <div className="flex h-16 items-center justify-between border-b border-border-subtle bg-card px-6">
@@ -239,7 +243,7 @@ export function App() {
   } else if (route.path === '/guide') {
     content = (
       <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
-        <Suspense fallback={<ProjectsLoadingSkeleton />}>
+        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys guide" />}>
           <GuidePage
             theme={theme}
             onToggleTheme={handleToggleTheme}

@@ -1821,15 +1821,15 @@ function ProjectsDashboard({
                               renderRenameForm(item)
                             ) : (
                               <CardTitle>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenProject(item.meta.id)}
-                                  className="w-full cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                  <h2 className="truncate font-display text-lg font-semibold text-foreground hover:text-accent-foreground">
+                                <h2 className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenProject(item.meta.id)}
+                                    className="w-full cursor-pointer truncate rounded-sm text-left font-display text-lg font-semibold text-foreground hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
                                     {item.meta.name}
-                                  </h2>
-                                </button>
+                                  </button>
+                                </h2>
                               </CardTitle>
                             )}
                             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1939,16 +1939,16 @@ function ProjectsDashboard({
                           {isRenaming ? (
                             renderRenameForm(item)
                           ) : (
-                            <ItemTitle className="flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() => onOpenProject(item.meta.id)}
-                                className="cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
-                                <h2 className="truncate font-display text-base font-semibold text-foreground hover:text-accent-foreground">
+                            <ItemTitle className="flex-wrap overflow-visible">
+                              <h2 className="min-w-0 max-w-full">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenProject(item.meta.id)}
+                                  className="max-w-full cursor-pointer truncate rounded-sm text-left font-display text-base font-semibold text-foreground hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
                                   {item.meta.name}
-                                </h2>
-                              </button>
+                                </button>
+                              </h2>
                               <Badge variant={badge.variant} className={badge.className}>
                                 {badge.label}
                               </Badge>

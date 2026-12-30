@@ -1,7 +1,7 @@
 import { FileCode } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 
 type StageScenarioId = 'pdflatex' | 'xelatex' | 'synctex';
@@ -455,7 +455,7 @@ export function AutoTypingStage(): ReactElement {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-[1.06fr_0.94fr]">
+          <TabsContent value={scenarioId} className="grid grid-cols-1 sm:grid-cols-[1.06fr_0.94fr]">
             {/* Non-editable LaTeX code pane */}
             <div className="flex min-h-[268px] flex-col border-b border-border-subtle bg-background sm:border-r sm:border-b-0">
               <div className="flex items-center gap-1.5 border-b border-border-subtle bg-card/60 px-3 py-1.5 font-mono text-[11px] text-muted-foreground">
@@ -594,7 +594,7 @@ export function AutoTypingStage(): ReactElement {
                 </BlockReveal>
               </div>
             </div>
-          </div>
+          </TabsContent>
         </Tabs>
       </div>
     </section>

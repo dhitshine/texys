@@ -408,7 +408,14 @@ describe('Toolbar', () => {
     });
 
     const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
-    expect(syncBtn).toHaveAttribute('title', 'Cloud sync: synced');
+    expect(syncBtn).not.toHaveAttribute('title');
+    await user.hover(syncBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Cloud sync: synced',
+      );
+    });
+    await user.unhover(syncBtn);
     await user.click(syncBtn);
     expect(onOpenSync).toHaveBeenCalledTimes(1);
 
@@ -432,13 +439,18 @@ describe('Toolbar', () => {
     });
 
     const projectsBtn = screen.getByRole('button', { name: 'All projects' });
+    expect(projectsBtn).not.toHaveAttribute('title');
     await user.click(projectsBtn);
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByRole('button', { name: 'Cloud sync' })).toHaveAttribute(
-      'title',
-      'Cloud sync (alice): synced',
-    );
+    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    expect(syncBtn).not.toHaveAttribute('title');
+    await user.hover(syncBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Cloud sync (alice): synced',
+      );
+    });
   });
 
   it('renders GitHub repository button distinct from OSS link with binding tooltip and status dot', async () => {
@@ -464,12 +476,21 @@ describe('Toolbar', () => {
     const sourceLink = screen.getByRole('link', { name: 'View source on GitHub' });
     const repoBtn = screen.getByRole('button', { name: 'GitHub repository' });
     expect(sourceLink).toHaveAttribute('href', 'https://github.com/dhitshine/texys');
+    expect(sourceLink).not.toHaveAttribute('title');
     expect(repoBtn).not.toBe(sourceLink);
-    expect(repoBtn).toHaveAttribute('title', 'Connect to GitHub');
+    expect(repoBtn).not.toHaveAttribute('title');
+    await user.hover(repoBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Connect to GitHub',
+      );
+    });
+    await user.unhover(repoBtn);
     expect(repoBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
 
     await user.click(repoBtn);
     expect(onOpenGitHub).toHaveBeenCalledTimes(1);
+    await user.unhover(repoBtn);
 
     rerender(
       <Toolbar
@@ -480,7 +501,13 @@ describe('Toolbar', () => {
       />,
     );
     const dirtyBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(dirtyBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(dirtyBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(dirtyBtn);
     expect(dirtyBtn.querySelector('.bg-ring')).not.toBeNull();
 
     rerender(
@@ -492,7 +519,13 @@ describe('Toolbar', () => {
       />,
     );
     const aheadBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(aheadBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(aheadBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(aheadBtn);
     expect(aheadBtn.querySelector('.bg-ring')).not.toBeNull();
 
     rerender(
@@ -504,7 +537,13 @@ describe('Toolbar', () => {
       />,
     );
     const conflictBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(conflictBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(conflictBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(conflictBtn);
     expect(conflictBtn.querySelector('.bg-warning-foreground')).not.toBeNull();
 
     rerender(
@@ -516,7 +555,13 @@ describe('Toolbar', () => {
       />,
     );
     const idleBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(idleBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(idleBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(idleBtn);
     expect(idleBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
 
     rerender(<Toolbar {...props} onOpenGitHub={undefined} />);
@@ -1166,6 +1211,104 @@ describe('EditorCommandPalette', () => {
     await waitFor(() => {
       expect(props.onOpenChange).toHaveBeenCalledWith(false);
     });
+  });
+
+  it('ignores Ctrl/Cmd+K during repeat, IME composition, or when a dialog or alertdialog is open', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <div>
+        <div role="dialog" aria-label="Existing modal" />
+        <EditorCommandPalette
+          open={false}
+          onOpenChange={onOpenChange}
+          files={['main.tex']}
+          projects={sampleProjects}
+          activeProjectId="proj-1"
+          engine="pdflatex"
+          theme="dark"
+          onSelectFile={vi.fn()}
+          onSelectProject={vi.fn()}
+          onEngineChange={vi.fn()}
+          onCompile={vi.fn()}
+          onJumpToPdf={vi.fn()}
+          onOpenGitHub={vi.fn()}
+          onOpenSync={vi.fn()}
+          onToggleDiagnostics={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </div>,
+    );
+
+    const dialogBlockedEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(dialogBlockedEvent);
+    expect(dialogBlockedEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    cleanup();
+    render(
+      <div>
+        <div role="alertdialog" aria-label="Existing confirmation" />
+        <EditorCommandPalette
+          open={false}
+          onOpenChange={onOpenChange}
+          files={['main.tex']}
+          projects={sampleProjects}
+          activeProjectId="proj-1"
+          engine="pdflatex"
+          theme="dark"
+          onSelectFile={vi.fn()}
+          onSelectProject={vi.fn()}
+          onEngineChange={vi.fn()}
+          onCompile={vi.fn()}
+          onJumpToPdf={vi.fn()}
+          onOpenGitHub={vi.fn()}
+          onOpenSync={vi.fn()}
+          onToggleDiagnostics={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </div>,
+    );
+
+    const alertDialogBlockedEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(alertDialogBlockedEvent);
+    expect(alertDialogBlockedEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    cleanup();
+    renderCommandPalette({ open: false, onOpenChange });
+
+    const repeatEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(repeatEvent);
+    expect(repeatEvent.defaultPrevented).toBe(false);
+
+    const composingEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(composingEvent);
+    expect(composingEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('keeps ToastProvider, Toolbar, EditorCommandPalette, and FileTree free of raw hex literals', () => {

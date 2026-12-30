@@ -80,12 +80,18 @@ export function EditorCommandPalette({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.repeat) {
+        return;
+      }
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         !event.shiftKey &&
         event.key.toLowerCase() === 'k'
       ) {
+        if (!open && document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+          return;
+        }
         event.preventDefault();
         onOpenChange(!open);
       }

@@ -17,7 +17,7 @@ import { SiteNavbar } from '@/components/SiteNavbar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -235,9 +235,12 @@ export function GuidePage({
                 >
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <CardTitle className="text-sm font-semibold text-foreground">
+                      <h3
+                        data-slot="card-title"
+                        className="font-heading text-sm font-semibold text-foreground"
+                      >
                         Fine-grained PAT
-                      </CardTitle>
+                      </h3>
                       <Badge variant="default">Recommended</Badge>
                     </div>
                     <CardDescription className="text-xs leading-relaxed">
@@ -294,9 +297,12 @@ export function GuidePage({
                 >
                   <CardHeader>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <CardTitle className="text-sm font-semibold text-foreground">
+                      <h3
+                        data-slot="card-title"
+                        className="font-heading text-sm font-semibold text-foreground"
+                      >
                         Classic PAT
-                      </CardTitle>
+                      </h3>
                       <Badge variant="secondary">Multi-org</Badge>
                     </div>
                     <CardDescription className="text-xs leading-relaxed">
@@ -353,9 +359,12 @@ export function GuidePage({
                   className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
                 >
                   <CardHeader>
-                    <CardTitle className="text-sm font-semibold text-foreground">
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
                       Lead author: create repo &amp; link project
-                    </CardTitle>
+                    </h3>
                   </CardHeader>
                   <CardContent>
                     <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
@@ -399,9 +408,12 @@ export function GuidePage({
                   className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
                 >
                   <CardHeader>
-                    <CardTitle className="text-sm font-semibold text-foreground">
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
                       Co-author: import existing repository
-                    </CardTitle>
+                    </h3>
                   </CardHeader>
                   <CardContent>
                     <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
@@ -501,9 +513,12 @@ export function GuidePage({
                   className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
                 >
                   <CardHeader>
-                    <CardTitle className="text-sm font-semibold text-foreground">
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
                       Code + paper monorepo (<code className="font-mono">basePath: paper</code>)
-                    </CardTitle>
+                    </h3>
                   </CardHeader>
                   <CardContent>
                     <pre className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 font-mono text-xs leading-relaxed text-foreground">
@@ -523,9 +538,12 @@ export function GuidePage({
                   className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
                 >
                   <CardHeader>
-                    <CardTitle className="text-sm font-semibold text-foreground">
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
                       Personal multi-document repo (sibling Base Paths)
-                    </CardTitle>
+                    </h3>
                   </CardHeader>
                   <CardContent>
                     <pre className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 font-mono text-xs leading-relaxed text-foreground">
@@ -639,9 +657,12 @@ export function GuidePage({
                   className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
                 >
                   <CardHeader>
-                    <CardTitle className="text-sm font-semibold text-foreground">
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
                       Repository files TeXys protects
-                    </CardTitle>
+                    </h3>
                   </CardHeader>
                   <CardContent>
                     <p className="text-xs leading-relaxed text-muted-foreground">
@@ -673,9 +694,12 @@ export function GuidePage({
                         className="shrink-0 text-accent-foreground"
                         aria-hidden="true"
                       />
-                      <CardTitle className="text-sm font-semibold text-foreground">
+                      <h3
+                        data-slot="card-title"
+                        className="font-heading text-sm font-semibold text-foreground"
+                      >
                         Using WebDAV Sync alongside GitHub
-                      </CardTitle>
+                      </h3>
                     </div>
                   </CardHeader>
                   <CardContent>

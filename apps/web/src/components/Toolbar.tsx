@@ -418,7 +418,6 @@ export function Toolbar({
                     variant="outline"
                     size="icon-sm"
                     aria-label="All projects"
-                    title="Project dashboard"
                     onClick={onOpenProjects}
                     className={iconBtnClass}
                   />
@@ -657,6 +656,7 @@ export function Toolbar({
               onCheckedChange={(checked) => onAutoCompileChange(checked)}
               aria-label="Auto-compile"
               size="sm"
+              className="after:inset-x-0"
             />
             <label htmlFor={autoCompileId} className="cursor-pointer select-none">
               Auto
@@ -747,7 +747,6 @@ export function Toolbar({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="View source on GitHub"
-                    title="View TeXys source code on GitHub"
                     className={cn(
                       buttonVariants({ variant: 'outline', size: 'icon-sm' }),
                       iconBtnClass,
@@ -770,7 +769,6 @@ export function Toolbar({
                     variant="outline"
                     size="icon-sm"
                     aria-label="GitHub repository"
-                    title={githubTitle}
                     onClick={onOpenGitHub}
                     className={cn('relative', iconBtnClass)}
                   />
@@ -800,7 +798,6 @@ export function Toolbar({
                     variant="outline"
                     size="icon-sm"
                     aria-label="Cloud sync"
-                    title={syncTitle}
                     onClick={onOpenSync}
                     className={iconBtnClass}
                   />
