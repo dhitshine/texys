@@ -4,12 +4,12 @@ import {
   Check,
   CheckCircle,
   CloudArrowUp,
+  Command as CommandIcon,
   DotsThreeVertical,
   Export,
   FileZip,
   GitBranch,
   GithubLogo,
-  Lightning,
   Moon,
   PencilSimple,
   Play,
@@ -32,6 +32,62 @@ import {
   useRef,
   useState,
 } from 'react';
+import { BrandWordmark } from '@/components/BrandWordmark';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group';
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue,
+} from '@/components/ui/combobox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { resolveTeXysLinks } from '../config/links';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
 import type { GitHubRepositoryBinding } from '../services/github-types';
@@ -69,6 +125,12 @@ export interface ToolbarProps {
   githubStatusTone?: 'idle' | 'dirty' | 'remote-ahead' | 'conflict';
   onOpenGitHub?: () => void;
   onOpenProjects?: () => void;
+  onOpenCommandPalette?: () => void;
+}
+
+interface OptionItem {
+  value: string;
+  label: string;
 }
 
 interface TelemetrySummary {
@@ -76,6 +138,11 @@ interface TelemetrySummary {
   detail: string;
   tone: 'idle' | 'active' | 'success' | 'error';
 }
+
+const ENGINE_OPTIONS: Array<{ value: TexEngine; label: string }> = [
+  { value: 'pdflatex', label: 'pdfLaTeX' },
+  { value: 'xelatex', label: 'XeLaTeX' },
+];
 
 function buildTelemetrySummary(
   status: CompileSchedulerStatus,
@@ -167,18 +234,11 @@ function buildTelemetrySummary(
   };
 }
 
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
+const iconBtnClass =
+  'shrink-0 rounded-md border-border-subtle bg-primary text-foreground hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary';
 
-const selectClass = `h-8 cursor-pointer rounded-md border border-border-subtle bg-primary px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`;
-
-const iconButtonClass = `inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const menuItemBaseClass = `flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const menuItemDefaultClass = `${menuItemBaseClass} text-foreground hover:bg-secondary`;
-
-const menuItemDestructiveClass = `${menuItemBaseClass} text-destructive-foreground hover:bg-destructive/10`;
+const triggerSurfaceClass =
+  'inline-flex h-8 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors outline-none hover:border-border hover:bg-secondary focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 dark:bg-primary dark:hover:bg-secondary';
 
 export function Toolbar({
   projects,
@@ -209,25 +269,32 @@ export function Toolbar({
   githubStatusTone = 'idle',
   onOpenGitHub,
   onOpenProjects,
+  onOpenCommandPalette,
 }: ToolbarProps) {
-  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
-  const [compileMenuOpen, setCompileMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState(activeProject.name);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const projectMenuRef = useRef<HTMLDivElement>(null);
   const projectMenuTriggerRef = useRef<HTMLButtonElement>(null);
-  const compileMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const cancelDeleteBtnRef = useRef<HTMLButtonElement>(null);
 
-  const deleteTitleId = useId();
-  const deleteDescId = useId();
+  const autoCompileId = useId();
+  const renameInputId = useId();
 
   const isCompiling = compileStatus === 'warming' || compileStatus === 'compiling';
   const canDeleteProject = projects.length > 1;
+
+  const projectItems = useMemo<OptionItem[]>(
+    () => projects.map((project) => ({ value: project.id, label: project.name })),
+    [projects],
+  );
+
+  const activeProjectItem = useMemo<OptionItem | null>(
+    () => projectItems.find((item) => item.value === activeProject.id) ?? null,
+    [activeProject.id, projectItems],
+  );
 
   const texFiles = useMemo(
     () =>
@@ -237,68 +304,32 @@ export function Toolbar({
     [projectFiles],
   );
 
+  const texFileItems = useMemo<OptionItem[]>(
+    () => texFiles.map((filePath) => ({ value: filePath, label: filePath })),
+    [texFiles],
+  );
+
+  const activeMainFileItem = useMemo<OptionItem | null>(
+    () => texFileItems.find((item) => item.value === activeProject.mainFile) ?? null,
+    [activeProject.mainFile, texFileItems],
+  );
+
   const telemetry = useMemo(
     () => buildTelemetrySummary(compileStatus, compileStage, compileStats, errorCount),
     [compileStatus, compileStage, compileStats, errorCount],
   );
 
   useEffect(() => {
-    if (renaming) {
-      renameInputRef.current?.focus();
+    if (renameDialogOpen) {
       renameInputRef.current?.select();
     }
-  }, [renaming]);
+  }, [renameDialogOpen]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close delete dialog when switching active project
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close dialogs when switching active project
   useEffect(() => {
     setDeleteDialogOpen(false);
+    setRenameDialogOpen(false);
   }, [activeProject.id]);
-
-  useEffect(() => {
-    if (!deleteDialogOpen) return;
-    cancelDeleteBtnRef.current?.focus();
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setDeleteDialogOpen(false);
-        projectMenuTriggerRef.current?.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [deleteDialogOpen]);
-
-  useEffect(() => {
-    if (!projectMenuOpen && !compileMenuOpen) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      const target = event.target as Node;
-      if (projectMenuOpen && projectMenuRef.current && !projectMenuRef.current.contains(target)) {
-        setProjectMenuOpen(false);
-        setRenaming(false);
-      }
-      if (compileMenuOpen && compileMenuRef.current && !compileMenuRef.current.contains(target)) {
-        setCompileMenuOpen(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setProjectMenuOpen(false);
-        setCompileMenuOpen(false);
-        setRenaming(false);
-      }
-    }
-
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [projectMenuOpen, compileMenuOpen]);
 
   function handleZipFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -308,9 +339,9 @@ export function Toolbar({
     event.target.value = '';
   }
 
-  function handleStartRename() {
+  function handleOpenRename() {
     setRenameDraft(activeProject.name);
-    setRenaming(true);
+    setRenameDialogOpen(true);
   }
 
   function handleRenameSubmit(event: FormEvent<HTMLFormElement>) {
@@ -318,13 +349,7 @@ export function Toolbar({
     const trimmed = renameDraft.trim();
     if (!trimmed) return;
     onRenameProject(trimmed);
-    setRenaming(false);
-    setProjectMenuOpen(false);
-  }
-
-  function closeDeleteDialog() {
-    setDeleteDialogOpen(false);
-    projectMenuTriggerRef.current?.focus();
+    setRenameDialogOpen(false);
   }
 
   function confirmDeleteProject() {
@@ -352,6 +377,10 @@ export function Toolbar({
         ? 'bg-ring'
         : null;
 
+  const syncTitle = syncUsername
+    ? `Cloud sync (${syncUsername}): ${syncSnapshot?.state ?? 'idle'}`
+    : `Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`;
+
   const telemetryColorClass =
     telemetry.tone === 'error'
       ? 'border-destructive/40 bg-destructive/10 text-destructive-foreground'
@@ -362,470 +391,540 @@ export function Toolbar({
           : 'border-border-subtle bg-primary text-muted-foreground';
 
   return (
-    <header className="flex h-12 w-full shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 text-foreground">
-      <div className="flex min-w-0 items-center gap-2">
-        {onBrandClick ? (
-          <button
-            type="button"
-            onClick={onBrandClick}
-            className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
-          >
-            <Lightning
-              size={16}
-              weight="fill"
-              className="text-accent-foreground"
-              aria-hidden="true"
-            />
-            <span>TeXys</span>
-          </button>
-        ) : (
-          <span className="inline-flex shrink-0 items-center gap-1.5 px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground">
-            <Lightning
-              size={16}
-              weight="fill"
-              className="text-accent-foreground"
-              aria-hidden="true"
-            />
-            <span>TeXys</span>
-          </span>
-        )}
-
-        <div className="h-5 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
-
-        {onOpenProjects && (
-          <button
-            type="button"
-            aria-label="All projects"
-            title="Project dashboard"
-            onClick={onOpenProjects}
-            className={iconButtonClass}
-          >
-            <SquaresFour size={16} aria-hidden="true" />
-          </button>
-        )}
-
-        <div className="flex min-w-0 items-center gap-1">
-          <select
-            aria-label="Active project"
-            value={activeProject.id}
-            onChange={(event) => onSelectProject(event.target.value)}
-            className={`${selectClass} max-w-[160px] truncate`}
-          >
-            {projects.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-
-          <div ref={projectMenuRef} className="relative">
+    <TooltipProvider>
+      <header className="flex h-12 w-full shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 text-foreground">
+        <div className="flex min-w-0 items-center gap-2">
+          {onBrandClick ? (
             <button
-              ref={projectMenuTriggerRef}
               type="button"
-              aria-label="Project actions"
-              aria-haspopup="menu"
-              aria-expanded={projectMenuOpen}
-              onClick={() => {
-                setCompileMenuOpen(false);
-                setRenaming(false);
-                setProjectMenuOpen((open) => !open);
-              }}
-              className={iconButtonClass}
+              aria-label="TeXys"
+              onClick={onBrandClick}
+              className="inline-flex shrink-0 cursor-pointer items-center rounded-md px-1.5 py-1 transition-colors hover:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
             >
-              <DotsThreeVertical size={16} weight="bold" aria-hidden="true" />
+              <BrandWordmark variant="navbar" className="text-base" />
             </button>
+          ) : (
+            <BrandWordmark variant="navbar" className="shrink-0 px-1.5 text-base" />
+          )}
 
-            {projectMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Project menu"
-                className="absolute left-0 top-full z-40 mt-1.5 w-56 rounded-md border border-border-subtle bg-card p-1.5 shadow-[var(--shadow-lg)]"
+          <Separator orientation="vertical" className="my-auto h-5 shrink-0 bg-border-subtle" />
+
+          {onOpenProjects && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="All projects"
+                    title="Project dashboard"
+                    onClick={onOpenProjects}
+                    className={iconBtnClass}
+                  />
+                }
               >
-                {renaming ? (
-                  <form onSubmit={handleRenameSubmit} className="flex flex-col gap-2 p-1">
-                    <input
-                      ref={renameInputRef}
-                      type="text"
-                      aria-label="Project name"
-                      value={renameDraft}
-                      onChange={(event) => setRenameDraft(event.target.value)}
-                      className={`h-8 w-full rounded-sm border border-border bg-background px-2 text-xs text-foreground ${focusRingClass}`}
-                    />
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setRenaming(false)}
-                        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm border border-border-subtle bg-primary px-2 text-xs font-medium text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`}
-                      >
-                        <X size={12} aria-hidden="true" />
-                        <span>Cancel</span>
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={!renameDraft.trim()}
-                        className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-sm bg-accent px-2 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
-                      >
-                        <Check size={12} weight="bold" aria-hidden="true" />
-                        <span>Save</span>
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={menuItemDefaultClass}
-                      onClick={() => {
-                        setProjectMenuOpen(false);
-                        onCreateProject();
-                      }}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      <span>New project</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={menuItemDefaultClass}
-                      onClick={handleStartRename}
-                    >
-                      <PencilSimple size={14} aria-hidden="true" />
-                      <span>Rename project</span>
-                    </button>
-                    <div className="my-1 h-px bg-border-subtle" aria-hidden="true" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={menuItemDefaultClass}
-                      onClick={() => {
-                        setProjectMenuOpen(false);
-                        fileInputRef.current?.click();
-                      }}
-                    >
-                      <FileZip size={14} aria-hidden="true" />
-                      <span>Import .zip</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={menuItemDefaultClass}
-                      onClick={() => {
-                        setProjectMenuOpen(false);
-                        onExportZip();
-                      }}
-                    >
-                      <Export size={14} aria-hidden="true" />
-                      <span>Export .zip</span>
-                    </button>
-                    <div className="my-1 h-px bg-border-subtle" aria-hidden="true" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={!canDeleteProject}
-                      className={menuItemDestructiveClass}
-                      onClick={() => {
-                        setProjectMenuOpen(false);
-                        setDeleteDialogOpen(true);
-                      }}
-                    >
-                      <Trash size={14} aria-hidden="true" />
-                      <span>Delete project</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+                <SquaresFour aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>Project dashboard</TooltipContent>
+            </Tooltip>
+          )}
+
+          <div className="flex min-w-0 items-center gap-1">
+            <Combobox
+              items={projectItems}
+              value={activeProjectItem}
+              itemToStringLabel={(item) => item.label}
+              itemToStringValue={(item) => item.value}
+              isItemEqualToValue={(a, b) => a.value === b.value}
+              onValueChange={(next) => {
+                if (next) {
+                  onSelectProject(next.value);
+                }
+              }}
+            >
+              <ComboboxTrigger
+                aria-label="Active project"
+                className={cn(triggerSurfaceClass, 'max-w-[168px] min-w-[116px]')}
+              >
+                <span className="truncate">
+                  <ComboboxValue placeholder="Select project" />
+                </span>
+              </ComboboxTrigger>
+              <ComboboxContent align="start" className="min-w-56">
+                <ComboboxInput
+                  showTrigger={false}
+                  placeholder="Search projects..."
+                  aria-label="Search projects"
+                  className="text-xs"
+                />
+                <ComboboxEmpty className="py-3 text-xs">No projects found.</ComboboxEmpty>
+                <ComboboxList>
+                  <ComboboxGroup>
+                    <ComboboxCollection>
+                      {(item: OptionItem) => (
+                        <ComboboxItem key={item.value} value={item} className="text-xs">
+                          <span className="truncate">{item.label}</span>
+                        </ComboboxItem>
+                      )}
+                    </ComboboxCollection>
+                  </ComboboxGroup>
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                ref={projectMenuTriggerRef}
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Project actions"
+                    className={iconBtnClass}
+                  />
+                }
+              >
+                <DotsThreeVertical weight="bold" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={onCreateProject} className="text-xs">
+                    <Plus aria-hidden="true" />
+                    <span>New project</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleOpenRename} className="text-xs">
+                    <PencilSimple aria-hidden="true" />
+                    <span>Rename project</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-xs"
+                  >
+                    <FileZip aria-hidden="true" />
+                    <span>Import .zip</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={onExportZip} className="text-xs">
+                    <Export aria-hidden="true" />
+                    <span>Export .zip</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={!canDeleteProject}
+                    onClick={() => setDeleteDialogOpen(true)}
+                    className="text-xs"
+                  >
+                    <Trash aria-hidden="true" />
+                    <span>Delete project</span>
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".zip,application/zip"
+              className="hidden"
+              tabIndex={-1}
+              aria-label="Import project ZIP file"
+              onChange={handleZipFileChange}
+            />
           </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".zip,application/zip"
-            className="hidden"
-            tabIndex={-1}
-            aria-label="Import project ZIP file"
-            onChange={handleZipFileChange}
-          />
+          <Separator orientation="vertical" className="my-auto h-5 shrink-0 bg-border-subtle" />
+
+          <Select
+            items={ENGINE_OPTIONS}
+            value={activeProject.engine}
+            onValueChange={(value) => {
+              if (value === 'pdflatex' || value === 'xelatex') {
+                onEngineChange(value);
+              }
+            }}
+          >
+            <SelectTrigger
+              aria-label="TeX engine"
+              size="sm"
+              className="min-w-[98px] shrink-0 rounded-md border-border-subtle bg-primary font-mono text-xs hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start" alignItemWithTrigger={false}>
+              <SelectGroup>
+                {ENGINE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value} className="font-mono text-xs">
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          <Combobox
+            items={texFileItems}
+            value={activeMainFileItem}
+            disabled={texFileItems.length === 0}
+            itemToStringLabel={(item) => item.label}
+            itemToStringValue={(item) => item.value}
+            isItemEqualToValue={(a, b) => a.value === b.value}
+            onValueChange={(next) => {
+              if (next) {
+                onMainFileChange(next.value);
+              }
+            }}
+          >
+            <ComboboxTrigger
+              aria-label="Main TeX file"
+              disabled={texFileItems.length === 0}
+              className={cn(triggerSurfaceClass, 'max-w-[152px] min-w-[100px] font-mono')}
+            >
+              <span className="truncate">
+                {texFileItems.length === 0 ? (
+                  'No .tex files'
+                ) : (
+                  <ComboboxValue placeholder="Select .tex file" />
+                )}
+              </span>
+            </ComboboxTrigger>
+            <ComboboxContent align="start" className="min-w-60">
+              <ComboboxInput
+                showTrigger={false}
+                placeholder="Search .tex files..."
+                aria-label="Search main TeX files"
+                className="font-mono text-xs"
+              />
+              <ComboboxEmpty className="py-3 text-xs">No .tex files found.</ComboboxEmpty>
+              <ComboboxList>
+                <ComboboxGroup>
+                  <ComboboxCollection>
+                    {(item: OptionItem) => (
+                      <ComboboxItem key={item.value} value={item} className="font-mono text-xs">
+                        <span className="truncate">{item.label}</span>
+                      </ComboboxItem>
+                    )}
+                  </ComboboxCollection>
+                </ComboboxGroup>
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
         </div>
 
-        <div className="h-5 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
-
-        <select
-          aria-label="TeX engine"
-          value={activeProject.engine}
-          onChange={(event) => onEngineChange(event.target.value as TexEngine)}
-          className={`${selectClass} shrink-0 font-mono`}
-        >
-          <option value="pdflatex">pdfLaTeX</option>
-          <option value="xelatex">XeLaTeX</option>
-        </select>
-
-        <select
-          aria-label="Main TeX file"
-          value={texFiles.includes(activeProject.mainFile) ? activeProject.mainFile : ''}
-          onChange={(event) => {
-            if (event.target.value) {
-              onMainFileChange(event.target.value);
-            }
-          }}
-          disabled={texFiles.length === 0}
-          className={`${selectClass} max-w-[144px] truncate font-mono disabled:cursor-not-allowed disabled:opacity-50`}
-        >
-          {texFiles.length === 0 ? (
-            <option value="">No .tex files</option>
-          ) : (
-            texFiles.map((filePath) => (
-              <option key={filePath} value={filePath}>
-                {filePath}
-              </option>
-            ))
-          )}
-        </select>
-      </div>
-
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          title={telemetry.detail}
-          className={`inline-flex h-8 min-w-0 max-w-[300px] items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs tabular-nums transition-colors duration-150 ${telemetryColorClass}`}
-        >
-          {telemetry.tone === 'active' && (
-            <SpinnerGap size={14} className="shrink-0 animate-spin text-ring" aria-hidden="true" />
-          )}
-          {telemetry.tone === 'success' && (
-            <CheckCircle
-              size={14}
-              weight="fill"
-              className="shrink-0 text-accent-foreground"
-              aria-hidden="true"
-            />
-          )}
-          {telemetry.tone === 'error' && (
-            <WarningCircle
-              size={14}
-              weight="fill"
-              className="shrink-0 text-destructive-foreground"
-              aria-hidden="true"
-            />
-          )}
-          <span className="truncate">{telemetry.text}</span>
-        </span>
-
-        <button
-          type="button"
-          role="switch"
-          aria-checked={activeProject.autoCompile}
-          aria-label="Auto-compile"
-          onClick={() => onAutoCompileChange(!activeProject.autoCompile)}
-          className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
-        >
+        <div className="flex min-w-0 items-center gap-2">
           <span
-            aria-hidden="true"
-            className={`relative inline-flex h-3.5 w-6 items-center rounded-full transition-colors duration-150 ${
-              activeProject.autoCompile ? 'bg-accent' : 'bg-border'
-            }`}
-          >
-            <span
-              className={`h-2.5 w-2.5 rounded-full bg-background transition-transform duration-150 ${
-                activeProject.autoCompile ? 'translate-x-3' : 'translate-x-0.5'
-              }`}
-            />
-          </span>
-          <span>Auto</span>
-        </button>
-
-        {isCompiling ? (
-          <button
-            type="button"
-            aria-label="Cancel compilation"
-            onClick={onCancel}
-            className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-destructive px-3 text-xs font-semibold text-on-destructive transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-          >
-            <Stop size={14} weight="fill" aria-hidden="true" />
-            <span>Cancel</span>
-          </button>
-        ) : (
-          <div ref={compileMenuRef} className="relative flex shrink-0 items-center">
-            <button
-              type="button"
-              onClick={() => onCompile(false)}
-              className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-l-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-            >
-              <Play size={14} weight="fill" aria-hidden="true" />
-              <span>Compile</span>
-            </button>
-            <button
-              type="button"
-              aria-label="More compile options"
-              aria-haspopup="menu"
-              aria-expanded={compileMenuOpen}
-              onClick={() => {
-                setProjectMenuOpen(false);
-                setCompileMenuOpen((open) => !open);
-              }}
-              className={`inline-flex h-8 w-6 cursor-pointer items-center justify-center rounded-r-md border-l border-on-accent/20 bg-accent text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-            >
-              <CaretDown size={12} weight="bold" aria-hidden="true" />
-            </button>
-
-            {compileMenuOpen && (
-              <div
-                role="menu"
-                aria-label="Compile options"
-                className="absolute right-0 top-full z-40 mt-1.5 w-48 rounded-md border border-border-subtle bg-card p-1.5 shadow-[var(--shadow-lg)]"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuItemDefaultClass}
-                  onClick={() => {
-                    setCompileMenuOpen(false);
-                    onCompile(false);
-                  }}
-                >
-                  <Play size={14} aria-hidden="true" />
-                  <span>Compile</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className={menuItemDefaultClass}
-                  onClick={() => {
-                    setCompileMenuOpen(false);
-                    onCompile(true);
-                  }}
-                >
-                  <ArrowClockwise size={14} aria-hidden="true" />
-                  <span>Force Full Rebuild</span>
-                </button>
-              </div>
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            title={telemetry.detail}
+            className={cn(
+              'inline-flex h-8 min-w-0 max-w-[300px] items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs tabular-nums transition-colors duration-150',
+              telemetryColorClass,
             )}
-          </div>
-        )}
-
-        {repoUrl && (
-          <a
-            href={repoUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="View source on GitHub"
-            title="View TeXys source code on GitHub"
-            className={iconButtonClass}
           >
-            <GithubLogo size={16} aria-hidden="true" />
-          </a>
-        )}
-
-        {onOpenGitHub && (
-          <button
-            type="button"
-            aria-label="GitHub repository"
-            title={githubTitle}
-            onClick={onOpenGitHub}
-            className={`relative ${iconButtonClass}`}
-          >
-            <GitBranch size={16} aria-hidden="true" />
-            {githubDotClass && (
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${githubDotClass}`}
-              />
+            {telemetry.tone === 'active' && (
+              <SpinnerGap className="size-3.5 shrink-0 animate-spin text-ring" aria-hidden="true" />
             )}
-          </button>
-        )}
-
-        {onOpenSync && (
-          <button
-            type="button"
-            aria-label="Cloud sync"
-            title={
-              syncUsername
-                ? `Cloud sync (${syncUsername}): ${syncSnapshot?.state ?? 'idle'}`
-                : `Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`
-            }
-            onClick={onOpenSync}
-            className={iconButtonClass}
-          >
-            <CloudArrowUp size={16} aria-hidden="true" />
-          </button>
-        )}
-
-        <button
-          type="button"
-          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-          onClick={onToggleTheme}
-          className={iconButtonClass}
-        >
-          {theme === 'dark' ? (
-            <Sun size={16} aria-hidden="true" />
-          ) : (
-            <Moon size={16} aria-hidden="true" />
-          )}
-        </button>
-      </div>
-
-      {deleteDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close dialog"
-            tabIndex={-1}
-            onClick={closeDeleteDialog}
-            className="fixed inset-0 bg-background/70"
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={deleteTitleId}
-            aria-describedby={deleteDescId}
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
-          >
-            <div className="flex items-start gap-2.5">
-              <WarningCircle
-                size={20}
+            {telemetry.tone === 'success' && (
+              <CheckCircle
                 weight="fill"
-                className="mt-0.5 shrink-0 text-destructive-foreground"
+                className="size-3.5 shrink-0 text-accent-foreground"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1">
-                <h2 id={deleteTitleId} className="text-sm font-semibold text-foreground">
-                  Delete project?
-                </h2>
-                <p
-                  id={deleteDescId}
-                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
-                >
-                  All files in{' '}
-                  <span className="font-mono text-foreground">{activeProject.name}</span> will be
-                  permanently removed from this browser.
-                </p>
-              </div>
-            </div>
+            )}
+            {telemetry.tone === 'error' && (
+              <WarningCircle
+                weight="fill"
+                className="size-3.5 shrink-0 text-destructive-foreground"
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate">{telemetry.text}</span>
+          </span>
 
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <button
-                ref={cancelDeleteBtnRef}
+          <div className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2 text-xs font-medium text-foreground">
+            <Switch
+              id={autoCompileId}
+              nativeButton
+              render={<button type="button" />}
+              checked={activeProject.autoCompile}
+              onCheckedChange={(checked) => onAutoCompileChange(checked)}
+              aria-label="Auto-compile"
+              size="sm"
+            />
+            <label htmlFor={autoCompileId} className="cursor-pointer select-none">
+              Auto
+            </label>
+          </div>
+
+          {isCompiling ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              aria-label="Cancel compilation"
+              onClick={onCancel}
+              className="shrink-0 rounded-md bg-destructive text-on-destructive hover:bg-destructive/90"
+            >
+              <Stop weight="fill" data-icon="inline-start" aria-hidden="true" />
+              Cancel
+            </Button>
+          ) : (
+            <ButtonGroup className="shrink-0">
+              <Button
                 type="button"
-                onClick={closeDeleteDialog}
-                className={`inline-flex h-8 cursor-pointer items-center rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
+                variant="default"
+                size="sm"
+                onClick={() => onCompile(false)}
+                className="rounded-l-md"
+              >
+                <Play weight="fill" data-icon="inline-start" aria-hidden="true" />
+                Compile
+              </Button>
+              <ButtonGroupSeparator className="bg-on-accent/25" />
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="icon-sm"
+                      aria-label="More compile options"
+                      className="w-6 rounded-r-md!"
+                    />
+                  }
+                >
+                  <CaretDown weight="bold" aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => onCompile(false)} className="text-xs">
+                      <Play aria-hidden="true" />
+                      <span>Compile</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => onCompile(true)} className="text-xs">
+                      <ArrowClockwise aria-hidden="true" />
+                      <span>Force Full Rebuild</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ButtonGroup>
+          )}
+
+          {onOpenCommandPalette && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Command palette"
+                    onClick={onOpenCommandPalette}
+                    className={iconBtnClass}
+                  />
+                }
+              >
+                <CommandIcon aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>Command palette (Ctrl/Cmd+K)</TooltipContent>
+            </Tooltip>
+          )}
+
+          {repoUrl && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <a
+                    href={repoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="View source on GitHub"
+                    title="View TeXys source code on GitHub"
+                    className={cn(
+                      buttonVariants({ variant: 'outline', size: 'icon-sm' }),
+                      iconBtnClass,
+                    )}
+                  />
+                }
+              >
+                <GithubLogo aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>View TeXys source on GitHub</TooltipContent>
+            </Tooltip>
+          )}
+
+          {onOpenGitHub && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="GitHub repository"
+                    title={githubTitle}
+                    onClick={onOpenGitHub}
+                    className={cn('relative', iconBtnClass)}
+                  />
+                }
+              >
+                <GitBranch aria-hidden="true" />
+                {githubDotClass && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'pointer-events-none absolute top-1 right-1 size-1.5 rounded-full',
+                      githubDotClass,
+                    )}
+                  />
+                )}
+              </TooltipTrigger>
+              <TooltipContent>{githubTitle}</TooltipContent>
+            </Tooltip>
+          )}
+
+          {onOpenSync && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Cloud sync"
+                    title={syncTitle}
+                    onClick={onOpenSync}
+                    className={iconBtnClass}
+                  />
+                }
+              >
+                <CloudArrowUp aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent>{syncTitle}</TooltipContent>
+            </Tooltip>
+          )}
+
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                  onClick={onToggleTheme}
+                  className={iconBtnClass}
+                />
+              }
+            >
+              {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </TooltipTrigger>
+            <TooltipContent>
+              {theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        <Dialog open={renameDialogOpen} onOpenChange={(nextOpen) => setRenameDialogOpen(nextOpen)}>
+          <DialogContent
+            aria-modal="true"
+            showCloseButton={false}
+            initialFocus={renameInputRef}
+            finalFocus={projectMenuTriggerRef}
+            className="gap-4 sm:max-w-sm"
+          >
+            <DialogHeader>
+              <DialogTitle>Rename project</DialogTitle>
+              <DialogDescription>
+                Choose a new display name for{' '}
+                <span className="font-mono text-foreground">{activeProject.name}</span>.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleRenameSubmit} className="flex flex-col gap-4">
+              <FieldGroup className="gap-3">
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={renameInputId} className="text-xs font-medium">
+                    Project name
+                  </FieldLabel>
+                  <Input
+                    ref={renameInputRef}
+                    id={renameInputId}
+                    type="text"
+                    value={renameDraft}
+                    onChange={(event) => setRenameDraft(event.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+              </FieldGroup>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRenameDialogOpen(false)}
+                  className="bg-card dark:bg-card"
+                >
+                  <X data-icon="inline-start" aria-hidden="true" />
+                  Cancel
+                </Button>
+                <Button type="submit" variant="default" size="sm" disabled={!renameDraft.trim()}>
+                  <Check weight="bold" data-icon="inline-start" aria-hidden="true" />
+                  Save
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={(nextOpen) => setDeleteDialogOpen(nextOpen)}
+        >
+          <AlertDialogContent
+            aria-modal="true"
+            initialFocus={cancelDeleteBtnRef}
+            finalFocus={projectMenuTriggerRef}
+            size="sm"
+          >
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
+                <WarningCircle weight="fill" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Delete project?</AlertDialogTitle>
+              <AlertDialogDescription>
+                All files in <span className="font-mono text-foreground">{activeProject.name}</span>{' '}
+                will be permanently removed from this browser.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                ref={cancelDeleteBtnRef}
+                size="sm"
+                className="bg-card dark:bg-card"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                size="sm"
                 onClick={confirmDeleteProject}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-destructive px-3 text-xs font-semibold text-on-destructive transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+                className="bg-destructive text-on-destructive hover:bg-destructive/90 focus-visible:ring-2"
               >
-                <Trash size={14} aria-hidden="true" />
-                <span>Delete project</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </header>
+                <Trash data-icon="inline-start" aria-hidden="true" />
+                Delete project
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </header>
+    </TooltipProvider>
   );
 }

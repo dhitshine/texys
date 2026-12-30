@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Button } from '@/components/ui/button';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
@@ -134,35 +135,40 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-label="Notifications"
         aria-live="polite"
         aria-relevant="additions text"
-        className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm flex-col gap-2"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto flex w-auto max-w-sm flex-col gap-2 sm:right-4 sm:left-auto sm:mx-0 sm:w-full"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-center gap-2.5 rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)] transition-opacity duration-150"
+            data-slot="toast"
+            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border-subtle bg-card px-3.5 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-150"
           >
             {renderVariantIcon(toast.variant)}
             <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
             {toast.action && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => {
                   toast.action?.onClick();
                   dismissToast(toast.id);
                 }}
-                className="shrink-0 cursor-pointer rounded-sm border border-border-subtle bg-primary px-2 py-1 text-xs font-semibold text-ring transition-colors duration-150 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="shrink-0 rounded-md border-border-subtle bg-primary text-ring hover:bg-secondary hover:text-ring dark:bg-primary dark:hover:bg-secondary"
               >
                 {toast.action.label}
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               aria-label="Dismiss notification"
               onClick={() => dismissToast(toast.id)}
-              className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
-              <X size={14} aria-hidden="true" />
-            </button>
+              <X aria-hidden="true" />
+            </Button>
           </div>
         ))}
       </section>
