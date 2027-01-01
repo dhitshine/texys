@@ -42,7 +42,7 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Accent / CTA | `#F06A4E` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#1E0A05` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#F89882` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
-| Accent Soft / Select | `rgba(240, 106, 78, 0.18)` / `0.24` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & `TeX` wordmark highlight |
+| Accent Soft / Select | `rgba(240, 106, 78, 0.18)` / `0.24` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & reserved accent selection tint |
 | Success | `#4ADE80` | `--color-success` | Live compile dot, positive status |
 | Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
@@ -71,7 +71,7 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Accent / CTA | `#B8321A` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#FFFFFF` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#9E2914` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
-| Accent Soft / Select | `rgba(184, 50, 26, 0.12)` / `0.16` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & `TeX` wordmark highlight |
+| Accent Soft / Select | `rgba(184, 50, 26, 0.12)` / `0.16` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & reserved accent selection tint |
 | Success | `#15803D` | `--color-success` | Live compile dot, positive status |
 | Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
@@ -138,10 +138,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
   - `SiteNavbar`: `layoutId="texys-nav-pill"` moving across `Overview`, `Speed`, `Compare`, `Guide`, and `Projects`.
   - `DiagnosticsDrawer`: `layoutId="diag-tab-indicator"` active vermilion underline across `Problems`, `Raw Log`, and `Engine Cache`.
 - **Route transitions:** `RouteTransition` applies a subtle mount fade/lift (`opacity: 0 -> 1`, `y: 10 -> 0`, `220ms`) keyed by `route.path` without blocking lazy `Suspense` fallbacks.
-- **`BrandWordmark.tsx`:**
-  - `variant="hero"`: STIX Two Text `TeXys` with a vermilion selection rectangle + I-beam caret sweeping across `TeX` once on load, replayable on hover/click.
-  - `variant="navbar"`: Compact static `--color-accent-select` highlight and `--color-accent-foreground` ink on `TeX`.
-  - Reduced motion renders the static completed highlight with no sweep or caret blink.
+- **`BrandWordmark.tsx`:** Renders a plain static `STIX Two Text` `TeXys` wordmark in both `variant="hero"` and `variant="navbar"` with no selection highlight or cursor animation.
 - **`SplitWorkspace.tsx`:** Vermilion pill grip expands on hover/focus/drag (`h-8` → `h-14`). Width transitions (`transition-[width] duration-[180ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none`) are **disabled** whenever `draggingSide !== null` so pointer dragging has zero lag, and active only on discrete keyboard steps and double-click resets.
 - **Reduced motion:** `@media (prefers-reduced-motion: reduce)` and `<MotionConfig reducedMotion="user">` collapse transitions, stop `AutoTypingStage` auto-cycling immediately at the completed preview, and hold SyncTeX highlights statically.
 

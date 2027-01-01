@@ -49,19 +49,15 @@ afterEach(() => {
 });
 
 describe('BrandWordmark', () => {
-  it('renders exact TeXys text in hero and navbar variants and replays hero sweep on hover/click', () => {
+  it('renders plain static TeXys text in hero and navbar variants without select highlight or animation', () => {
     const { container, rerender } = renderWithMotion(<BrandWordmark variant="hero" />);
 
     expect(container.textContent).toBe('TeXys');
-    const heroControl = screen.getByRole('button', { name: 'TeXys' });
-    expect(heroControl).toHaveAttribute('data-wordmark-state', 'animated');
-    expect(heroControl).toHaveAttribute('data-replay-count', '0');
-
-    fireEvent.pointerEnter(heroControl);
-    expect(heroControl).toHaveAttribute('data-replay-count', '1');
-
-    fireEvent.click(heroControl);
-    expect(heroControl).toHaveAttribute('data-replay-count', '2');
+    const heroWordmark = container.querySelector('[data-wordmark-variant="hero"]');
+    expect(heroWordmark).toHaveAttribute('data-wordmark-state', 'static');
+    expect(screen.queryByRole('button', { name: 'TeXys' })).not.toBeInTheDocument();
+    expect(container.querySelector('[data-wordmark-sweep]')).toBeNull();
+    expect(container.querySelector('.bg-accent-select')).toBeNull();
 
     rerender(
       <LazyMotion features={domMax} strict>
@@ -71,10 +67,14 @@ describe('BrandWordmark', () => {
       </LazyMotion>,
     );
     expect(container.textContent).toBe('TeXys');
+    const navbarWordmark = container.querySelector('[data-wordmark-variant="navbar"]');
+    expect(navbarWordmark).toHaveAttribute('data-wordmark-state', 'static');
     expect(screen.queryByRole('button', { name: 'TeXys' })).not.toBeInTheDocument();
+    expect(container.querySelector('[data-wordmark-sweep]')).toBeNull();
+    expect(container.querySelector('.bg-accent-select')).toBeNull();
   });
 
-  it('renders static highlight without sweeping animation when prefers-reduced-motion is active', () => {
+  it('remains plain static text when prefers-reduced-motion is active', () => {
     stubReducedMotion(true);
     const { container } = renderWithMotion(<BrandWordmark variant="hero" />);
 
@@ -82,6 +82,7 @@ describe('BrandWordmark', () => {
     const wordmark = container.querySelector('[data-wordmark-state]');
     expect(wordmark).toHaveAttribute('data-wordmark-state', 'static');
     expect(container.querySelector('[data-wordmark-sweep]')).toBeNull();
+    expect(container.querySelector('.bg-accent-select')).toBeNull();
   });
 });
 
