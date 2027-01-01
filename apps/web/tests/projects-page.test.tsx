@@ -323,9 +323,27 @@ async function seedDashboardData() {
   });
 }
 
+function installMatchMediaStub(): void {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  });
+}
+
 beforeEach(async () => {
   vi.clearAllMocks();
   installMemoryLocalStorage();
+  installMatchMediaStub();
   syncMocks.listeners.clear();
   syncMocks.snapshot = { state: 'idle', message: '', lastSyncedAt: null, conflictCount: 0 };
   syncMocks.engineSyncAll.mockReset();
@@ -345,6 +363,15 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
 });
+
+async function openCardMenuAction(
+  user: ReturnType<typeof userEvent.setup>,
+  projectName: string,
+  actionName: string | RegExp,
+): Promise<void> {
+  await user.click(screen.getByRole('button', { name: `Actions for ${projectName}` }));
+  await user.click(await screen.findByRole('menuitem', { name: actionName }));
+}
 
 describe('ProjectsPage', () => {
   it('renders connected WebDAV user identity, per-project sync states, and accessible UI with zero emojis or raw hex', async () => {
@@ -426,7 +453,8 @@ describe('ProjectsPage', () => {
     });
 
     // Filter by Conflicts
-    await user.click(screen.getByRole('button', { name: /conflicts/i }));
+    const filterGroup = screen.getByRole('group', { name: 'Project filters' });
+    await user.click(within(filterGroup).getByRole('button', { name: /conflicts/i }));
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByText('main.conflict-20261228140000.tex')).toBeInTheDocument();
 
@@ -450,8 +478,9 @@ describe('ProjectsPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByText('Unicode Monograph')).toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText('Search projects'));
-    await user.selectOptions(screen.getByLabelText('Sort projects'), 'name-asc');
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    await user.click(screen.getByLabelText('Sort projects'));
+    await user.click(await screen.findByRole('option', { name: 'Name (A-Z)' }));
     const orderedHeadings = screen
       .getAllByRole('article')
       .map((card) => within(card).getByRole('heading', { level: 2 }).textContent);
@@ -481,7 +510,8 @@ describe('ProjectsPage', () => {
     // Create new XeLaTeX project
     await user.click(screen.getByRole('button', { name: /new project/i }));
     await user.type(screen.getByLabelText('Project name'), 'Quantum Thesis');
-    await user.selectOptions(screen.getByLabelText('TeX engine'), 'xelatex');
+    await user.click(screen.getByLabelText('TeX engine'));
+    await user.click(await screen.findByRole('option', { name: 'XeLaTeX' }));
     await user.click(screen.getByRole('button', { name: /create & open/i }));
 
     await waitFor(() => {
@@ -489,8 +519,8 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Quantum Thesis')).toBeInTheDocument();
     });
 
-    // Rename inline
-    await user.click(screen.getByRole('button', { name: 'Rename Synced Paper' }));
+    // Rename inline via card actions menu
+    await openCardMenuAction(user, 'Synced Paper', 'Rename');
     const renameInput = screen.getByLabelText('Rename project');
     await user.clear(renameInput);
     await user.type(renameInput, 'Final Paper');
@@ -500,7 +530,7 @@ describe('ProjectsPage', () => {
     });
 
     // Duplicate project
-    await user.click(screen.getByRole('button', { name: 'Duplicate Final Paper' }));
+    await openCardMenuAction(user, 'Final Paper', 'Duplicate');
     await waitFor(() => {
       expect(screen.getByText('Final Paper (Copy)')).toBeInTheDocument();
     });
@@ -520,7 +550,7 @@ describe('ProjectsPage', () => {
     });
 
     // Delete with confirmation dialog
-    await user.click(screen.getByRole('button', { name: 'Delete imported-lab' }));
+    await openCardMenuAction(user, 'imported-lab', 'Delete');
     const dialog = screen.getByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: /delete project/i }));
     await waitFor(() => {
@@ -629,14 +659,14 @@ describe('ProjectsPage', () => {
       expect(screen.getAllByRole('article')).toHaveLength(3);
     });
 
-    // Inline rename Escape cancels and returns focus to Rename trigger
-    const renameTrigger = screen.getByRole('button', { name: 'Rename Synced Paper' });
-    await user.click(renameTrigger);
+    // Inline rename Escape cancels and returns focus to the card actions menu trigger
+    const actionsTrigger = screen.getByRole('button', { name: 'Actions for Synced Paper' });
+    await openCardMenuAction(user, 'Synced Paper', 'Rename');
     expect(screen.getByLabelText('Rename project')).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByLabelText('Rename project')).not.toBeInTheDocument();
-      expect(renameTrigger).toHaveFocus();
+      expect(actionsTrigger).toHaveFocus();
     });
 
     // New project dialog Escape restores focus to trigger
@@ -649,18 +679,17 @@ describe('ProjectsPage', () => {
       expect(newProjectBtn).toHaveFocus();
     });
 
-    // Delete dialog Escape restores focus to Delete trigger
-    const deleteTrigger = screen.getByRole('button', { name: 'Delete Synced Paper' });
-    await user.click(deleteTrigger);
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    // Delete dialog Escape restores focus to the card actions menu trigger
+    await openCardMenuAction(user, 'Synced Paper', 'Delete');
+    expect(screen.getByRole('alertdialog')).toHaveAttribute('aria-modal', 'true');
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-      expect(deleteTrigger).toHaveFocus();
+      expect(actionsTrigger).toHaveFocus();
     });
 
     // Deleting a synced project preserves SyncStateStore so remote tombstones fire on next sync
-    await user.click(deleteTrigger);
+    await openCardMenuAction(user, 'Synced Paper', 'Delete');
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
     );
@@ -670,20 +699,24 @@ describe('ProjectsPage', () => {
     expect(storeState.syncStates.has('proj-synced')).toBe(true);
 
     // Export button triggers download without error
-    await user.click(screen.getByRole('button', { name: 'Export Diverged Notes as ZIP' }));
+    await openCardMenuAction(user, 'Diverged Notes', 'Export .zip');
     await waitFor(() => {
       expect(screen.getByText(/Exported "Diverged Notes\.zip"/i)).toBeInTheDocument();
     });
 
-    // Deleting down to 1 remaining project disables the final Delete button
-    await user.click(screen.getByRole('button', { name: 'Delete Diverged Notes' }));
+    // Deleting down to 1 remaining project disables the final Delete menu item
+    await openCardMenuAction(user, 'Diverged Notes', 'Delete');
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
     );
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(1);
     });
-    expect(screen.getByRole('button', { name: 'Delete Unicode Monograph' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Actions for Unicode Monograph' }));
+    expect(await screen.findByRole('menuitem', { name: 'Delete' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('shows empty workspace state when sync removes all local projects and ignores stale sync after disconnect', async () => {
@@ -883,7 +916,7 @@ describe('ProjectsPage', () => {
       'https://github.com/acme/paper-repo',
     );
     await waitFor(() => {
-      expect(within(conflictDialog).getByLabelText('Branch')).toHaveValue('main');
+      expect(within(conflictDialog).getByLabelText('Branch')).toHaveTextContent('main');
     });
     await user.click(within(conflictDialog).getByRole('button', { name: /import repository/i }));
 
@@ -1017,10 +1050,13 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Clean Repo')).toBeInTheDocument();
     });
 
-    // Header has GitHub connection button alongside WebDAV Connect sync
-    const header = screen.getByRole('banner');
-    expect(within(header).getByRole('button', { name: /connect sync/i })).toBeInTheDocument();
-    const ghButton = within(header).getByRole('button', { name: /github/i });
+    // Sidebar footer has GitHub connection button alongside WebDAV Connect sync
+    const sidebarFooter = document.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    expect(sidebarFooter).not.toBeNull();
+    expect(
+      within(sidebarFooter).getByRole('button', { name: /connect sync/i }),
+    ).toBeInTheDocument();
+    const ghButton = within(sidebarFooter).getByRole('button', { name: /^github$/i });
 
     // Without PAT, read-only GitHub cards preserve Unsynced and Remote ahead visibility alongside Read-only
     const cleanCard = screen
@@ -1065,7 +1101,9 @@ describe('ProjectsPage', () => {
     expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
 
     // Disconnect clears localStorage config and reverts cards to Read-only
-    await user.click(within(header).getByRole('button', { name: /github/i }));
+    await user.click(
+      within(sidebarFooter).getByRole('button', { name: /github connection \(@octocat\)/i }),
+    );
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Disconnect' }),
     );
@@ -1118,7 +1156,7 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Thesis Repo')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Duplicate Thesis Repo' }));
+    await openCardMenuAction(user, 'Thesis Repo', 'Duplicate');
     await waitFor(() => {
       expect(screen.getByText('Thesis Repo (Copy)')).toBeInTheDocument();
     });
@@ -1130,7 +1168,7 @@ describe('ProjectsPage', () => {
     expect(within(copyCard).queryByText(/alice\/thesis@main/)).not.toBeInTheDocument();
     expect(storeState.githubBindings.size).toBe(1);
 
-    await user.click(screen.getByRole('button', { name: 'Delete Thesis Repo' }));
+    await openCardMenuAction(user, 'Thesis Repo', 'Delete');
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent(/remote GitHub repository will not be affected/i);
     await user.click(within(dialog).getByRole('button', { name: /delete project/i }));
@@ -1189,7 +1227,7 @@ describe('ProjectsPage', () => {
       expect(screen.getByText('Failing Binding Delete')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Delete Failing Binding Delete' }));
+    await openCardMenuAction(user, 'Failing Binding Delete', 'Delete');
     await user.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: /delete project/i }),
     );
@@ -1201,5 +1239,75 @@ describe('ProjectsPage', () => {
       ).toBeInTheDocument();
     });
     expect(storeState.projects.has('proj-gh-fail')).toBe(false);
+  });
+
+  it('filters by GitHub bound sidebar bucket and toggles between Grid and List views', async () => {
+    const user = userEvent.setup();
+
+    const tex = '\\documentclass{article}\n\\begin{document}\nGH\n\\end{document}\n';
+    const hash = await sha256Hex(tex);
+    storeState.projects.set('proj-gh-bound', {
+      meta: {
+        id: 'proj-gh-bound',
+        name: 'GitHub Paper',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 5000,
+      },
+      files: { 'main.tex': { content: tex, hash, isBinary: false } },
+    });
+    storeState.githubBindings.set('proj-gh-bound', {
+      projectId: 'proj-gh-bound',
+      owner: 'octo',
+      repo: 'gh-paper',
+      branch: 'main',
+      basePath: '',
+      lastCommitSha: 'sha-1',
+      lastCheckedRemoteSha: 'sha-1',
+      syncedHashes: { 'main.tex': hash },
+      lastSyncedAt: 5000,
+    });
+
+    render(
+      <ProjectsPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onOpenProject={vi.fn()}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('GitHub Paper')).toBeInTheDocument();
+    });
+
+    // Grid view default, switch to List view and verify Item rows + persistence
+    const gridToggle = screen.getByRole('button', { name: 'Grid view' });
+    const listToggle = screen.getByRole('button', { name: 'List view' });
+    expect(gridToggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(listToggle);
+    expect(listToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('texys-projects-view-mode')).toBe('list');
+    expect(document.querySelectorAll('[data-slot="item"]')).toHaveLength(4);
+
+    // Filter by GitHub bound sidebar button
+    const filterGroup = screen.getByRole('group', { name: 'Project filters' });
+    await user.click(within(filterGroup).getByRole('button', { name: /github bound/i }));
+    const visibleArticles = screen.getAllByRole('article');
+    expect(visibleArticles).toHaveLength(1);
+    expect(within(visibleArticles[0]!).getByText('GitHub Paper')).toBeInTheDocument();
+    expect(within(visibleArticles[0]!).getByText('octo/gh-paper@main')).toBeInTheDocument();
+
+    // Switch back to Grid view and verify Card layout
+    await user.click(gridToggle);
+    expect(gridToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('texys-projects-view-mode')).toBe('grid');
+    expect(document.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
+
+    // Slash shortcut focuses search input
+    await user.keyboard('/');
+    expect(screen.getByLabelText('Search projects')).toHaveFocus();
   });
 });

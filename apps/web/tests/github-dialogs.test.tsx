@@ -342,7 +342,7 @@ describe('ImportGitHubDialog', () => {
 
     expect(screen.getByLabelText('Owner')).toHaveValue('lab-ai');
     expect(screen.getByLabelText('Repository')).toHaveValue('icml-2026');
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
 
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
@@ -371,7 +371,7 @@ describe('ImportGitHubDialog', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
   });
@@ -391,7 +391,7 @@ describe('ImportGitHubDialog', () => {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
 
@@ -402,7 +402,7 @@ describe('ImportGitHubDialog', () => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
       expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
       expect(screen.getByLabelText('Base Path')).toHaveValue('');
-      expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('trunk');
     });
     expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
   });
@@ -425,9 +425,10 @@ describe('ImportGitHubDialog', () => {
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('alice', 'thesis'));
 
     const branchSelect = screen.getByLabelText('Branch');
-    expect(branchSelect.tagName).toBe('SELECT');
-    await user.selectOptions(branchSelect, 'feat/intro');
-    expect(branchSelect).toHaveValue('feat/intro');
+    expect(branchSelect).toHaveAttribute('role', 'combobox');
+    await user.click(branchSelect);
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
+    expect(branchSelect).toHaveTextContent('feat/intro');
   });
 
   it('displays skipped LFS and > 10 MB warnings from onImport result', async () => {
@@ -450,7 +451,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'lab-ai/icml-2026' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() => {
@@ -472,7 +473,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('proj-existing'));
@@ -487,11 +488,13 @@ describe('ImportGitHubDialog', () => {
     const trigger = screen.getByRole('button', { name: 'Open import' });
     await user.click(trigger);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByLabelText('GitHub URL or owner/repo')).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText('GitHub URL or owner/repo')).toHaveFocus());
 
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
   });
 
   it('shows Create new repo on GitHub shortcut and reports empty-repo initialization', async () => {
@@ -548,7 +551,7 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
 
     await waitFor(() =>
@@ -642,7 +645,9 @@ describe('ImportGitHubDialog', () => {
 
     await user.click(screen.getByRole('button', { name: /lab-ai\/icml-2026/i }));
     expect(onListBranches).toHaveBeenCalledTimes(2);
-    expect(screen.getByRole('option', { name: 'feat/intro' })).toBeInTheDocument();
+    await user.click(screen.getByLabelText('Branch'));
+    expect(await screen.findByRole('option', { name: 'feat/intro' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
 
     // Explicit Refresh branches bypasses the cache
     await user.click(screen.getByRole('button', { name: 'Refresh branches' }));
@@ -664,17 +669,21 @@ describe('ImportGitHubDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'lab-ai/icml-2026' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled(),
     );
 
-    const closeButtons = screen.getAllByRole('button', { name: 'Close dialog' });
-    expect(closeButtons[0]).toBeDisabled();
-    expect(closeButtons[1]).toBeDisabled();
-    fireEvent.click(closeButtons[0]);
-    fireEvent.click(closeButtons[1]);
+    const closeButton = screen.getByRole('button', { name: 'Close dialog' });
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    expect(closeButton).toBeDisabled();
+    expect(overlay).not.toBeNull();
+    fireEvent.click(closeButton);
+    if (overlay) {
+      fireEvent.pointerDown(overlay);
+      fireEvent.click(overlay);
+    }
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(props.onClose).not.toHaveBeenCalled();
 
@@ -742,7 +751,7 @@ describe('GitHubProjectDialog', () => {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
 
@@ -778,7 +787,7 @@ describe('GitHubProjectDialog', () => {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/feat/intro/paper' },
     });
     await waitFor(() => {
-      expect(screen.getByLabelText('Branch')).toHaveValue('feat/intro');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
       expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
     });
 
@@ -789,7 +798,7 @@ describe('GitHubProjectDialog', () => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
       expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
       expect(screen.getByLabelText('Base Path')).toHaveValue('');
-      expect(screen.getByLabelText('Branch')).toHaveValue('trunk');
+      expect(screen.getByLabelText('Branch')).toHaveTextContent('trunk');
     });
     expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
   });
@@ -807,7 +816,7 @@ describe('GitHubProjectDialog', () => {
     fireEvent.change(screen.getByLabelText('GitHub URL or owner/repo'), {
       target: { value: 'https://github.com/lab-ai/icml-2026/tree/main/paper/sub' },
     });
-    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveValue('main'));
+    await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Link repository' }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('proj-parent'));
@@ -848,6 +857,13 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => expect(screen.getByText(/big\.bin/)).toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    const unlinkDialog = await screen.findByRole('alertdialog');
+    await user.click(within(unlinkDialog).getByRole('button', { name: 'Cancel' }));
+    expect(props.onUnlink).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Unlink' }));
+    const confirmUnlinkDialog = await screen.findByRole('alertdialog');
+    await user.click(within(confirmUnlinkDialog).getByRole('button', { name: 'Unlink' }));
     expect(props.onUnlink).toHaveBeenCalledTimes(1);
 
     assertNoEmoji(container);
@@ -874,6 +890,7 @@ describe('GitHubProjectDialog', () => {
 
     const commitInput = screen.getByLabelText('Commit message');
     expect(commitInput).toHaveValue('Update 3 files');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close dialog' })).toHaveFocus());
 
     await user.clear(commitInput);
     await user.type(commitInput, 'Add appendix and revise intro');
@@ -908,11 +925,12 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
 
     const branchSelect = screen.getByLabelText('Switch branch');
-    await user.selectOptions(branchSelect, 'feat/intro');
+    await user.click(branchSelect);
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
 
     expect(props.onSwitchBranch).not.toHaveBeenCalled();
-    const guard = screen.getByRole('alertdialog');
+    const guard = await screen.findByRole('alertdialog');
     expect(within(guard).getByRole('button', { name: 'Push first' })).toBeInTheDocument();
     expect(within(guard).getByRole('button', { name: 'Create new branch' })).toBeInTheDocument();
     await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
@@ -928,6 +946,35 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => expect(props.onCreateBranch).toHaveBeenCalledWith('feat/camera-ready'));
   });
 
+  it('moves focus to Commit message on Push first and New branch name on Create new branch', async () => {
+    const user = userEvent.setup();
+    const { props } = renderProjectDialog({
+      project: DIRTY_PROJECT,
+      binding: BINDING,
+    });
+
+    await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
+
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+
+    const pushFirstGuard = await screen.findByRole('alertdialog');
+    await user.click(within(pushFirstGuard).getByRole('button', { name: 'Push first' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Commit message')).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Switch branch' }));
+    const createBranchGuard = await screen.findByRole('alertdialog');
+    await user.click(within(createBranchGuard).getByRole('button', { name: 'Create new branch' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('New branch name')).toHaveFocus();
+    });
+  });
+
   it('switches branch immediately when clean and closes on Escape', async () => {
     const user = userEvent.setup();
     const { props } = renderProjectDialog({
@@ -936,7 +983,8 @@ describe('GitHubProjectDialog', () => {
     });
 
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
-    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
 
     await waitFor(() => expect(props.onSwitchBranch).toHaveBeenCalledWith('feat/intro'));
@@ -964,7 +1012,8 @@ describe('GitHubProjectDialog', () => {
     });
 
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
-    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
 
     await waitFor(() =>
@@ -982,9 +1031,10 @@ describe('GitHubProjectDialog', () => {
         onSwitchBranch={vi.fn().mockResolvedValue(abortedResult)}
       />,
     );
-    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
-    const guard = screen.getByRole('alertdialog');
+    const guard = await screen.findByRole('alertdialog');
     await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
 
     await waitFor(() =>
@@ -1013,7 +1063,8 @@ describe('GitHubProjectDialog', () => {
     });
 
     await waitFor(() => expect(props.onListBranches).toHaveBeenCalledWith('lab-ai', 'icml-2026'));
-    await user.selectOptions(screen.getByLabelText('Switch branch'), 'feat/intro');
+    await user.click(screen.getByLabelText('Switch branch'));
+    await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
 
     await waitFor(() =>
@@ -1040,11 +1091,15 @@ describe('GitHubProjectDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Pull' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling...' })).toBeDisabled());
 
-    const closeButtons = screen.getAllByRole('button', { name: 'Close dialog' });
-    expect(closeButtons[0]).toBeDisabled();
-    expect(closeButtons[1]).toBeDisabled();
-    fireEvent.click(closeButtons[0]);
-    fireEvent.click(closeButtons[1]);
+    const closeButton = screen.getByRole('button', { name: 'Close dialog' });
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    expect(closeButton).toBeDisabled();
+    expect(overlay).not.toBeNull();
+    fireEvent.click(closeButton);
+    if (overlay) {
+      fireEvent.pointerDown(overlay);
+      fireEvent.click(overlay);
+    }
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(props.onClose).not.toHaveBeenCalled();
 
@@ -1072,6 +1127,7 @@ describe('GitHubProjectDialog', () => {
     };
 
     checkTabPanelLinkage(repoTab, connectionTab);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close dialog' })).toHaveFocus());
     repoTab.focus();
 
     await user.keyboard('{ArrowRight}');

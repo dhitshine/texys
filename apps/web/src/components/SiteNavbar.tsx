@@ -1,0 +1,270 @@
+import { ArrowRight, GithubLogo, List, Moon, Sun } from '@phosphor-icons/react';
+import { m } from 'motion/react';
+import { type ReactElement, useState } from 'react';
+import { BrandWordmark } from '@/components/BrandWordmark';
+import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
+import { resolveTeXysLinks } from '@/config/links';
+import { cn } from '@/lib/utils';
+import { type AppRoutePath, Link } from '@/router';
+
+export type SiteNavActive = 'overview' | 'speed' | 'compare' | 'guide' | 'projects';
+
+export interface SiteNavbarProps {
+  active: SiteNavActive;
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  onPrefetchEditor?: () => void;
+  onPrefetchProjects?: () => void;
+  onPrefetchGuide?: () => void;
+}
+
+interface NavItemConfig {
+  id: SiteNavActive;
+  label: string;
+  to?: AppRoutePath;
+  href?: string;
+  prefetch?: () => void;
+}
+
+const NAV_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 } as const;
+const ITEM_EASE = [0.22, 1, 0.36, 1] as const;
+
+export function SiteNavbar({
+  active,
+  theme,
+  onToggleTheme,
+  onPrefetchEditor,
+  onPrefetchProjects,
+  onPrefetchGuide,
+}: SiteNavbarProps): ReactElement {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const links = resolveTeXysLinks();
+  const isLanding = active === 'overview' || active === 'speed' || active === 'compare';
+  const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
+  const navItems: NavItemConfig[] = [
+    isLanding
+      ? { id: 'overview', label: 'Overview', href: '#overview' }
+      : { id: 'overview', label: 'Overview', to: '/' },
+    { id: 'speed', label: 'Speed', href: isLanding ? '#speed' : '/#speed' },
+    { id: 'compare', label: 'Compare', href: isLanding ? '#compare' : '/#compare' },
+    { id: 'guide', label: 'Guide', to: '/guide', prefetch: onPrefetchGuide },
+    { id: 'projects', label: 'Projects', to: '/projects', prefetch: onPrefetchProjects },
+  ];
+
+  const renderDesktopItem = (item: NavItemConfig) => {
+    const isActive = item.id === active;
+    const itemClass = cn(
+      'relative inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+    );
+    const inner = (
+      <>
+        {isActive && (
+          <m.span
+            layoutId="texys-nav-pill"
+            aria-hidden="true"
+            transition={NAV_SPRING}
+            className="absolute inset-0 rounded-full bg-secondary"
+          />
+        )}
+        <span className="relative z-10">{item.label}</span>
+      </>
+    );
+
+    if (item.to) {
+      return (
+        <Link
+          key={item.id}
+          to={item.to}
+          aria-current={isActive ? 'page' : undefined}
+          data-active={isActive ? 'true' : undefined}
+          onPointerEnter={item.prefetch}
+          onFocus={item.prefetch}
+          className={itemClass}
+        >
+          {inner}
+        </Link>
+      );
+    }
+
+    return (
+      <a
+        key={item.id}
+        href={item.href}
+        aria-current={isActive ? 'page' : undefined}
+        data-active={isActive ? 'true' : undefined}
+        className={itemClass}
+      >
+        {inner}
+      </a>
+    );
+  };
+
+  const renderMobileItem = (item: NavItemConfig, index: number) => {
+    const isActive = item.id === active;
+    const itemClass = cn(
+      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      isActive
+        ? 'bg-secondary text-foreground'
+        : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
+    );
+
+    const handleClose = () => setMobileOpen(false);
+
+    return (
+      <m.div
+        key={item.id}
+        initial={{ opacity: 0, x: 10 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.2, delay: index * 0.035, ease: ITEM_EASE }}
+      >
+        {item.to ? (
+          <Link
+            to={item.to}
+            aria-current={isActive ? 'page' : undefined}
+            data-active={isActive ? 'true' : undefined}
+            onPointerEnter={item.prefetch}
+            onFocus={item.prefetch}
+            onClick={handleClose}
+            className={itemClass}
+          >
+            <span>{item.label}</span>
+          </Link>
+        ) : (
+          <a
+            href={item.href}
+            aria-current={isActive ? 'page' : undefined}
+            data-active={isActive ? 'true' : undefined}
+            onClick={handleClose}
+            className={itemClass}
+          >
+            <span>{item.label}</span>
+          </a>
+        )}
+      </m.div>
+    );
+  };
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border-subtle bg-background/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link
+          to="/"
+          aria-label="TeXys home"
+          className="inline-flex shrink-0 items-center rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <BrandWordmark variant="navbar" />
+        </Link>
+
+        <nav
+          aria-label="Primary"
+          className="hidden items-center gap-0.5 rounded-full border border-border-subtle bg-card/80 p-1 shadow-sm md:flex"
+        >
+          {navItems.map(renderDesktopItem)}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {links.repoUrl && (
+            <a
+              href={links.repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="GitHub repository"
+              title="GitHub repository"
+              className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+            >
+              <GithubLogo size={18} aria-hidden="true" />
+            </a>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onToggleTheme}
+            aria-label={themeLabel}
+            title={themeLabel}
+          >
+            {theme === 'dark' ? (
+              <Sun size={18} aria-hidden="true" />
+            ) : (
+              <Moon size={18} aria-hidden="true" />
+            )}
+          </Button>
+
+          <Link
+            to="/editor"
+            onPointerEnter={onPrefetchEditor}
+            onFocus={onPrefetchEditor}
+            className={cn(buttonVariants({ size: 'sm' }), 'hidden sm:inline-flex')}
+          >
+            <span>Open Editor</span>
+            <ArrowRight data-icon="inline-end" aria-hidden="true" />
+          </Link>
+
+          <div className="md:hidden">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger
+                render={
+                  <Button variant="outline" size="icon-sm" aria-label="Open navigation menu" />
+                }
+              >
+                <List size={18} aria-hidden="true" />
+              </SheetTrigger>
+              <SheetContent
+                side="right"
+                className="w-[min(20rem,88vw)] border-border-subtle bg-card text-foreground"
+              >
+                <SheetHeader className="border-b border-border-subtle pb-4">
+                  <SheetTitle className="font-display text-xl font-semibold text-foreground">
+                    Navigation
+                  </SheetTitle>
+                  <SheetDescription className="sr-only">
+                    Browse TeXys sections and application pages
+                  </SheetDescription>
+                </SheetHeader>
+
+                <nav aria-label="Mobile" className="flex flex-col gap-1 p-4">
+                  {navItems.map(renderMobileItem)}
+                </nav>
+
+                <div className="mt-auto flex flex-col gap-2 border-t border-border-subtle p-4">
+                  <Link
+                    to="/editor"
+                    onPointerEnter={onPrefetchEditor}
+                    onFocus={onPrefetchEditor}
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(buttonVariants(), 'w-full')}
+                  >
+                    <span>Open Editor</span>
+                    <ArrowRight data-icon="inline-end" aria-hidden="true" />
+                  </Link>
+                  {links.repoUrl && (
+                    <a
+                      href={links.repoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(buttonVariants({ variant: 'outline' }), 'w-full')}
+                    >
+                      <GithubLogo data-icon="inline-start" aria-hidden="true" />
+                      <span>GitHub</span>
+                    </a>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+}

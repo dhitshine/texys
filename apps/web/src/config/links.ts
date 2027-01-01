@@ -1,4 +1,8 @@
 export const DEFAULT_REPO_URL = 'https://github.com/dhitshine/texys';
+export const FINE_GRAINED_PAT_URL = 'https://github.com/settings/personal-access-tokens/new';
+export const CLASSIC_PAT_URL =
+  'https://github.com/settings/tokens/new?scopes=repo&description=TeXys';
+export const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
 
 export interface TeXysLinks {
   repoUrl: string | null;

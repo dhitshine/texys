@@ -7,20 +7,48 @@ import {
   Key,
   LinkBreak,
   LinkSimple,
+  MagnifyingGlass,
   Plus,
+  SpinnerGap,
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
+import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
-  type ReactElement,
-  type KeyboardEvent as ReactKeyboardEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
   normalizeBasePath,
@@ -42,6 +70,12 @@ import {
 } from '../services/github-types';
 import type { ProjectData } from '../store/project-db';
 import { GitHubConnectionForm, type GitHubConnectionFormProps } from './GitHubConnectionForm';
+import {
+  BRANCH_FETCH_DEBOUNCE_MS,
+  extractConflictProjectId,
+  formatSkipReason,
+  getWarnedSkippedFiles,
+} from './github-dialog-helpers';
 import type { GitHubTargetInput } from './ImportGitHubDialog';
 
 export interface GitHubProjectDialogProps {
@@ -87,55 +121,11 @@ type ActiveTab = 'repository' | 'connection';
 type PendingAction =
   'link' | 'unlink' | 'pull' | 'push' | 'refresh' | 'createBranch' | 'switchBranch' | null;
 
-const BRANCH_FETCH_DEBOUNCE_MS = 300;
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
-
-const fieldClass = `h-8 w-full rounded-md border border-border-subtle bg-background px-2.5 text-xs text-foreground ${focusRingClass}`;
-
-const secondaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const primaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const destructiveButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const iconButtonClass = `inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
-
 function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
   return (
     (error instanceof GitHubApiError && error.code === 'not_found') ||
     /not found, or is inaccessible with your current PAT/i.test(formattedMessage)
   );
-}
-
-function extractConflictProjectId(error: unknown): string | null {
-  if (error && typeof error === 'object') {
-    const record = error as { existingProjectId?: unknown; conflictProjectId?: unknown };
-    if (typeof record.existingProjectId === 'string' && record.existingProjectId.trim()) {
-      return record.existingProjectId.trim();
-    }
-    if (typeof record.conflictProjectId === 'string' && record.conflictProjectId.trim()) {
-      return record.conflictProjectId.trim();
-    }
-  }
-  if (error instanceof Error) {
-    const exactMatch = /already bound to local project "([^"]+)"/i.exec(error.message);
-    if (exactMatch) return exactMatch[1];
-    const overlapMatch = /overlaps existing binding .* on project "([^"]+)"/i.exec(error.message);
-    if (overlapMatch) return overlapMatch[1];
-  }
-  return null;
-}
-
-function getWarnedSkippedFiles(skipped: readonly GitHubSkippedFile[]): GitHubSkippedFile[] {
-  return skipped.filter((entry) => entry.reason === 'lfs' || entry.reason === 'too-large');
-}
-
-function formatSkipReason(reason: GitHubSkippedFile['reason']): string {
-  return reason === 'lfs' ? 'LFS pointer' : '> 10 MB';
 }
 
 function formatPullSummary(result: GitHubPullResult): string {
@@ -172,7 +162,7 @@ export function GitHubProjectDialog({
   onCreateBranch,
   onSwitchBranch,
   onOpenExistingProject,
-}: GitHubProjectDialogProps): ReactElement | null {
+}: GitHubProjectDialogProps): ReactElement {
   const [activeTab, setActiveTab] = useState<ActiveTab>('repository');
 
   // Unbound Link form state
@@ -195,6 +185,7 @@ export function GitHubProjectDialog({
   const [targetBranch, setTargetBranch] = useState(binding?.branch ?? '');
   const [newBranchName, setNewBranchName] = useState('');
   const [pendingSwitchBranch, setPendingSwitchBranch] = useState<string | null>(null);
+  const [confirmUnlinkOpen, setConfirmUnlinkOpen] = useState(false);
   const [refreshedRemoteAhead, setRefreshedRemoteAhead] = useState<{
     key: string;
     value: boolean;
@@ -223,20 +214,20 @@ export function GitHubProjectDialog({
   const activeRawTreeTailRef = useRef<string | null>(null);
   const branchRef = useRef('');
   const commitMessageEditedRef = useRef(false);
-  const pendingSwitchBranchRef = useRef<string | null>(null);
 
   const urlInputRef = useRef<HTMLInputElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const commitInputRef = useRef<HTMLInputElement>(null);
   const newBranchInputRef = useRef<HTMLInputElement>(null);
-  const repositoryTabRef = useRef<HTMLButtonElement>(null);
-  const connectionTabRef = useRef<HTMLButtonElement>(null);
+  const unlinkTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelUnlinkRef = useRef<HTMLButtonElement>(null);
+  const cancelSwitchRef = useRef<HTMLButtonElement>(null);
+  const switchGuardFinalFocusRef = useRef<HTMLElement | null>(null);
 
   onCloseRef.current = onClose;
   onListReposRef.current = onListRepos;
   onListBranchesRef.current = onListBranches;
   branchRef.current = branch;
-  pendingSwitchBranchRef.current = pendingSwitchBranch;
   busyRef.current = pending !== null;
 
   const clearBranchDebounce = useCallback(() => {
@@ -246,11 +237,6 @@ export function GitHubProjectDialog({
     }
   }, []);
 
-  const titleId = useId();
-  const repositoryTabId = useId();
-  const connectionTabId = useId();
-  const repositoryPanelId = useId();
-  const connectionPanelId = useId();
   const urlId = useId();
   const searchId = useId();
   const ownerId = useId();
@@ -260,7 +246,6 @@ export function GitHubProjectDialog({
   const commitMessageId = useId();
   const switchBranchId = useId();
   const newBranchId = useId();
-  const switchGuardTitleId = useId();
 
   const localDiff = useMemo(
     () => (binding ? computeLocalGitHubDiff(project, binding) : null),
@@ -297,6 +282,7 @@ export function GitHubProjectDialog({
       setLoadingBranches(false);
       setNewBranchName('');
       setPendingSwitchBranch(null);
+      setConfirmUnlinkOpen(false);
       setRefreshedRemoteAhead(null);
       setPending(null);
       setAlert(null);
@@ -344,38 +330,6 @@ export function GitHubProjectDialog({
   useEffect(() => {
     setTargetBranch(boundBranch ?? '');
   }, [boundBranch]);
-
-  // Focus management on open/close
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (urlInputRef.current) {
-      urlInputRef.current.focus();
-    } else {
-      closeButtonRef.current?.focus();
-    }
-    return () => {
-      previous?.focus();
-    };
-  }, [open]);
-
-  // Escape closes dirty-switch guard first, then dialog
-  useEffect(() => {
-    if (!open) return;
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (busyRef.current) return;
-        if (pendingSwitchBranchRef.current !== null) {
-          setPendingSwitchBranch(null);
-          return;
-        }
-        onCloseRef.current();
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [open]);
 
   // Load repositories when unbound + connected
   useEffect(() => {
@@ -470,7 +424,15 @@ export function GitHubProjectDialog({
     return names;
   }, [branches, binding?.branch]);
 
-  if (!open) return null;
+  const unboundBranchItems = useMemo(
+    () => unboundBranchOptions.map((name) => ({ value: name, label: name })),
+    [unboundBranchOptions],
+  );
+
+  const boundBranchItems = useMemo(
+    () => boundBranchOptions.map((name) => ({ value: name, label: name })),
+    [boundBranchOptions],
+  );
 
   function fetchBranchesFor(
     targetOwner: string,
@@ -741,7 +703,8 @@ export function GitHubProjectDialog({
     });
   }
 
-  function handleUnlink() {
+  function handleConfirmUnlink() {
+    setConfirmUnlinkOpen(false);
     void runAction('unlink', async () => {
       await onUnlink();
       setStatus('Repository unlinked.');
@@ -769,6 +732,7 @@ export function GitHubProjectDialog({
     const nextBranch = targetBranch.trim();
     if (!nextBranch || nextBranch === binding.branch) return;
     if (localDiff.isDirty || localDiff.conflictFiles.length > 0) {
+      switchGuardFinalFocusRef.current = null;
       setPendingSwitchBranch(nextBranch);
       return;
     }
@@ -782,6 +746,7 @@ export function GitHubProjectDialog({
   function handleConfirmDiscardAndSwitch() {
     const nextBranch = pendingSwitchBranch;
     if (!nextBranch) return;
+    switchGuardFinalFocusRef.current = null;
     setPendingSwitchBranch(null);
     setSkippedWarnings([]);
     void runAction('switchBranch', async () => {
@@ -790,29 +755,6 @@ export function GitHubProjectDialog({
         commitMessageEditedRef.current = false;
       }
     });
-  }
-
-  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    const order: readonly ActiveTab[] = ['repository', 'connection'];
-    const currentIndex = order.indexOf(activeTab);
-    let nextTab: ActiveTab | null = null;
-    if (event.key === 'ArrowRight') {
-      nextTab = order[(currentIndex + 1) % order.length];
-    } else if (event.key === 'ArrowLeft') {
-      nextTab = order[(currentIndex - 1 + order.length) % order.length];
-    } else if (event.key === 'Home') {
-      nextTab = order[0];
-    } else if (event.key === 'End') {
-      nextTab = order[order.length - 1];
-    }
-    if (!nextTab) return;
-    event.preventDefault();
-    setActiveTab(nextTab);
-    if (nextTab === 'repository') {
-      repositoryTabRef.current?.focus();
-    } else {
-      connectionTabRef.current?.focus();
-    }
   }
 
   const busy = pending !== null;
@@ -828,846 +770,942 @@ export function GitHubProjectDialog({
     !commitMessage.trim();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close dialog"
-        tabIndex={-1}
-        disabled={busy}
-        onClick={() => {
-          if (!busy) onClose();
-        }}
-        className="fixed inset-0 bg-background/70"
-      />
-      <div
-        role="dialog"
+    <Dialog
+      open={open}
+      disablePointerDismissal={busy}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !busyRef.current) {
+          onCloseRef.current();
+        }
+      }}
+    >
+      <DialogContent
         aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+        showCloseButton={false}
+        initialFocus={binding === null ? urlInputRef : closeButtonRef}
+        className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg"
       >
-        <div className="flex items-start justify-between gap-3">
+        <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
-            <GitBranch size={20} className="shrink-0 text-accent-foreground" aria-hidden="true" />
+            <GitBranch className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 id={titleId} className="truncate text-sm font-semibold text-foreground">
-                GitHub repository
-              </h2>
-              <p className="truncate text-xs text-muted-foreground">{project.meta.name}</p>
+              <DialogTitle className="truncate">GitHub repository</DialogTitle>
+              <DialogDescription className="truncate text-xs">
+                {project.meta.name}
+              </DialogDescription>
             </div>
           </div>
-          <button
+          <Button
             ref={closeButtonRef}
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label="Close dialog"
             disabled={busy}
             onClick={() => {
               if (!busy) onClose();
             }}
-            className={iconButtonClass}
           >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+            <X aria-hidden="true" />
+          </Button>
+        </DialogHeader>
 
-        <div
-          role="tablist"
-          aria-label="GitHub repository sections"
-          className="mt-4 flex items-center gap-1 border-b border-border-subtle"
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === 'repository' || value === 'connection') {
+              setActiveTab(value);
+            }
+          }}
         >
-          <button
-            ref={repositoryTabRef}
-            id={repositoryTabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'repository'}
-            aria-controls={repositoryPanelId}
-            tabIndex={activeTab === 'repository' ? 0 : -1}
-            onClick={() => setActiveTab('repository')}
-            onKeyDown={handleTabKeyDown}
-            className={`cursor-pointer border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-              activeTab === 'repository'
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            } ${focusRingClass}`}
+          <TabsList
+            variant="line"
+            activateOnFocus
+            aria-label="GitHub repository sections"
+            className="w-full justify-start border-b border-border-subtle"
           >
-            Repository
-          </button>
-          <button
-            ref={connectionTabRef}
-            id={connectionTabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'connection'}
-            aria-controls={connectionPanelId}
-            tabIndex={activeTab === 'connection' ? 0 : -1}
-            onClick={() => setActiveTab('connection')}
-            onKeyDown={handleTabKeyDown}
-            className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-              activeTab === 'connection'
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            } ${focusRingClass}`}
-          >
-            <Key size={13} aria-hidden="true" />
-            <span>GitHub Connection</span>
-          </button>
-        </div>
+            <TabsTrigger value="repository" className="flex-none text-xs">
+              Repository
+            </TabsTrigger>
+            <TabsTrigger value="connection" className="flex-none text-xs">
+              <Key className="size-3.5" aria-hidden="true" />
+              GitHub Connection
+            </TabsTrigger>
+          </TabsList>
 
-        {activeTab === 'connection' ? (
-          <div
-            id={connectionPanelId}
-            role="tabpanel"
-            aria-labelledby={connectionTabId}
-            className="mt-4"
-          >
+          <TabsContent value="connection" className="pt-3">
             <GitHubConnectionForm
               config={connection}
               onSave={onSaveConnection}
               onTestToken={onTestToken}
               onDisconnect={onDisconnectConnection}
             />
-          </div>
-        ) : binding === null ? (
-          <div
-            id={repositoryPanelId}
-            role="tabpanel"
-            aria-labelledby={repositoryTabId}
-            className="mt-4 flex flex-col gap-3"
-          >
-            {!connection && (
-              <div className="flex items-start justify-between gap-2 rounded-md border border-border-subtle bg-primary p-2.5 text-xs leading-relaxed text-muted-foreground">
-                <p>
-                  No GitHub Connection configured. Public repositories can be linked in read-only
-                  mode; connect a PAT for private repos or pushing.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('connection')}
-                  className={`shrink-0 cursor-pointer text-xs font-medium text-accent-foreground hover:underline ${focusRingClass}`}
-                >
-                  Connect
-                </button>
-              </div>
-            )}
+          </TabsContent>
 
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-muted-foreground">
-                Link this Project to an existing GitHub repository.
-              </p>
-              <a
-                href="https://github.com/new"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-foreground hover:underline ${focusRingClass}`}
-              >
-                <span>Create new repo on GitHub</span>
-                <ArrowSquareOut size={12} aria-hidden="true" />
-              </a>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor={urlId} className="text-xs font-medium text-foreground">
-                GitHub URL or owner/repo
-              </label>
-              <input
-                ref={urlInputRef}
-                id={urlId}
-                type="text"
-                placeholder="https://github.com/owner/repo/tree/main/paper"
-                value={urlInput}
-                onChange={(event) => handleUrlChange(event.target.value)}
-                disabled={busy}
-                className={`${fieldClass} font-mono`}
-              />
-            </div>
-
-            {connection && (
-              <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-primary/60 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={searchId} className="text-xs font-medium text-foreground">
-                    Your repositories
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Refresh repositories"
-                    onClick={handleRefreshRepos}
-                    disabled={loadingRepos || busy}
-                    className={iconButtonClass}
-                  >
-                    <ArrowsClockwise size={13} aria-hidden="true" />
-                  </button>
-                </div>
-                <input
-                  id={searchId}
-                  type="search"
-                  aria-label="Search repositories"
-                  placeholder="Filter repositories..."
-                  value={repoQuery}
-                  onChange={(event) => setRepoQuery(event.target.value)}
-                  disabled={busy}
-                  className={fieldClass}
-                />
-                {reposError && (
-                  <p role="alert" className="text-xs text-destructive-foreground">
-                    {reposError}
-                  </p>
+          <TabsContent value="repository" className="flex flex-col gap-3 pt-3">
+            {binding === null ? (
+              <>
+                {!connection && (
+                  <Alert role="note" className="border-border-subtle bg-primary py-2.5">
+                    <AlertDescription className="flex items-start justify-between gap-3 text-xs leading-relaxed text-muted-foreground">
+                      <span>
+                        No GitHub Connection configured. Public repositories can be linked in
+                        read-only mode; connect a PAT for private repos or pushing.
+                      </span>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => setActiveTab('connection')}
+                        className="shrink-0 px-0"
+                      >
+                        Connect
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
                 )}
-                {loadingRepos ? (
-                  <p className="py-1 text-xs text-muted-foreground">Loading repositories...</p>
-                ) : filteredRepos.length === 0 ? (
-                  <p className="py-1 text-xs text-muted-foreground">No matching repositories.</p>
-                ) : (
-                  <ul className="max-h-32 overflow-y-auto rounded-md border border-border-subtle bg-background">
-                    {filteredRepos.map((item) => {
-                      const selected =
-                        item.owner.toLowerCase() === owner.toLowerCase() &&
-                        item.name.toLowerCase() === repo.toLowerCase();
-                      return (
-                        <li
-                          key={item.fullName}
-                          className="border-b border-border-subtle last:border-b-0"
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    Link this Project to an existing GitHub repository.
+                  </p>
+                  <a
+                    href="https://github.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
+                  >
+                    <span>Create new repo on GitHub</span>
+                    <ArrowSquareOut className="size-3" aria-hidden="true" />
+                  </a>
+                </div>
+
+                <FieldGroup className="gap-3">
+                  <Field className="gap-1.5">
+                    <FieldLabel htmlFor={urlId} className="text-xs font-medium">
+                      GitHub URL or owner/repo
+                    </FieldLabel>
+                    <Input
+                      ref={urlInputRef}
+                      id={urlId}
+                      type="text"
+                      placeholder="https://github.com/owner/repo/tree/main/paper"
+                      value={urlInput}
+                      onChange={(event) => handleUrlChange(event.target.value)}
+                      disabled={busy}
+                      className="h-8 font-mono text-xs"
+                    />
+                  </Field>
+
+                  {connection && (
+                    <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <FieldLabel htmlFor={searchId} className="text-xs font-medium">
+                          Your repositories
+                        </FieldLabel>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label="Refresh repositories"
+                          onClick={handleRefreshRepos}
+                          disabled={loadingRepos || busy}
                         >
-                          <button
-                            type="button"
-                            onClick={() => handleSelectRepo(item)}
-                            disabled={busy}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors duration-150 ${
-                              selected
-                                ? 'bg-secondary font-medium text-foreground'
-                                : 'text-foreground hover:bg-primary'
-                            } ${focusRingClass}`}
+                          <ArrowsClockwise
+                            className={loadingRepos ? 'animate-spin' : undefined}
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </div>
+                      <InputGroup className="h-8">
+                        <InputGroupAddon>
+                          <MagnifyingGlass aria-hidden="true" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          id={searchId}
+                          type="search"
+                          aria-label="Search repositories"
+                          placeholder="Filter repositories..."
+                          value={repoQuery}
+                          onChange={(event) => setRepoQuery(event.target.value)}
+                          disabled={busy}
+                          className="text-xs"
+                        />
+                      </InputGroup>
+                      {reposError && (
+                        <Alert variant="destructive" className="py-1.5">
+                          <AlertDescription className="text-xs text-destructive-foreground">
+                            {reposError}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                      {loadingRepos ? (
+                        <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                          <Spinner className="size-3.5" />
+                          <span>Loading repositories...</span>
+                        </div>
+                      ) : filteredRepos.length === 0 ? (
+                        <p className="py-1 text-xs text-muted-foreground">
+                          No matching repositories.
+                        </p>
+                      ) : (
+                        <ul className="max-h-32 overflow-y-auto rounded-lg border border-border-subtle bg-background">
+                          {filteredRepos.map((item) => {
+                            const selected =
+                              item.owner.toLowerCase() === owner.toLowerCase() &&
+                              item.name.toLowerCase() === repo.toLowerCase();
+                            return (
+                              <li
+                                key={item.fullName}
+                                className="border-b border-border-subtle last:border-b-0"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectRepo(item)}
+                                  disabled={busy}
+                                  className={
+                                    selected
+                                      ? 'flex w-full cursor-pointer items-center justify-between gap-2 bg-secondary px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                      : 'flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-foreground transition-colors duration-150 hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                  }
+                                >
+                                  <span className="truncate font-mono">{item.fullName}</span>
+                                  <Badge variant="outline" className="shrink-0 text-[11px]">
+                                    {item.private ? 'Private' : 'Public'}
+                                  </Badge>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={ownerId} className="text-xs font-medium">
+                        Owner
+                      </FieldLabel>
+                      <Input
+                        id={ownerId}
+                        type="text"
+                        value={owner}
+                        onChange={(event) => {
+                          clearBranchDebounce();
+                          activeRawTreeTailRef.current = null;
+                          setOwner(event.target.value);
+                        }}
+                        disabled={busy}
+                        className="h-8 font-mono text-xs"
+                      />
+                    </Field>
+                    <Field className="gap-1.5">
+                      <FieldLabel htmlFor={repoId} className="text-xs font-medium">
+                        Repository
+                      </FieldLabel>
+                      <Input
+                        id={repoId}
+                        type="text"
+                        value={repo}
+                        onChange={(event) => {
+                          clearBranchDebounce();
+                          activeRawTreeTailRef.current = null;
+                          setRepo(event.target.value);
+                        }}
+                        disabled={busy}
+                        className="h-8 font-mono text-xs"
+                      />
+                    </Field>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Field className="gap-1.5">
+                      <div className="flex h-6 items-center justify-between">
+                        <FieldLabel htmlFor={branchId} className="text-xs font-medium">
+                          Branch
+                        </FieldLabel>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label="Refresh branches"
+                          onClick={() => {
+                            clearBranchDebounce();
+                            fetchBranchesFor(owner, repo, null, branch || undefined, {
+                              bypassCache: true,
+                            });
+                          }}
+                          disabled={loadingBranches || busy || !owner.trim() || !repo.trim()}
+                        >
+                          <ArrowsClockwise
+                            className={loadingBranches ? 'animate-spin' : undefined}
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </div>
+                      {unboundBranchOptions.length > 0 ? (
+                        <Select
+                          items={unboundBranchItems}
+                          value={branch}
+                          onValueChange={(value) => {
+                            if (value !== null) {
+                              activeRawTreeTailRef.current = null;
+                              setBranch(value);
+                            }
+                          }}
+                          disabled={busy}
+                        >
+                          <SelectTrigger
+                            id={branchId}
+                            size="sm"
+                            className="w-full font-mono text-xs"
                           >
-                            <span className="truncate font-mono">{item.fullName}</span>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                              {item.private ? 'Private' : 'Public'}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            )}
+                            <SelectValue placeholder="Select branch" />
+                          </SelectTrigger>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              {unboundBranchOptions.map((name) => (
+                                <SelectItem key={name} value={name} className="font-mono text-xs">
+                                  {name}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          id={branchId}
+                          type="text"
+                          placeholder="main"
+                          value={branch}
+                          onChange={(event) => {
+                            activeRawTreeTailRef.current = null;
+                            setBranch(event.target.value);
+                          }}
+                          disabled={busy}
+                          className="h-8 font-mono text-xs"
+                        />
+                      )}
+                    </Field>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1">
-                <label htmlFor={ownerId} className="text-xs font-medium text-foreground">
-                  Owner
-                </label>
-                <input
-                  id={ownerId}
-                  type="text"
-                  value={owner}
-                  onChange={(event) => {
-                    clearBranchDebounce();
-                    activeRawTreeTailRef.current = null;
-                    setOwner(event.target.value);
-                  }}
-                  disabled={busy}
-                  className={`${fieldClass} font-mono`}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={repoId} className="text-xs font-medium text-foreground">
-                  Repository
-                </label>
-                <input
-                  id={repoId}
-                  type="text"
-                  value={repo}
-                  onChange={(event) => {
-                    clearBranchDebounce();
-                    activeRawTreeTailRef.current = null;
-                    setRepo(event.target.value);
-                  }}
-                  disabled={busy}
-                  className={`${fieldClass} font-mono`}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <label htmlFor={branchId} className="text-xs font-medium text-foreground">
-                    Branch
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Refresh branches"
-                    onClick={() => {
-                      clearBranchDebounce();
-                      fetchBranchesFor(owner, repo, null, branch || undefined, {
-                        bypassCache: true,
-                      });
-                    }}
-                    disabled={loadingBranches || busy || !owner.trim() || !repo.trim()}
-                    className={iconButtonClass}
-                  >
-                    <ArrowsClockwise size={12} aria-hidden="true" />
-                  </button>
-                </div>
-                {unboundBranchOptions.length > 0 ? (
-                  <select
-                    id={branchId}
-                    value={branch}
-                    onChange={(event) => {
-                      activeRawTreeTailRef.current = null;
-                      setBranch(event.target.value);
-                    }}
-                    disabled={busy}
-                    className={`${fieldClass} font-mono`}
-                  >
-                    {unboundBranchOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={branchId}
-                    type="text"
-                    placeholder="main"
-                    value={branch}
-                    onChange={(event) => {
-                      activeRawTreeTailRef.current = null;
-                      setBranch(event.target.value);
-                    }}
-                    disabled={busy}
-                    className={`${fieldClass} font-mono`}
-                  />
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor={basePathId}
-                  className="flex h-7 items-center text-xs font-medium text-foreground"
-                >
-                  Base Path
-                </label>
-                <input
-                  id={basePathId}
-                  type="text"
-                  placeholder="Optional subfolder (e.g. paper)"
-                  value={basePath}
-                  onChange={(event) => {
-                    activeRawTreeTailRef.current = null;
-                    setBasePath(event.target.value);
-                  }}
-                  disabled={busy}
-                  className={`${fieldClass} font-mono`}
-                />
-              </div>
-            </div>
-
-            {alert && (
-              <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5">
-                <p role="alert" className="text-xs text-destructive-foreground">
-                  {alert}
-                </p>
-                {conflictProjectId && onOpenExistingProject && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenExistingProject(conflictProjectId)}
-                    className={`${secondaryButtonClass} self-start`}
-                  >
-                    Open existing project
-                  </button>
-                )}
-                {showManagePatLink && connection && (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
-                    <a
-                      href={MANAGE_PAT_REPOS_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
-                    >
-                      <span>Manage PAT repositories on GitHub</span>
-                      <ArrowSquareOut size={12} aria-hidden="true" />
-                    </a>
-                    .
-                  </p>
-                )}
-              </div>
-            )}
-
-            {status && (
-              <p role="status" className="text-xs font-medium text-foreground">
-                {status}
-              </p>
-            )}
-
-            <div className="mt-1 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                className={secondaryButtonClass}
-              >
-                <X size={14} aria-hidden="true" />
-                <span>Close</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleLink}
-                disabled={busy}
-                className={primaryButtonClass}
-              >
-                <LinkSimple size={14} aria-hidden="true" />
-                <span>{pending === 'link' ? 'Linking...' : 'Link repository'}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            id={repositoryPanelId}
-            role="tabpanel"
-            aria-labelledby={repositoryTabId}
-            className="mt-4 flex flex-col gap-4"
-          >
-            {/* Bound summary */}
-            <div className="flex flex-col gap-2 rounded-md border border-border-subtle bg-primary p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-mono text-xs font-semibold text-foreground">
-                    {binding.owner}/{binding.repo}@{binding.branch}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Base Path:{' '}
-                    <span className="font-mono text-foreground">{binding.basePath || '/'}</span>
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleRefreshStatus}
-                    disabled={busy}
-                    className={secondaryButtonClass}
-                  >
-                    <ArrowsClockwise size={13} aria-hidden="true" />
-                    <span>Refresh status</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleUnlink}
-                    disabled={busy}
-                    className={destructiveButtonClass}
-                  >
-                    <LinkBreak size={13} aria-hidden="true" />
-                    <span>Unlink</span>
-                  </button>
-                </div>
-              </div>
-
-              {binding.lastCommitSha === null && (
-                <p className="text-xs text-muted-foreground">
-                  Empty repository — push your initial commit to initialize this branch.
-                </p>
-              )}
-            </div>
-
-            {effectiveRemoteAhead && (
-              <div
-                role="status"
-                className="flex items-center gap-2 rounded-md border border-warning-foreground/30 bg-primary px-3 py-2 text-xs text-warning-foreground"
-              >
-                <WarningCircle size={14} weight="fill" className="shrink-0" aria-hidden="true" />
-                <span>Remote ahead — Pull recommended before pushing.</span>
-              </div>
-            )}
-
-            {/* Pull section */}
-            <section className="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-background p-3">
-              <div className="min-w-0">
-                <h3 className="text-xs font-semibold text-foreground">Pull</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Retrieve remote changes and reconcile with local files.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handlePull}
-                disabled={busy}
-                className={secondaryButtonClass}
-              >
-                <ArrowDown size={13} aria-hidden="true" />
-                <span>{pending === 'pull' ? 'Pulling...' : 'Pull'}</span>
-              </button>
-            </section>
-
-            {/* Push section */}
-            <section className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-background p-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-foreground">Push</h3>
-                {localDiff && (
-                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {localDiff.dirtyCount} change{localDiff.dirtyCount === 1 ? '' : 's'}
-                  </span>
-                )}
-              </div>
-
-              {hasConflictCopies && localDiff && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive-foreground"
-                >
-                  <WarningCircle
-                    size={14}
-                    weight="fill"
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-col gap-1">
-                    <p>Resolve and remove Conflict Copy files before pushing:</p>
-                    <ul className="list-inside list-disc font-mono text-[11px]">
-                      {localDiff.conflictFiles.map((filePath) => (
-                        <li key={filePath}>{filePath}</li>
-                      ))}
-                    </ul>
+                    <Field className="gap-1.5">
+                      <FieldLabel
+                        htmlFor={basePathId}
+                        className="flex h-6 items-center text-xs font-medium"
+                      >
+                        Base Path
+                      </FieldLabel>
+                      <Input
+                        id={basePathId}
+                        type="text"
+                        placeholder="Optional subfolder (e.g. paper)"
+                        value={basePath}
+                        onChange={(event) => {
+                          activeRawTreeTailRef.current = null;
+                          setBasePath(event.target.value);
+                        }}
+                        disabled={busy}
+                        className="h-8 font-mono text-xs"
+                      />
+                    </Field>
                   </div>
-                </div>
-              )}
+                </FieldGroup>
 
-              {pushBlockedReadOnly && (
-                <div
-                  role="alert"
-                  className="flex items-start justify-between gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2 text-xs text-warning-foreground"
-                >
-                  <p>Read-only mode: connect a GitHub PAT to push changes.</p>
-                  <button
+                {alert && (
+                  <Alert variant="destructive" className="py-2.5">
+                    <WarningCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
+                      <p>{alert}</p>
+                      {conflictProjectId && onOpenExistingProject && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => onOpenExistingProject(conflictProjectId)}
+                          className="self-start bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                        >
+                          Open existing project
+                        </Button>
+                      )}
+                      {showManagePatLink && connection && (
+                        <p className="leading-relaxed text-muted-foreground">
+                          If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                          <a
+                            href={MANAGE_PAT_REPOS_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span>Manage PAT repositories on GitHub</span>
+                            <ArrowSquareOut className="size-3" aria-hidden="true" />
+                          </a>
+                          .
+                        </p>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {status && (
+                  <p role="status" className="text-xs font-medium text-foreground">
+                    {status}
+                  </p>
+                )}
+
+                <DialogFooter className="pt-1">
+                  <Button
                     type="button"
-                    onClick={() => setActiveTab('connection')}
-                    className={`shrink-0 cursor-pointer font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                    variant="outline"
+                    size="sm"
+                    onClick={onClose}
+                    disabled={busy}
+                    className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
-                    Connect
-                  </button>
-                </div>
-              )}
+                    <X data-icon="inline-start" aria-hidden="true" />
+                    <span>Close</span>
+                  </Button>
+                  <Button type="button" size="sm" onClick={handleLink} disabled={busy}>
+                    {pending === 'link' ? (
+                      <SpinnerGap
+                        data-icon="inline-start"
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <LinkSimple data-icon="inline-start" aria-hidden="true" />
+                    )}
+                    <span>{pending === 'link' ? 'Linking...' : 'Link repository'}</span>
+                  </Button>
+                </DialogFooter>
+              </>
+            ) : (
+              <>
+                {/* Bound summary */}
+                <div className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-primary p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-xs font-semibold text-foreground">
+                        {binding.owner}/{binding.repo}@{binding.branch}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Base Path:{' '}
+                        <span className="font-mono text-foreground">{binding.basePath || '/'}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={handleRefreshStatus}
+                        disabled={busy}
+                        className="h-7 rounded-md border-border-subtle bg-card px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:bg-card dark:hover:bg-secondary"
+                      >
+                        <ArrowsClockwise
+                          data-icon="inline-start"
+                          className={pending === 'refresh' ? 'animate-spin' : undefined}
+                          aria-hidden="true"
+                        />
+                        <span>Refresh status</span>
+                      </Button>
+                      <Button
+                        ref={unlinkTriggerRef}
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setConfirmUnlinkOpen(true)}
+                        disabled={busy}
+                        className="h-7 rounded-md border-border-subtle bg-card px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/10 dark:bg-card dark:hover:bg-destructive/10"
+                      >
+                        <LinkBreak data-icon="inline-start" aria-hidden="true" />
+                        <span>Unlink</span>
+                      </Button>
+                    </div>
+                  </div>
 
-              {localDiff && localDiff.skippedLocalFiles.length > 0 && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2 text-xs text-warning-foreground"
-                >
-                  <WarningCircle
-                    size={14}
-                    weight="fill"
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div className="flex flex-col gap-1">
-                    <p className="font-medium">
-                      Skipped {localDiff.skippedLocalFiles.length} local file
-                      {localDiff.skippedLocalFiles.length === 1 ? '' : 's'} (LFS pointer or &gt; 10
-                      MB):
+                  {binding.lastCommitSha === null && (
+                    <p className="text-xs text-muted-foreground">
+                      Empty repository — push your initial commit to initialize this branch.
                     </p>
-                    <ul className="list-inside list-disc space-y-0.5 font-mono text-[11px]">
-                      {localDiff.skippedLocalFiles.map((entry) => (
-                        <li key={entry.path}>
-                          {entry.path} ({formatSkipReason(entry.reason)})
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  )}
                 </div>
-              )}
 
-              {localDiff && !localDiff.isDirty ? (
-                <p className="text-xs text-muted-foreground">No local changes to push.</p>
-              ) : (
-                localDiff && (
-                  <div className="flex max-h-32 flex-col gap-2 overflow-y-auto rounded-md border border-border-subtle bg-card p-2 text-xs">
-                    {localDiff.added.length > 0 && (
-                      <div>
-                        <p className="text-[11px] font-medium text-accent-foreground">
-                          Added ({localDiff.added.length})
-                        </p>
-                        <ul className="mt-0.5 space-y-0.5 font-mono text-[11px] text-foreground">
-                          {localDiff.added.map((path) => (
-                            <li key={path}>{path}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {localDiff.modified.length > 0 && (
-                      <div>
-                        <p className="text-[11px] font-medium text-warning-foreground">
-                          Modified ({localDiff.modified.length})
-                        </p>
-                        <ul className="mt-0.5 space-y-0.5 font-mono text-[11px] text-foreground">
-                          {localDiff.modified.map((path) => (
-                            <li key={path}>{path}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                    {localDiff.deleted.length > 0 && (
-                      <div>
-                        <p className="text-[11px] font-medium text-destructive-foreground">
-                          Deleted ({localDiff.deleted.length})
-                        </p>
-                        <ul className="mt-0.5 space-y-0.5 font-mono text-[11px] text-foreground">
-                          {localDiff.deleted.map((path) => (
-                            <li key={path}>{path}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-                )
-              )}
-
-              <div className="flex flex-col gap-1">
-                <label htmlFor={commitMessageId} className="text-xs font-medium text-foreground">
-                  Commit message
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={commitInputRef}
-                    id={commitMessageId}
-                    type="text"
-                    placeholder="Describe your changes..."
-                    value={commitMessage}
-                    onChange={(event) => {
-                      commitMessageEditedRef.current = true;
-                      setCommitMessage(event.target.value);
-                    }}
-                    disabled={
-                      busy || !localDiff?.isDirty || hasConflictCopies || pushBlockedReadOnly
-                    }
-                    className={fieldClass}
-                  />
-                  <button
-                    type="button"
-                    onClick={handlePush}
-                    disabled={pushDisabled}
-                    className={primaryButtonClass}
+                {effectiveRemoteAhead && (
+                  <Alert
+                    role="status"
+                    className="border-warning-foreground/30 bg-primary py-2 text-warning-foreground"
                   >
-                    <ArrowUp size={13} aria-hidden="true" />
-                    <span>{pending === 'push' ? 'Pushing...' : 'Push'}</span>
-                  </button>
-                </div>
-              </div>
-            </section>
+                    <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                    <AlertDescription className="text-xs text-warning-foreground">
+                      Remote ahead — Pull recommended before pushing.
+                    </AlertDescription>
+                  </Alert>
+                )}
 
-            {/* Branches section */}
-            <section className="flex flex-col gap-2.5 rounded-md border border-border-subtle bg-background p-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-foreground">Branches</h3>
-                <button
-                  type="button"
-                  aria-label="Refresh branches"
-                  onClick={() =>
-                    fetchBranchesFor(binding.owner, binding.repo, null, binding.branch, {
-                      bypassCache: true,
-                    })
-                  }
-                  disabled={loadingBranches || busy}
-                  className={iconButtonClass}
-                >
-                  <ArrowsClockwise size={12} aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label htmlFor={switchBranchId} className="text-xs font-medium text-foreground">
-                  Switch branch
-                </label>
-                <div className="flex items-center gap-2">
-                  <select
-                    id={switchBranchId}
-                    value={targetBranch}
-                    onChange={(event) => setTargetBranch(event.target.value)}
+                {/* Pull section */}
+                <section className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-background p-3">
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-semibold text-foreground">Pull</h3>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Retrieve remote changes and reconcile with local files.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handlePull}
                     disabled={busy}
-                    className={`${fieldClass} font-mono`}
+                    className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
-                    {boundBranchOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={handleRequestSwitchBranch}
-                    disabled={busy || !targetBranch.trim() || targetBranch === binding.branch}
-                    className={secondaryButtonClass}
-                  >
-                    Switch branch
-                  </button>
-                </div>
-              </div>
+                    {pending === 'pull' ? (
+                      <SpinnerGap
+                        data-icon="inline-start"
+                        className="animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ArrowDown data-icon="inline-start" aria-hidden="true" />
+                    )}
+                    <span>{pending === 'pull' ? 'Pulling...' : 'Pull'}</span>
+                  </Button>
+                </section>
 
-              {pendingSwitchBranch && (
-                <div
-                  role="alertdialog"
-                  aria-labelledby={switchGuardTitleId}
-                  className="flex flex-col gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs"
-                >
-                  <p id={switchGuardTitleId} className="font-medium text-warning-foreground">
-                    Uncommitted local changes or Conflict Copy files exist. Choose how to proceed
-                    before switching to{' '}
-                    <span className="font-mono text-foreground">{pendingSwitchBranch}</span>:
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={hasConflictCopies || pushBlockedReadOnly}
-                      onClick={() => {
-                        setPendingSwitchBranch(null);
-                        setStatus('Review and Push your changes before switching branches.');
-                        commitInputRef.current?.focus();
-                      }}
-                      className={secondaryButtonClass}
-                    >
-                      Push first
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pushBlockedReadOnly || binding.lastCommitSha === null}
-                      onClick={() => {
-                        setPendingSwitchBranch(null);
-                        setStatus('Create a new branch to keep your uncommitted local changes.');
-                        newBranchInputRef.current?.focus();
-                      }}
-                      className={secondaryButtonClass}
-                    >
-                      Create new branch
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleConfirmDiscardAndSwitch}
-                      className={destructiveButtonClass}
-                    >
-                      Discard local changes &amp; switch
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPendingSwitchBranch(null)}
-                      className={secondaryButtonClass}
-                    >
-                      Cancel
-                    </button>
+                {/* Push section */}
+                <section className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-background p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold text-foreground">Push</h3>
+                    {localDiff && (
+                      <Badge
+                        variant="secondary"
+                        className="font-mono text-[11px] font-medium tabular-nums"
+                      >
+                        {localDiff.dirtyCount} change{localDiff.dirtyCount === 1 ? '' : 's'}
+                      </Badge>
+                    )}
                   </div>
-                </div>
-              )}
 
-              <div className="flex flex-col gap-1">
-                <label htmlFor={newBranchId} className="text-xs font-medium text-foreground">
-                  New branch name
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={newBranchInputRef}
-                    id={newBranchId}
-                    type="text"
-                    placeholder="feat/revision-2"
-                    value={newBranchName}
-                    onChange={(event) => setNewBranchName(event.target.value)}
-                    disabled={busy || connection === null || binding.lastCommitSha === null}
-                    className={`${fieldClass} font-mono`}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCreateBranch}
-                    disabled={
-                      busy ||
-                      connection === null ||
-                      binding.lastCommitSha === null ||
-                      !newBranchName.trim()
-                    }
-                    className={secondaryButtonClass}
-                  >
-                    <Plus size={13} aria-hidden="true" />
-                    <span>Create branch</span>
-                  </button>
-                </div>
-                {binding.lastCommitSha === null && (
-                  <p className="text-[11px] text-muted-foreground">
-                    Push an initial commit before creating a branch.
-                  </p>
-                )}
-              </div>
-            </section>
+                  {hasConflictCopies && localDiff && (
+                    <Alert variant="destructive" className="py-2">
+                      <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="flex flex-col gap-1 text-xs text-destructive-foreground">
+                        <p>Resolve and remove Conflict Copy files before pushing:</p>
+                        <ul className="list-inside list-disc font-mono text-[11px]">
+                          {localDiff.conflictFiles.map((filePath) => (
+                            <li key={filePath}>{filePath}</li>
+                          ))}
+                        </ul>
+                      </AlertDescription>
+                    </Alert>
+                  )}
 
-            {/* Shared feedback area */}
-            {alert && (
-              <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5">
-                <p role="alert" className="text-xs text-destructive-foreground">
-                  {alert}
-                </p>
-                {conflictProjectId && onOpenExistingProject && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenExistingProject(conflictProjectId)}
-                    className={`${secondaryButtonClass} self-start`}
-                  >
-                    Open existing project
-                  </button>
-                )}
-                {showManagePatLink && connection && (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
-                    <a
-                      href={MANAGE_PAT_REPOS_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                  {pushBlockedReadOnly && (
+                    <Alert
+                      role="alert"
+                      className="border-warning-foreground/30 bg-primary py-2 text-warning-foreground"
                     >
-                      <span>Manage PAT repositories on GitHub</span>
-                      <ArrowSquareOut size={12} aria-hidden="true" />
-                    </a>
-                    .
+                      <AlertDescription className="flex items-start justify-between gap-2 text-xs text-warning-foreground">
+                        <span>Read-only mode: connect a GitHub PAT to push changes.</span>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          onClick={() => setActiveTab('connection')}
+                          className="shrink-0 px-0"
+                        >
+                          Connect
+                        </Button>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {localDiff && localDiff.skippedLocalFiles.length > 0 && (
+                    <Alert
+                      role="status"
+                      className="border-warning-foreground/30 bg-primary py-2 text-warning-foreground"
+                    >
+                      <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                      <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
+                        <p className="font-medium">
+                          Skipped {localDiff.skippedLocalFiles.length} local file
+                          {localDiff.skippedLocalFiles.length === 1 ? '' : 's'} (LFS pointer or &gt;
+                          10 MB):
+                        </p>
+                        <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
+                          {localDiff.skippedLocalFiles.map((entry) => (
+                            <li key={entry.path}>
+                              {entry.path} ({formatSkipReason(entry.reason)})
+                            </li>
+                          ))}
+                        </ul>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+
+                  {localDiff && !localDiff.isDirty ? (
+                    <p className="text-xs text-muted-foreground">No local changes to push.</p>
+                  ) : (
+                    localDiff && (
+                      <div className="flex max-h-32 flex-col gap-2 overflow-y-auto rounded-lg border border-border-subtle bg-card p-2 text-xs">
+                        {localDiff.added.length > 0 && (
+                          <div>
+                            <p className="text-[11px] font-medium text-accent-foreground">
+                              Added ({localDiff.added.length})
+                            </p>
+                            <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
+                              {localDiff.added.map((path) => (
+                                <li key={path}>{path}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {localDiff.modified.length > 0 && (
+                          <div>
+                            <p className="text-[11px] font-medium text-warning-foreground">
+                              Modified ({localDiff.modified.length})
+                            </p>
+                            <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
+                              {localDiff.modified.map((path) => (
+                                <li key={path}>{path}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {localDiff.deleted.length > 0 && (
+                          <div>
+                            <p className="text-[11px] font-medium text-destructive-foreground">
+                              Deleted ({localDiff.deleted.length})
+                            </p>
+                            <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
+                              {localDiff.deleted.map((path) => (
+                                <li key={path}>{path}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  )}
+
+                  <Field className="gap-1.5">
+                    <FieldLabel htmlFor={commitMessageId} className="text-xs font-medium">
+                      Commit message
+                    </FieldLabel>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        ref={commitInputRef}
+                        id={commitMessageId}
+                        type="text"
+                        placeholder="Describe your changes..."
+                        value={commitMessage}
+                        onChange={(event) => {
+                          commitMessageEditedRef.current = true;
+                          setCommitMessage(event.target.value);
+                        }}
+                        disabled={
+                          busy || !localDiff?.isDirty || hasConflictCopies || pushBlockedReadOnly
+                        }
+                        className="h-8 text-xs"
+                      />
+                      <Button type="button" size="sm" onClick={handlePush} disabled={pushDisabled}>
+                        {pending === 'push' ? (
+                          <SpinnerGap
+                            data-icon="inline-start"
+                            className="animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ArrowUp data-icon="inline-start" aria-hidden="true" />
+                        )}
+                        <span>{pending === 'push' ? 'Pushing...' : 'Push'}</span>
+                      </Button>
+                    </div>
+                  </Field>
+                </section>
+
+                {/* Branches section */}
+                <section className="flex flex-col gap-2.5 rounded-xl border border-border-subtle bg-background p-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-foreground">Branches</h3>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Refresh branches"
+                      onClick={() =>
+                        fetchBranchesFor(binding.owner, binding.repo, null, binding.branch, {
+                          bypassCache: true,
+                        })
+                      }
+                      disabled={loadingBranches || busy}
+                    >
+                      <ArrowsClockwise
+                        className={loadingBranches ? 'animate-spin' : undefined}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </div>
+
+                  <Field className="gap-1.5">
+                    <FieldLabel htmlFor={switchBranchId} className="text-xs font-medium">
+                      Switch branch
+                    </FieldLabel>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        items={boundBranchItems}
+                        value={targetBranch}
+                        onValueChange={(value) => {
+                          if (value !== null) {
+                            setTargetBranch(value);
+                          }
+                        }}
+                        disabled={busy}
+                      >
+                        <SelectTrigger
+                          id={switchBranchId}
+                          size="sm"
+                          className="min-w-0 flex-1 font-mono text-xs"
+                        >
+                          <SelectValue placeholder="Select branch" />
+                        </SelectTrigger>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectGroup>
+                            {boundBranchOptions.map((name) => (
+                              <SelectItem key={name} value={name} className="font-mono text-xs">
+                                {name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleRequestSwitchBranch}
+                        disabled={busy || !targetBranch.trim() || targetBranch === binding.branch}
+                        className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                      >
+                        Switch branch
+                      </Button>
+                    </div>
+                  </Field>
+
+                  <Field className="gap-1.5">
+                    <FieldLabel htmlFor={newBranchId} className="text-xs font-medium">
+                      New branch name
+                    </FieldLabel>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        ref={newBranchInputRef}
+                        id={newBranchId}
+                        type="text"
+                        placeholder="feat/revision-2"
+                        value={newBranchName}
+                        onChange={(event) => setNewBranchName(event.target.value)}
+                        disabled={busy || connection === null || binding.lastCommitSha === null}
+                        className="h-8 font-mono text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleCreateBranch}
+                        disabled={
+                          busy ||
+                          connection === null ||
+                          binding.lastCommitSha === null ||
+                          !newBranchName.trim()
+                        }
+                        className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                      >
+                        <Plus data-icon="inline-start" aria-hidden="true" />
+                        <span>Create branch</span>
+                      </Button>
+                    </div>
+                    {binding.lastCommitSha === null && (
+                      <p className="text-[11px] text-muted-foreground">
+                        Push an initial commit before creating a branch.
+                      </p>
+                    )}
+                  </Field>
+                </section>
+
+                {/* Shared feedback area */}
+                {alert && (
+                  <Alert variant="destructive" className="py-2.5">
+                    <WarningCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
+                      <p>{alert}</p>
+                      {conflictProjectId && onOpenExistingProject && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => onOpenExistingProject(conflictProjectId)}
+                          className="self-start bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                        >
+                          Open existing project
+                        </Button>
+                      )}
+                      {showManagePatLink && connection && (
+                        <p className="leading-relaxed text-muted-foreground">
+                          If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                          <a
+                            href={MANAGE_PAT_REPOS_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <span>Manage PAT repositories on GitHub</span>
+                            <ArrowSquareOut className="size-3" aria-hidden="true" />
+                          </a>
+                          .
+                        </p>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {skippedWarnings.length > 0 && (
+                  <Alert
+                    role="status"
+                    className="border-warning-foreground/30 bg-primary py-2.5 text-warning-foreground"
+                  >
+                    <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                    <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
+                      <p className="font-medium">
+                        Skipped {skippedWarnings.length} file
+                        {skippedWarnings.length === 1 ? '' : 's'} (LFS pointer or &gt; 10 MB):
+                      </p>
+                      <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
+                        {skippedWarnings.map((entry) => (
+                          <li key={entry.path}>
+                            {entry.path} ({formatSkipReason(entry.reason)})
+                          </li>
+                        ))}
+                      </ul>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {pullWarning && (
+                  <p role="status" className="text-xs text-warning-foreground">
+                    {pullWarning}
                   </p>
                 )}
-              </div>
-            )}
 
-            {skippedWarnings.length > 0 && (
-              <div
-                role="status"
-                className="flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs text-warning-foreground"
-              >
-                <WarningCircle
-                  size={14}
-                  weight="fill"
-                  className="mt-0.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <div className="flex flex-col gap-1">
-                  <p className="font-medium">
-                    Skipped {skippedWarnings.length} file{skippedWarnings.length === 1 ? '' : 's'}{' '}
-                    (LFS pointer or &gt; 10 MB):
+                {status && (
+                  <p role="status" className="text-xs font-medium text-foreground">
+                    {status}
                   </p>
-                  <ul className="list-inside list-disc space-y-0.5 font-mono text-[11px]">
-                    {skippedWarnings.map((entry) => (
-                      <li key={entry.path}>
-                        {entry.path} ({formatSkipReason(entry.reason)})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
+                )}
+              </>
             )}
+          </TabsContent>
+        </Tabs>
 
-            {pullWarning && (
-              <p role="status" className="text-xs text-warning-foreground">
-                {pullWarning}
-              </p>
-            )}
+        {/* Risky branch switch guard */}
+        <AlertDialog
+          open={pendingSwitchBranch !== null}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setPendingSwitchBranch(null);
+          }}
+        >
+          <AlertDialogContent
+            aria-modal="true"
+            initialFocus={cancelSwitchRef}
+            finalFocus={() => switchGuardFinalFocusRef.current ?? true}
+            className="rounded-3xl"
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Uncommitted changes before switching</AlertDialogTitle>
+              <AlertDialogDescription>
+                Uncommitted local changes or Conflict Copy files exist. Choose how to proceed before
+                switching to{' '}
+                <span className="font-mono text-foreground">{pendingSwitchBranch ?? ''}</span>.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="flex-wrap sm:justify-start">
+              <AlertDialogCancel
+                ref={cancelSwitchRef}
+                onClick={() => {
+                  switchGuardFinalFocusRef.current = null;
+                }}
+                className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+              >
+                Cancel
+              </AlertDialogCancel>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={hasConflictCopies || pushBlockedReadOnly}
+                onClick={() => {
+                  switchGuardFinalFocusRef.current = commitInputRef.current;
+                  setPendingSwitchBranch(null);
+                  setStatus('Review and Push your changes before switching branches.');
+                }}
+                className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+              >
+                Push first
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={pushBlockedReadOnly || binding?.lastCommitSha === null}
+                onClick={() => {
+                  switchGuardFinalFocusRef.current = newBranchInputRef.current;
+                  setPendingSwitchBranch(null);
+                  setStatus('Create a new branch to keep your uncommitted local changes.');
+                }}
+                className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+              >
+                Create new branch
+              </Button>
+              <AlertDialogAction variant="destructive" onClick={handleConfirmDiscardAndSwitch}>
+                Discard local changes &amp; switch
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
-            {status && (
-              <p role="status" className="text-xs font-medium text-foreground">
-                {status}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+        {/* Unlink confirmation */}
+        <AlertDialog
+          open={confirmUnlinkOpen}
+          onOpenChange={(nextOpen) => setConfirmUnlinkOpen(nextOpen)}
+        >
+          <AlertDialogContent
+            aria-modal="true"
+            initialFocus={cancelUnlinkRef}
+            finalFocus={unlinkTriggerRef}
+            className="rounded-3xl"
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Unlink GitHub repository?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {binding
+                  ? `This stops syncing this project with ${binding.owner}/${binding.repo}@${binding.branch}. Your local files and the remote repository remain untouched.`
+                  : 'This removes the repository binding for this project.'}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                ref={cancelUnlinkRef}
+                className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+              >
+                Cancel
+              </AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={handleConfirmUnlink}>
+                <LinkBreak data-icon="inline-start" aria-hidden="true" />
+                <span>Unlink</span>
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 }

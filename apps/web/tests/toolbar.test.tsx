@@ -1,14 +1,37 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CompileStats } from '@texys/compiler-core';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { EditorCommandPalette } from '../src/components/EditorCommandPalette';
 import { SplitWorkspace } from '../src/components/SplitWorkspace';
 import { ToastProvider, useToast } from '../src/components/ToastProvider';
 import { Toolbar, type ToolbarProps } from '../src/components/Toolbar';
+import { Command, CommandDialog, CommandInput, CommandList } from '../src/components/ui/command';
 import type { ProjectMeta } from '../src/store/project-db';
+
+beforeAll(() => {
+  if (typeof window !== 'undefined' && !window.PointerEvent) {
+    Object.defineProperty(window, 'PointerEvent', {
+      configurable: true,
+      writable: true,
+      value: window.MouseEvent,
+    });
+  }
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+  if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
+    Element.prototype.scrollIntoView = () => {};
+  }
+});
 
 afterEach(() => {
   cleanup();
@@ -91,26 +114,41 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props } = renderToolbar();
 
-    const engineSelect = screen.getByLabelText('TeX engine') as HTMLSelectElement;
-    expect(engineSelect.value).toBe('pdflatex');
+    const engineTrigger = screen.getByRole('combobox', { name: 'TeX engine' });
+    expect(engineTrigger).toHaveTextContent('pdfLaTeX');
 
-    await user.selectOptions(engineSelect, 'xelatex');
+    await user.click(engineTrigger);
+    const xelatexOption = await screen.findByRole('option', { name: 'XeLaTeX' });
+    await user.click(xelatexOption);
     expect(props.onEngineChange).toHaveBeenCalledWith('xelatex');
   });
 
-  it('lists only .tex files in main file dropdown and marks active entrypoint', async () => {
+  it('lists only .tex files in main file combobox, supports search filtering, and marks active entrypoint', async () => {
     const user = userEvent.setup();
     const { props } = renderToolbar();
 
-    const mainSelect = screen.getByLabelText('Main TeX file') as HTMLSelectElement;
-    const optionValues = Array.from(mainSelect.options).map((option) => option.value);
+    const mainTrigger = screen.getByRole('combobox', { name: 'Main TeX file' });
+    expect(mainTrigger).toHaveTextContent('main.tex');
 
-    expect(optionValues).toEqual(['appendix.TEX', 'chapters/intro.tex', 'main.tex']);
-    expect(mainSelect.value).toBe('main.tex');
-    const selectedOption = mainSelect.selectedOptions[0];
-    expect(selectedOption.value).toBe('main.tex');
+    await user.click(mainTrigger);
+    const listbox = await screen.findByRole('listbox');
+    const options = within(listbox).getAllByRole('option');
+    expect(options.map((option) => option.textContent?.trim())).toEqual([
+      'appendix.TEX',
+      'chapters/intro.tex',
+      'main.tex',
+    ]);
+    const activeOption = options.find((option) => option.textContent?.trim() === 'main.tex');
+    expect(activeOption).toHaveAttribute('aria-selected', 'true');
 
-    await user.selectOptions(mainSelect, 'chapters/intro.tex');
+    const searchInput = screen.getByRole('combobox', { name: 'Search main TeX files' });
+    await user.type(searchInput, 'intro');
+    await waitFor(() => {
+      const filtered = within(screen.getByRole('listbox')).getAllByRole('option');
+      expect(filtered.map((option) => option.textContent?.trim())).toEqual(['chapters/intro.tex']);
+    });
+
+    await user.click(screen.getByRole('option', { name: 'chapters/intro.tex' }));
     expect(props.onMainFileChange).toHaveBeenCalledWith('chapters/intro.tex');
   });
 
@@ -171,6 +209,7 @@ describe('Toolbar', () => {
 
     rerender(<Toolbar {...props} compileStatus="warming" compileStage="Warming format..." />);
     expect(screen.getByRole('button', { name: 'Cancel compilation' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status')).toHaveLength(1);
     expect(screen.getByRole('status')).toHaveTextContent('Warming format...');
   });
 
@@ -182,7 +221,7 @@ describe('Toolbar', () => {
     expect(props.onCompile).toHaveBeenCalledWith(false);
 
     await user.click(screen.getByRole('button', { name: 'More compile options' }));
-    const menu = screen.getByRole('menu');
+    const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Force Full Rebuild' }));
     expect(props.onCompile).toHaveBeenCalledWith(true);
   });
@@ -208,33 +247,39 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props, container } = renderToolbar();
 
-    await user.selectOptions(screen.getByLabelText('Active project'), 'proj-2');
+    const projectTrigger = screen.getByRole('combobox', { name: 'Active project' });
+    expect(projectTrigger).toHaveTextContent('Quantum Notes');
+    await user.click(projectTrigger);
+    await user.click(await screen.findByRole('option', { name: 'XeLaTeX Resume' }));
     expect(props.onSelectProject).toHaveBeenCalledWith('proj-2');
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'New project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'New project' }));
     expect(props.onCreateProject).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Rename project' }));
-    const nameInput = screen.getByLabelText('Project name');
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename project' }));
+    const renameDialog = await screen.findByRole('dialog');
+    const nameInput = within(renameDialog).getByLabelText('Project name');
     await user.clear(nameInput);
     await user.type(nameInput, 'Thesis Draft{Enter}');
     expect(props.onRenameProject).toHaveBeenCalledWith('Thesis Draft');
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Export .zip' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export .zip' }));
     expect(props.onExportZip).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
     expect(props.onDeleteProject).not.toHaveBeenCalled();
 
-    const confirmDialog = screen.getByRole('alertdialog');
+    const confirmDialog = await screen.findByRole('alertdialog');
     expect(confirmDialog).toHaveTextContent('Quantum Notes');
     await user.click(within(confirmDialog).getByRole('button', { name: 'Delete project' }));
     expect(props.onDeleteProject).toHaveBeenCalledWith('proj-1');
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
 
     const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput).not.toBeNull();
@@ -251,10 +296,10 @@ describe('Toolbar', () => {
 
     const menuTrigger = screen.getByRole('button', { name: 'Project actions' });
     await user.click(menuTrigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
 
     expect(props.onDeleteProject).not.toHaveBeenCalled();
-    const dialog = screen.getByRole('alertdialog');
+    const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     const labelledBy = dialog.getAttribute('aria-labelledby');
     const describedBy = dialog.getAttribute('aria-describedby');
@@ -267,24 +312,34 @@ describe('Toolbar', () => {
     );
 
     const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
-    expect(cancelBtn).toHaveFocus();
+    await waitFor(() => {
+      expect(cancelBtn).toHaveFocus();
+    });
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
     expect(props.onDeleteProject).not.toHaveBeenCalled();
-    expect(menuTrigger).toHaveFocus();
+    await waitFor(() => {
+      expect(menuTrigger).toHaveFocus();
+    });
 
     await user.click(menuTrigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
     await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }),
     );
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    });
     expect(props.onDeleteProject).not.toHaveBeenCalled();
-    expect(menuTrigger).toHaveFocus();
+    await waitFor(() => {
+      expect(menuTrigger).toHaveFocus();
+    });
 
     await user.click(menuTrigger);
-    await user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
-    const confirmBtn = within(screen.getByRole('alertdialog')).getByRole('button', {
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete project' }));
+    const confirmBtn = within(await screen.findByRole('alertdialog')).getByRole('button', {
       name: 'Delete project',
     });
     expect(confirmBtn).toHaveClass('bg-destructive', 'text-on-destructive', 'focus-visible:ring-2');
@@ -293,18 +348,27 @@ describe('Toolbar', () => {
     expect(props.onDeleteProject).toHaveBeenCalledWith('proj-1');
   });
 
-  it('keeps destructive menu item free of conflicting default Tailwind v4 tone classes', async () => {
+  it('keeps destructive menu item styled with destructive tone tokens', async () => {
     const user = userEvent.setup();
     renderToolbar();
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    const defaultItem = screen.getByRole('menuitem', { name: 'New project' });
-    expect(defaultItem).toHaveClass('text-foreground', 'hover:bg-secondary');
+    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete project' });
+    expect(deleteItem).toHaveAttribute('data-variant', 'destructive');
+    expect(deleteItem).toHaveClass('data-[variant=destructive]:text-destructive-foreground');
+  });
 
-    const deleteItem = screen.getByRole('menuitem', { name: 'Delete project' });
-    expect(deleteItem).toHaveClass('text-destructive-foreground', 'hover:bg-destructive/10');
-    expect(deleteItem).not.toHaveClass('text-foreground');
-    expect(deleteItem).not.toHaveClass('hover:bg-secondary');
+  it('renders Command palette trigger button only when onOpenCommandPalette is provided', async () => {
+    const user = userEvent.setup();
+    const onOpenCommandPalette = vi.fn();
+    const { rerender, props } = renderToolbar({ onOpenCommandPalette });
+
+    const cmdBtn = screen.getByRole('button', { name: 'Command palette' });
+    await user.click(cmdBtn);
+    expect(onOpenCommandPalette).toHaveBeenCalledTimes(1);
+
+    rerender(<Toolbar {...props} onOpenCommandPalette={undefined} />);
+    expect(screen.queryByRole('button', { name: 'Command palette' })).not.toBeInTheDocument();
   });
 
   it('renders brand wordmark as clickable button only when onBrandClick is provided', async () => {
@@ -318,7 +382,13 @@ describe('Toolbar', () => {
 
     rerender(<Toolbar {...props} onBrandClick={undefined} />);
     expect(screen.queryByRole('button', { name: 'TeXys' })).not.toBeInTheDocument();
-    expect(screen.getByText('TeXys')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.getAttribute('data-wordmark-variant') === 'navbar' &&
+          element.textContent === 'TeXys',
+      ),
+    ).toBeInTheDocument();
 
     const githubLink = screen.getByRole('link', { name: 'View source on GitHub' });
     expect(githubLink).toHaveAttribute('href', 'https://github.com/dhitshine/texys');
@@ -339,7 +409,14 @@ describe('Toolbar', () => {
     });
 
     const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
-    expect(syncBtn).toHaveAttribute('title', 'Cloud sync: synced');
+    expect(syncBtn).not.toHaveAttribute('title');
+    await user.hover(syncBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Cloud sync: synced',
+      );
+    });
+    await user.unhover(syncBtn);
     await user.click(syncBtn);
     expect(onOpenSync).toHaveBeenCalledTimes(1);
 
@@ -363,13 +440,18 @@ describe('Toolbar', () => {
     });
 
     const projectsBtn = screen.getByRole('button', { name: 'All projects' });
+    expect(projectsBtn).not.toHaveAttribute('title');
     await user.click(projectsBtn);
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
 
-    expect(screen.getByRole('button', { name: 'Cloud sync' })).toHaveAttribute(
-      'title',
-      'Cloud sync (alice): synced',
-    );
+    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    expect(syncBtn).not.toHaveAttribute('title');
+    await user.hover(syncBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Cloud sync (alice): synced',
+      );
+    });
   });
 
   it('renders GitHub repository button distinct from OSS link with binding tooltip and status dot', async () => {
@@ -395,12 +477,21 @@ describe('Toolbar', () => {
     const sourceLink = screen.getByRole('link', { name: 'View source on GitHub' });
     const repoBtn = screen.getByRole('button', { name: 'GitHub repository' });
     expect(sourceLink).toHaveAttribute('href', 'https://github.com/dhitshine/texys');
+    expect(sourceLink).not.toHaveAttribute('title');
     expect(repoBtn).not.toBe(sourceLink);
-    expect(repoBtn).toHaveAttribute('title', 'Connect to GitHub');
+    expect(repoBtn).not.toHaveAttribute('title');
+    await user.hover(repoBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'Connect to GitHub',
+      );
+    });
+    await user.unhover(repoBtn);
     expect(repoBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
 
     await user.click(repoBtn);
     expect(onOpenGitHub).toHaveBeenCalledTimes(1);
+    await user.unhover(repoBtn);
 
     rerender(
       <Toolbar
@@ -411,7 +502,13 @@ describe('Toolbar', () => {
       />,
     );
     const dirtyBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(dirtyBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(dirtyBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(dirtyBtn);
     expect(dirtyBtn.querySelector('.bg-ring')).not.toBeNull();
 
     rerender(
@@ -423,7 +520,13 @@ describe('Toolbar', () => {
       />,
     );
     const aheadBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(aheadBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(aheadBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(aheadBtn);
     expect(aheadBtn.querySelector('.bg-ring')).not.toBeNull();
 
     rerender(
@@ -435,7 +538,13 @@ describe('Toolbar', () => {
       />,
     );
     const conflictBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(conflictBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(conflictBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(conflictBtn);
     expect(conflictBtn.querySelector('.bg-warning-foreground')).not.toBeNull();
 
     rerender(
@@ -447,7 +556,13 @@ describe('Toolbar', () => {
       />,
     );
     const idleBtn = screen.getByRole('button', { name: 'GitHub repository' });
-    expect(idleBtn.getAttribute('title')).toContain('alice/thesis@feat/intro');
+    await user.hover(idleBtn);
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
+        'alice/thesis@feat/intro',
+      );
+    });
+    await user.unhover(idleBtn);
     expect(idleBtn.querySelector('.bg-ring, .bg-warning-foreground')).toBeNull();
 
     rerender(<Toolbar {...props} onOpenGitHub={undefined} />);
@@ -564,6 +679,65 @@ describe('SplitWorkspace', () => {
 
     fireEvent.doubleClick(rightHandle);
     expect(rightHandle).toHaveAttribute('aria-valuenow', '440');
+  });
+
+  it('disables width transitions while dragging a separator and keeps them enabled when idle', async () => {
+    const user = userEvent.setup();
+    render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    const dispatchPointer = (
+      target: Element,
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      init: { button?: number; clientX: number; pointerId: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: init.button ?? 0,
+        clientX: init.clientX,
+      });
+      Object.defineProperty(event, 'pointerId', { value: init.pointerId });
+      fireEvent(target, event);
+    };
+
+    const leftPane = screen.getByRole('complementary', { name: 'Project files' });
+    const rightPane = screen.getByRole('region', { name: 'PDF preview' });
+    const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+
+    expect(leftPane.className).toContain('transition-[width]');
+    expect(rightPane.className).toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointerdown', { button: 0, clientX: 220, pointerId: 1 });
+    expect(leftPane.className).not.toContain('transition-[width]');
+    expect(rightPane.className).not.toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointermove', { clientX: 260, pointerId: 1 });
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '260');
+    expect(leftPane.className).not.toContain('transition-[width]');
+
+    dispatchPointer(leftHandle, 'pointerup', { clientX: 260, pointerId: 1 });
+    expect(leftPane.className).toContain('transition-[width]');
+    expect(rightPane.className).toContain('transition-[width]');
+
+    leftHandle.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '276');
+    expect(leftPane.className).toContain('transition-[width]');
+
+    fireEvent.doubleClick(leftHandle);
+    expect(leftHandle).toHaveAttribute('aria-valuenow', '220');
   });
 });
 
@@ -821,5 +995,387 @@ describe('Design tokens WCAG AA contrast', () => {
         expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+function collectSourceFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectSourceFiles(fullPath));
+    } else if (entry.isFile() && /\.(?:ts|tsx)$/.test(entry.name)) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
+
+describe('shadcn/ui semantic token collision guard', () => {
+  it('never pairs bg-accent with text-accent-foreground on any line or variant string in src/components/ui', () => {
+    const uiDir = resolve(process.cwd(), 'src/components/ui');
+    expect(existsSync(uiDir), 'src/components/ui directory must exist').toBe(true);
+    const files = collectSourceFiles(uiDir);
+    expect(files.length, 'src/components/ui must contain component files').toBeGreaterThan(0);
+
+    const bgAccentPattern = /(?<![\w-])(?:[\w./[\]:-]+:)?bg-accent(?:\/[\w.[\]-]+)?(?![\w-])/;
+    const textAccentFgPattern =
+      /(?<![\w-])(?:[\w./[\]:-]+:)?text-accent-foreground(?:\/[\w.[\]-]+)?(?![\w-])/;
+    const stringLiteralPattern =
+      /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
+
+    const violations: string[] = [];
+
+    for (const file of files) {
+      const content = readFileSync(file, 'utf8');
+      const rel = relative(process.cwd(), file);
+
+      content.split(/\r?\n/).forEach((line, index) => {
+        if (bgAccentPattern.test(line) && textAccentFgPattern.test(line)) {
+          violations.push(`${rel}:${index + 1}: ${line.trim()}`);
+        }
+      });
+
+      for (const match of content.matchAll(stringLiteralPattern)) {
+        const literal = match[1] ?? match[2] ?? match[3] ?? '';
+        if (bgAccentPattern.test(literal) && textAccentFgPattern.test(literal)) {
+          const lineNo = content.slice(0, match.index ?? 0).split(/\r?\n/).length;
+          violations.push(
+            `${rel}:${lineNo}: string literal ${literal.replace(/\s+/g, ' ').trim()}`,
+          );
+        }
+      }
+    }
+
+    expect(
+      violations,
+      `Found bg-accent + text-accent-foreground collisions:\n${violations.join('\n')}`,
+    ).toEqual([]);
+  });
+});
+
+function renderCommandPalette(
+  overrides: Partial<ComponentProps<typeof EditorCommandPalette>> = {},
+) {
+  const props: ComponentProps<typeof EditorCommandPalette> = {
+    open: true,
+    onOpenChange: vi.fn(),
+    files: ['main.tex', 'chapters/intro.tex', 'refs.bib'],
+    projects: sampleProjects,
+    activeProjectId: 'proj-1',
+    engine: 'pdflatex',
+    theme: 'dark',
+    onSelectFile: vi.fn(),
+    onSelectProject: vi.fn(),
+    onEngineChange: vi.fn(),
+    onCompile: vi.fn(),
+    onJumpToPdf: vi.fn(),
+    onOpenGitHub: vi.fn(),
+    onOpenSync: vi.fn(),
+    onToggleDiagnostics: vi.fn(),
+    onToggleTheme: vi.fn(),
+    onNavigate: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<EditorCommandPalette {...props} />), props };
+}
+
+describe('CommandDialog accessibility', () => {
+  it('renders DialogHeader inside the modal dialog popup with aria-modal="true"', async () => {
+    render(
+      <CommandDialog open onOpenChange={vi.fn()} title="Command Palette">
+        <Command>
+          <CommandInput placeholder="Type a command..." />
+          <CommandList />
+        </Command>
+      </CommandDialog>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Command Palette' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.querySelector('[data-slot="dialog-header"]')).not.toBeNull();
+    expect(within(dialog).getByText('Command Palette')).toBeInTheDocument();
+  });
+});
+
+describe('EditorCommandPalette', () => {
+  it('renders commands, filters files and actions, emits zero emojis, and invokes callbacks on selection', async () => {
+    const user = userEvent.setup();
+    const { props } = renderCommandPalette();
+
+    const dialog = await screen.findByRole('dialog', { name: /Command palette/i });
+    expect(EMOJI_REGEX.test(dialog.textContent ?? '')).toBe(false);
+
+    const searchInput = within(dialog).getByRole('combobox');
+    await user.type(searchInput, 'intro.tex');
+    const fileItem = await within(dialog).findByRole('option', { name: /chapters\/intro\.tex/i });
+    await user.click(fileItem);
+    expect(props.onSelectFile).toHaveBeenCalledWith('chapters/intro.tex');
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('invokes compile, rebuild, sync, GitHub, diagnostics, engine, project, theme, and navigation commands', async () => {
+    const user = userEvent.setup();
+    const { props } = renderCommandPalette();
+
+    const run = async (query: string, optionLabel: RegExp) => {
+      const dialog = await screen.findByRole('dialog');
+      const input = within(dialog).getByRole('combobox');
+      await user.clear(input);
+      await user.type(input, query);
+      await user.click(await within(dialog).findByRole('option', { name: optionLabel }));
+    };
+
+    await run('Force full rebuild', /Force full rebuild/i);
+    expect(props.onCompile).toHaveBeenCalledWith(true);
+
+    await run('Compile document', /Compile document/i);
+    expect(props.onCompile).toHaveBeenCalledWith(false);
+
+    await run('Jump to PDF', /Jump to PDF/i);
+    expect(props.onJumpToPdf).toHaveBeenCalledTimes(1);
+
+    await run('WebDAV', /WebDAV sync/i);
+    expect(props.onOpenSync).toHaveBeenCalledTimes(1);
+
+    await run('GitHub', /GitHub repository/i);
+    expect(props.onOpenGitHub).toHaveBeenCalledTimes(1);
+
+    await run('diagnostics', /Toggle diagnostics/i);
+    expect(props.onToggleDiagnostics).toHaveBeenCalledTimes(1);
+
+    await run('XeLaTeX', /Switch engine to XeLaTeX/i);
+    expect(props.onEngineChange).toHaveBeenCalledWith('xelatex');
+
+    await run('Resume', /XeLaTeX Resume/i);
+    expect(props.onSelectProject).toHaveBeenCalledWith('proj-2');
+
+    await run('light theme', /Switch to light theme/i);
+    expect(props.onToggleTheme).toHaveBeenCalledTimes(1);
+
+    await run('Collaboration guide', /Collaboration guide/i);
+    expect(props.onNavigate).toHaveBeenCalledWith('/guide');
+  });
+
+  it('handles Ctrl/Cmd+K toggle, ignores Ctrl/Cmd+J and Ctrl/Cmd +/-/0, and closes on Escape', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    render(
+      <div>
+        <input aria-label="Editor focus target" />
+        <EditorCommandPalette
+          open={false}
+          onOpenChange={onOpenChange}
+          files={['main.tex']}
+          projects={sampleProjects}
+          activeProjectId="proj-1"
+          engine="pdflatex"
+          theme="dark"
+          onSelectFile={vi.fn()}
+          onSelectProject={vi.fn()}
+          onEngineChange={vi.fn()}
+          onCompile={vi.fn()}
+          onJumpToPdf={vi.fn()}
+          onOpenGitHub={vi.fn()}
+          onOpenSync={vi.fn()}
+          onToggleDiagnostics={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </div>,
+    );
+
+    const target = screen.getByLabelText('Editor focus target');
+    target.focus();
+
+    for (const [key, init] of [
+      ['j', { ctrlKey: true }],
+      ['j', { metaKey: true }],
+      ['+', { ctrlKey: true }],
+      ['=', { metaKey: true }],
+      ['-', { ctrlKey: true }],
+      ['0', { metaKey: true }],
+    ] as const) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented, `${key} should not be intercepted`).toBe(false);
+    }
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    const ctrlK = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(ctrlK);
+    expect(ctrlK.defaultPrevented).toBe(true);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+
+    onOpenChange.mockClear();
+    const cmdK = new KeyboardEvent('keydown', {
+      key: 'k',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(cmdK);
+    expect(cmdK.defaultPrevented).toBe(true);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+
+    cleanup();
+    const { props } = renderCommandPalette({ open: true });
+    await screen.findByRole('dialog');
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(props.onOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('ignores Ctrl/Cmd+K during repeat, IME composition, or when a dialog or alertdialog is open', () => {
+    const onOpenChange = vi.fn();
+    render(
+      <div>
+        <div role="dialog" aria-label="Existing modal" />
+        <EditorCommandPalette
+          open={false}
+          onOpenChange={onOpenChange}
+          files={['main.tex']}
+          projects={sampleProjects}
+          activeProjectId="proj-1"
+          engine="pdflatex"
+          theme="dark"
+          onSelectFile={vi.fn()}
+          onSelectProject={vi.fn()}
+          onEngineChange={vi.fn()}
+          onCompile={vi.fn()}
+          onJumpToPdf={vi.fn()}
+          onOpenGitHub={vi.fn()}
+          onOpenSync={vi.fn()}
+          onToggleDiagnostics={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </div>,
+    );
+
+    const dialogBlockedEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(dialogBlockedEvent);
+    expect(dialogBlockedEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    cleanup();
+    render(
+      <div>
+        <div role="alertdialog" aria-label="Existing confirmation" />
+        <EditorCommandPalette
+          open={false}
+          onOpenChange={onOpenChange}
+          files={['main.tex']}
+          projects={sampleProjects}
+          activeProjectId="proj-1"
+          engine="pdflatex"
+          theme="dark"
+          onSelectFile={vi.fn()}
+          onSelectProject={vi.fn()}
+          onEngineChange={vi.fn()}
+          onCompile={vi.fn()}
+          onJumpToPdf={vi.fn()}
+          onOpenGitHub={vi.fn()}
+          onOpenSync={vi.fn()}
+          onToggleDiagnostics={vi.fn()}
+          onToggleTheme={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </div>,
+    );
+
+    const alertDialogBlockedEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(alertDialogBlockedEvent);
+    expect(alertDialogBlockedEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    cleanup();
+    renderCommandPalette({ open: false, onOpenChange });
+
+    const repeatEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(repeatEvent);
+    expect(repeatEvent.defaultPrevented).toBe(false);
+
+    const composingEvent = new KeyboardEvent('keydown', {
+      key: 'k',
+      ctrlKey: true,
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(composingEvent);
+    expect(composingEvent.defaultPrevented).toBe(false);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps ToastProvider, Toolbar, EditorCommandPalette, and FileTree free of raw hex literals', () => {
+    const hexPattern = /#[0-9a-fA-F]{3,8}\b/;
+    for (const relPath of [
+      'src/components/ToastProvider.tsx',
+      'src/components/Toolbar.tsx',
+      'src/components/EditorCommandPalette.tsx',
+      'src/components/FileTree.tsx',
+    ]) {
+      const source = readFileSync(resolve(process.cwd(), relPath), 'utf8');
+      expect(hexPattern.test(source), `${relPath} must not contain raw hex literals`).toBe(false);
+    }
+  });
+
+  it('disambiguates duplicate project display names by id inside cmdk', async () => {
+    const user = userEvent.setup();
+    const duplicateProjects: ProjectMeta[] = [
+      {
+        id: 'proj-alpha',
+        name: 'Shared Draft',
+        engine: 'pdflatex',
+        mainFile: 'main.tex',
+        autoCompile: true,
+        createdAt: 1000,
+        updatedAt: 2000,
+      },
+      {
+        id: 'proj-beta',
+        name: 'Shared Draft',
+        engine: 'xelatex',
+        mainFile: 'main.tex',
+        autoCompile: false,
+        createdAt: 1500,
+        updatedAt: 2500,
+      },
+    ];
+    const { props } = renderCommandPalette({
+      projects: duplicateProjects,
+      activeProjectId: 'proj-alpha',
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    const options = within(dialog).getAllByRole('option', { name: /Shared Draft/i });
+    expect(options).toHaveLength(2);
+
+    await user.click(options[1]);
+    expect(props.onSelectProject).toHaveBeenCalledWith('proj-beta');
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 });

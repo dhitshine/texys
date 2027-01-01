@@ -29,6 +29,23 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Field, FieldError } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import type { ProjectFileEntry } from '../store/project-db';
 
 export interface UploadedFileItem {
@@ -141,9 +158,9 @@ const rowActionBaseClass = `inline-flex h-6 w-6 shrink-0 cursor-pointer items-ce
 
 const rowActionDefaultClass = `${rowActionBaseClass} hover:bg-secondary hover:text-foreground`;
 
-const rowActionAccentClass = `${rowActionBaseClass} hover:bg-accent/15 hover:text-accent-foreground`;
+const rowActionAccentClass = `${rowActionBaseClass} hover:bg-card hover:text-accent-foreground`;
 
-const rowActionDestructiveClass = `${rowActionBaseClass} hover:bg-destructive/10 hover:text-destructive-foreground`;
+const rowActionDestructiveClass = `${rowActionBaseClass} hover:bg-card hover:text-destructive-foreground`;
 
 function getExtension(path: string): string {
   const slashIdx = path.lastIndexOf('/');
@@ -504,8 +521,6 @@ export function FileTree({
   const lastFocusRef = useRef<HTMLElement | null>(null);
 
   const inlineErrorId = useId();
-  const deleteTitleId = useId();
-  const deleteDescId = useId();
 
   const filePaths = useMemo(() => Object.keys(files), [files]);
   const folderPaths = useMemo(
@@ -535,26 +550,6 @@ export function FileTree({
       input.setSelectionRange(len, len);
     }
   }, [inlineFocusKey]);
-
-  useEffect(() => {
-    if (!deleteDialog) return;
-    cancelDeleteBtnRef.current?.focus();
-
-    function handleEscape(event: globalThis.KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setDeleteDialog(null);
-        const prev = lastFocusRef.current;
-        lastFocusRef.current = null;
-        if (prev?.isConnected) {
-          prev.focus();
-        }
-      }
-    }
-
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [deleteDialog]);
 
   function expandFolderAndAncestors(folderPath: string) {
     setCollapsedFolders((prev) => {
@@ -720,11 +715,6 @@ export function FileTree({
 
   function closeDeleteDialog() {
     setDeleteDialog(null);
-    const prev = lastFocusRef.current;
-    lastFocusRef.current = null;
-    if (prev?.isConnected) {
-      prev.focus();
-    }
   }
 
   function confirmDelete() {
@@ -904,58 +894,67 @@ export function FileTree({
     return (
       <form
         onSubmit={handleInlineSubmit}
-        className="flex flex-col gap-1 border-b border-border-subtle bg-primary/60 px-2.5 py-2"
+        className="border-b border-border-subtle bg-primary/60 px-2.5 py-2"
       >
-        <div className="flex items-center gap-1">
-          <input
-            ref={inlineInputRef}
-            type="text"
-            aria-label={ariaLabel}
-            aria-invalid={inlineForm.error ? 'true' : undefined}
-            aria-describedby={inlineForm.error ? inlineErrorId : undefined}
-            placeholder={placeholder}
-            value={inlineForm.draft}
-            onChange={(event) =>
-              setInlineForm((prev) =>
-                prev ? { ...prev, draft: event.target.value, error: null } : null,
-              )
-            }
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                setInlineForm(null);
+        <Field data-invalid={Boolean(inlineForm.error)} className="gap-1">
+          <div className="flex items-center gap-1">
+            <Input
+              ref={inlineInputRef}
+              type="text"
+              aria-label={ariaLabel}
+              aria-invalid={inlineForm.error ? 'true' : undefined}
+              aria-describedby={inlineForm.error ? inlineErrorId : undefined}
+              placeholder={placeholder}
+              value={inlineForm.draft}
+              onChange={(event) =>
+                setInlineForm((prev) =>
+                  prev ? { ...prev, draft: event.target.value, error: null } : null,
+                )
               }
-            }}
-            className={`h-7 min-w-0 flex-1 rounded-sm border bg-background px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground ${
-              inlineForm.error ? 'border-destructive' : 'border-border'
-            } ${focusRingClass}`}
-          />
-          <button
-            type="submit"
-            aria-label="Confirm"
-            className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm bg-accent text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-          >
-            <Check size={13} weight="bold" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Cancel"
-            onClick={() => setInlineForm(null)}
-            className={`inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-sm border border-border-subtle bg-card text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`}
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
-        </div>
-        {inlineForm.error && (
-          <p
-            id={inlineErrorId}
-            role="alert"
-            className="flex items-start gap-1 text-[11px] leading-snug text-destructive-foreground"
-          >
-            <WarningCircle size={12} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-            <span>{inlineForm.error}</span>
-          </p>
-        )}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setInlineForm(null);
+                }
+              }}
+              className="h-7 min-w-0 flex-1 rounded-sm border-border bg-background px-2 font-mono text-xs md:text-xs"
+            />
+            <Button
+              type="submit"
+              variant="default"
+              size="icon-xs"
+              aria-label="Confirm"
+              className="size-7 rounded-sm"
+            >
+              <Check weight="bold" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-xs"
+              aria-label="Cancel"
+              onClick={() => setInlineForm(null)}
+              className="size-7 rounded-sm border-border-subtle bg-card text-muted-foreground hover:bg-secondary hover:text-foreground dark:bg-card dark:hover:bg-secondary"
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+          {inlineForm.error && (
+            <FieldError
+              id={inlineErrorId}
+              role="alert"
+              className="flex items-start gap-1 text-[11px] leading-snug text-destructive-foreground"
+            >
+              <WarningCircle
+                size={12}
+                weight="fill"
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{inlineForm.error}</span>
+            </FieldError>
+          )}
+        </Field>
       </form>
     );
   }
@@ -1068,10 +1067,13 @@ export function FileTree({
               {renderFileIcon(node.path)}
               <span className="truncate font-mono">{node.name}</span>
               {node.isMain && (
-                <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-sm border border-accent/40 bg-primary px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-accent-foreground">
-                  <Star size={10} weight="fill" aria-hidden="true" />
+                <Badge
+                  variant="outline"
+                  className="ml-auto h-4 shrink-0 gap-0.5 rounded-sm border-accent/40 bg-primary px-1 py-0 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground"
+                >
+                  <Star weight="fill" aria-hidden="true" />
                   <span>Main</span>
-                </span>
+                </Badge>
               )}
             </button>
             <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -1153,23 +1155,22 @@ export function FileTree({
         renderInlineForm('New folder path', 'e.g. appendices')}
 
       {uploadWarning && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-2 border-b border-warning/30 bg-primary px-2.5 py-1.5 text-[11px] text-warning-foreground"
-        >
-          <span className="flex items-start gap-1.5">
+        <Alert className="flex items-start justify-between gap-2 rounded-none border-x-0 border-t-0 border-b border-warning/30 bg-primary px-2.5 py-1.5 text-[11px] text-warning-foreground">
+          <AlertDescription className="flex items-start gap-1.5 text-[11px] text-warning-foreground">
             <WarningCircle size={13} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{uploadWarning}</span>
-          </span>
-          <button
+          </AlertDescription>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             aria-label="Dismiss upload warning"
             onClick={() => setUploadWarning(null)}
-            className="inline-flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="size-4 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
           >
-            <X size={11} aria-hidden="true" />
-          </button>
-        </div>
+            <X aria-hidden="true" />
+          </Button>
+        </Alert>
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
@@ -1199,14 +1200,16 @@ export function FileTree({
       )}
 
       <div className="shrink-0 border-t border-border-subtle p-2">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => fileInputRef.current?.click()}
-          className={`flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-primary px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:border-ring hover:bg-secondary ${focusRingClass}`}
+          className="w-full rounded-md border-dashed border-border bg-primary text-xs hover:border-ring hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
         >
-          <UploadSimple size={14} aria-hidden="true" />
+          <UploadSimple data-icon="inline-start" aria-hidden="true" />
           <span>Upload files</span>
-        </button>
+        </Button>
         <p className="mt-1 text-center text-[10px] text-muted-foreground">
           or drag &amp; drop files or folders
         </p>
@@ -1221,101 +1224,93 @@ export function FileTree({
         />
       </div>
 
-      {deleteDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close dialog"
-            tabIndex={-1}
-            onClick={closeDeleteDialog}
-            className="fixed inset-0 bg-background/70"
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={deleteTitleId}
-            aria-describedby={deleteDescId}
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
-          >
-            <div className="flex items-start gap-2.5">
-              <WarningCircle
-                size={20}
-                weight="fill"
-                className={`mt-0.5 shrink-0 ${
-                  deleteDialog.isSoleTex ? 'text-warning-foreground' : 'text-destructive-foreground'
-                }`}
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <h3 id={deleteTitleId} className="text-sm font-semibold text-foreground">
-                  {deleteDialog.isSoleTex
-                    ? 'Cannot delete sole .tex file'
-                    : `Delete ${deleteDialog.type === 'folder' ? 'folder' : 'file'}?`}
-                </h3>
-                <p
-                  id={deleteDescId}
-                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
-                >
-                  {deleteDialog.isSoleTex ? (
+      <AlertDialog
+        open={deleteDialog !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            closeDeleteDialog();
+          }
+        }}
+      >
+        <AlertDialogContent
+          aria-modal="true"
+          initialFocus={cancelDeleteBtnRef}
+          finalFocus={lastFocusRef}
+          size="sm"
+        >
+          <AlertDialogHeader>
+            <AlertDialogMedia
+              className={cn(
+                deleteDialog?.isSoleTex
+                  ? 'bg-primary text-warning-foreground'
+                  : 'bg-destructive/10 text-destructive-foreground',
+              )}
+            >
+              <WarningCircle weight="fill" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {deleteDialog?.isSoleTex
+                ? 'Cannot delete sole .tex file'
+                : `Delete ${deleteDialog?.type === 'folder' ? 'folder' : 'file'}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteDialog?.isSoleTex ? (
+                <>
+                  <span className="font-mono text-foreground">{deleteDialog.path}</span>{' '}
+                  {deleteDialog.type === 'folder'
+                    ? 'contains the only .tex file in this project.'
+                    : 'is the only .tex file in this project.'}{' '}
+                  Create another .tex file before deleting it.
+                </>
+              ) : deleteDialog ? (
+                <>
+                  This will remove{' '}
+                  <span className="font-mono text-foreground">{deleteDialog.path}</span>
+                  {deleteDialog.type === 'folder' ? ' and all files inside it' : ''}.
+                  {deleteDialog.includesMainFile && (
                     <>
-                      <span className="font-mono text-foreground">{deleteDialog.path}</span>{' '}
-                      {deleteDialog.type === 'folder'
-                        ? 'contains the only .tex file in this project.'
-                        : 'is the only .tex file in this project.'}{' '}
-                      Create another .tex file before deleting it.
-                    </>
-                  ) : (
-                    <>
-                      This will remove{' '}
-                      <span className="font-mono text-foreground">{deleteDialog.path}</span>
-                      {deleteDialog.type === 'folder' ? ' and all files inside it' : ''}.
-                      {deleteDialog.includesMainFile && (
-                        <>
-                          {' '}
-                          This is your current main file — select another .tex file as the
-                          entrypoint afterward.
-                        </>
-                      )}
+                      {' '}
+                      This is your current main file — select another .tex file as the entrypoint
+                      afterward.
                     </>
                   )}
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-4 flex items-center justify-end gap-2">
-              {deleteDialog.isSoleTex ? (
-                <button
-                  ref={cancelDeleteBtnRef}
-                  type="button"
-                  onClick={closeDeleteDialog}
-                  className={`inline-flex h-8 cursor-pointer items-center rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
-                >
-                  Keep file
-                </button>
-              ) : (
-                <>
-                  <button
-                    ref={cancelDeleteBtnRef}
-                    type="button"
-                    onClick={closeDeleteDialog}
-                    className={`inline-flex h-8 cursor-pointer items-center rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={confirmDelete}
-                    className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-destructive px-3 text-xs font-semibold text-on-destructive transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-                  >
-                    <Trash size={14} aria-hidden="true" />
-                    <span>Delete</span>
-                  </button>
                 </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+              ) : null}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter>
+            {deleteDialog?.isSoleTex ? (
+              <AlertDialogCancel
+                ref={cancelDeleteBtnRef}
+                size="sm"
+                className="bg-card dark:bg-card"
+              >
+                Keep file
+              </AlertDialogCancel>
+            ) : (
+              <>
+                <AlertDialogCancel
+                  ref={cancelDeleteBtnRef}
+                  size="sm"
+                  className="bg-card dark:bg-card"
+                >
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  size="sm"
+                  onClick={confirmDelete}
+                  className="bg-destructive text-on-destructive hover:bg-destructive/90"
+                >
+                  <Trash data-icon="inline-start" aria-hidden="true" />
+                  <span>Delete</span>
+                </AlertDialogAction>
+              </>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

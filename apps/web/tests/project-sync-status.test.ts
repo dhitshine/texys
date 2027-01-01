@@ -216,6 +216,7 @@ describe('project-sync-status', () => {
       conflicts: 1,
       errors: 0,
       localOnly: 0,
+      githubBound: 0,
     });
 
     expect(
@@ -431,5 +432,149 @@ describe('project-sync-status', () => {
         sort: 'updated-desc',
       }).map((i) => i.meta.id),
     ).toEqual(['p-gh']);
+  });
+
+  it('counts githubBound projects and filters by the additive github bucket without altering existing filters', () => {
+    const githubSynced = deriveProjectSyncStatus({
+      project: makeProject('gh-synced', 'GH Synced', { 'main.tex': 'h1' }, { engine: 'xelatex' }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: {
+        projectId: 'gh-synced',
+        owner: 'octo-lab',
+        repo: 'paper-a',
+        branch: 'main',
+        basePath: '',
+        lastCommitSha: 'sha-1',
+        syncedHashes: { 'main.tex': 'h1' },
+        lastSyncedAt: 5000,
+      },
+      hasGitHubConnection: true,
+    });
+    const githubError = deriveProjectSyncStatus({
+      project: makeProject('gh-err', 'GH Error', { 'main.tex': 'h2' }),
+      syncConfig: null,
+      syncRecord: null,
+      githubBinding: {
+        projectId: 'gh-err',
+        owner: 'octo-lab',
+        repo: 'paper-b',
+        branch: 'main',
+        basePath: '',
+        lastCommitSha: 'sha-1',
+        syncedHashes: { 'main.tex': 'h2' },
+        lastSyncedAt: 4000,
+      },
+      hasGitHubConnection: true,
+      githubError: 'HTTP 403',
+    });
+    const webdavSynced = deriveProjectSyncStatus({
+      project: makeProject('dav-synced', 'DAV Synced', { 'main.tex': 'h3' }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: {
+        projectId: 'dav-synced',
+        syncedHashes: { 'main.tex': 'h3' },
+        lastSyncedAt: 3000,
+      },
+    });
+    const webdavUnsynced = deriveProjectSyncStatus({
+      project: makeProject('dav-unsynced', 'DAV Unsynced', { 'main.tex': 'h4' }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+    });
+    const webdavConflict = deriveProjectSyncStatus({
+      project: makeProject('dav-conflict', 'DAV Conflict', {
+        'main.tex': 'h5',
+        'main.conflict-20261229120000.tex': 'h5b',
+      }),
+      syncConfig: SYNC_CONFIG,
+      syncRecord: null,
+    });
+    const localOnly = deriveProjectSyncStatus({
+      project: makeProject('local', 'Local Paper', { 'main.tex': 'h6' }),
+      syncConfig: null,
+      syncRecord: null,
+    });
+
+    const items = [
+      githubSynced,
+      githubError,
+      webdavSynced,
+      webdavUnsynced,
+      webdavConflict,
+      localOnly,
+    ];
+
+    expect(summarizeDashboardSync(items)).toEqual({
+      total: 6,
+      synced: 2,
+      unsynced: 1,
+      conflicts: 1,
+      errors: 1,
+      localOnly: 1,
+      githubBound: 2,
+    });
+
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'github',
+        sort: 'updated-desc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['gh-err', 'gh-synced']);
+    expect(
+      filterAndSortDashboardProjects(items, { query: '', filter: 'all', sort: 'name-asc' }).map(
+        (i) => i.meta.id,
+      ),
+    ).toHaveLength(6);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'synced',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['dav-synced', 'gh-synced']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'unsynced',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['dav-unsynced']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'conflict',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['dav-conflict']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'local-only',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['local']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'error',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['gh-err']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'xelatex',
+        sort: 'name-asc',
+      }).map((i) => i.meta.id),
+    ).toEqual(['gh-synced']);
+    expect(
+      filterAndSortDashboardProjects(items, {
+        query: '',
+        filter: 'pdflatex',
+        sort: 'name-asc',
+      }),
+    ).toHaveLength(5);
   });
 });

@@ -1,5 +1,11 @@
-import { ArrowLeft, Lightning } from '@phosphor-icons/react';
+import { ArrowLeft, SpinnerGap } from '@phosphor-icons/react';
+import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
+import { BrandWordmark } from '@/components/BrandWordmark';
+import { RouteTransition } from '@/components/RouteTransition';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { LandingPage } from './pages/LandingPage';
 import { navigate, useRoute } from './router';
 import { warmEditorServiceWorkerAssets } from './services/service-worker';
@@ -8,7 +14,7 @@ export type AppThemeMode = 'dark' | 'light';
 
 const THEME_STORAGE_KEY = 'texys-theme';
 const THEME_VERSION_KEY = 'texys-theme-v';
-const CURRENT_THEME_VERSION = '2';
+const CURRENT_THEME_VERSION = '3';
 
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
@@ -20,16 +26,16 @@ const loadGuidePage = () => import('./pages/GuidePage.js');
 const GuidePage = lazy(loadGuidePage);
 
 function readInitialTheme(): AppThemeMode {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   try {
     if (window.localStorage.getItem(THEME_VERSION_KEY) !== CURRENT_THEME_VERSION) {
       window.localStorage.setItem(THEME_VERSION_KEY, CURRENT_THEME_VERSION);
-      window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
-      return 'light';
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+      return 'dark';
     }
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
   } catch {
-    return 'light';
+    return 'dark';
   }
 }
 
@@ -42,75 +48,68 @@ function EditorLoadingSkeleton() {
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
       <div className="flex h-12 items-center justify-between border-b border-border-subtle bg-card px-3">
-        <div className="flex items-center gap-2">
-          <Lightning
-            size={16}
-            weight="fill"
-            className="text-accent-foreground"
-            aria-hidden="true"
-          />
-          <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
-          <span className="ml-2 h-6 w-28 animate-pulse rounded-md bg-muted" />
-          <span className="h-6 w-20 animate-pulse rounded-md bg-muted" />
+        <div className="flex items-center gap-2.5">
+          <BrandWordmark variant="navbar" className="text-base" />
+          <Skeleton className="h-6 w-28 rounded-md" />
+          <Skeleton className="h-6 w-20 rounded-md" />
         </div>
         <div className="flex items-center gap-2">
-          <span className="h-7 w-32 animate-pulse rounded-md bg-muted" />
-          <span className="h-7 w-20 animate-pulse rounded-md bg-muted" />
+          <Skeleton className="h-7 w-32 rounded-md" />
+          <Skeleton className="h-7 w-20 rounded-md" />
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="hidden w-56 shrink-0 flex-col gap-2 border-r border-border-subtle bg-card p-3 lg:flex">
-          <div className="h-4 w-24 animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-36 animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-32 animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-40 animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-28 animate-pulse rounded-sm bg-muted" />
+        <div className="hidden w-56 shrink-0 flex-col gap-2.5 border-r border-border-subtle bg-card p-3 lg:flex">
+          <Skeleton className="h-4 w-24 rounded-sm" />
+          <Skeleton className="h-4 w-36 rounded-sm" />
+          <Skeleton className="h-4 w-32 rounded-sm" />
+          <Skeleton className="h-4 w-40 rounded-sm" />
+          <Skeleton className="h-4 w-28 rounded-sm" />
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3 bg-background p-4">
-          <div className="h-5 w-48 animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-full max-w-xl animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-full max-w-lg animate-pulse rounded-sm bg-muted" />
-          <div className="h-4 w-full max-w-md animate-pulse rounded-sm bg-muted" />
-          <p className="mt-4 font-mono text-xs text-muted-foreground">
-            Loading editor workspace...
+          <Skeleton className="h-5 w-48 rounded-sm" />
+          <Skeleton className="h-4 w-full max-w-xl rounded-sm" />
+          <Skeleton className="h-4 w-full max-w-lg rounded-sm" />
+          <Skeleton className="h-4 w-full max-w-md rounded-sm" />
+          <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
+            <SpinnerGap className="size-3.5 animate-spin" aria-hidden="true" />
+            <span>Loading editor workspace...</span>
           </p>
         </div>
 
         <div className="hidden w-[440px] shrink-0 items-center justify-center border-l border-border-subtle bg-pdf-backdrop p-6 lg:flex">
-          <div className="h-80 w-60 animate-pulse rounded-sm border border-border-subtle bg-card" />
+          <Skeleton className="h-80 w-60 rounded-sm border border-border-subtle bg-card" />
         </div>
       </div>
     </div>
   );
 }
 
-function ProjectsLoadingSkeleton() {
+function ProjectsLoadingSkeleton({
+  routeLabel = 'Loading TeXys projects',
+}: {
+  routeLabel?: string;
+}) {
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading TeXys projects"
+      aria-label={routeLabel}
       className="flex min-h-dvh flex-col bg-background text-foreground"
     >
-      <div className="flex h-14 items-center justify-between border-b border-border-subtle bg-card px-6">
-        <div className="flex items-center gap-2">
-          <Lightning
-            size={16}
-            weight="fill"
-            className="text-accent-foreground"
-            aria-hidden="true"
-          />
-          <span className="font-mono text-sm font-semibold tracking-tight">TeXys</span>
-          <span className="ml-2 h-5 w-20 animate-pulse rounded-md bg-muted" />
+      <div className="flex h-16 items-center justify-between border-b border-border-subtle bg-card px-6">
+        <div className="flex items-center gap-3">
+          <BrandWordmark variant="navbar" className="text-lg" />
+          <Skeleton className="h-5 w-20 rounded-md" />
         </div>
-        <span className="h-8 w-28 animate-pulse rounded-md bg-muted" />
+        <Skeleton className="h-8 w-28 rounded-full" />
       </div>
       <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-4 p-6 md:grid-cols-2 xl:grid-cols-3">
-        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
-        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
-        <div className="h-40 animate-pulse rounded-xl border border-border-subtle bg-card" />
+        <Skeleton className="h-40 rounded-2xl border border-border-subtle bg-card" />
+        <Skeleton className="h-40 rounded-2xl border border-border-subtle bg-card" />
+        <Skeleton className="h-40 rounded-2xl border border-border-subtle bg-card" />
       </div>
     </div>
   );
@@ -137,19 +136,23 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
     if (!this.state.failed) return this.props.children;
     const lowerName = this.props.routeName.toLowerCase();
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-6 text-center text-foreground">
-        <h1 className="font-mono text-xl font-bold">{this.props.routeName} unavailable offline</h1>
-        <p className="max-w-md text-sm text-muted-foreground">
-          The {lowerName} bundle is not cached yet. Open TeXys online once, then try again offline.
-        </p>
-        <button
-          type="button"
-          onClick={this.props.onNavigateHome}
-          className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          <span>Back to Home</span>
-        </button>
+      <main className="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground">
+        <Card className="w-full max-w-md rounded-3xl border border-border-subtle bg-card text-center shadow-sm ring-0">
+          <CardContent className="flex flex-col items-center gap-4">
+            <BrandWordmark variant="navbar" />
+            <h1 className="font-display text-2xl font-normal tracking-[-0.02em] text-foreground">
+              {this.props.routeName} unavailable offline
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              The {lowerName} bundle is not cached yet. Open TeXys online once, then try again
+              offline.
+            </p>
+            <Button size="lg" onClick={this.props.onNavigateHome}>
+              <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+              <span>Back to Home</span>
+            </Button>
+          </CardContent>
+        </Card>
       </main>
     );
   }
@@ -208,8 +211,10 @@ export function App() {
     }
   }, [route.path]);
 
+  let content: ReactNode;
+
   if (route.path === '/projects') {
-    return (
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Projects" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<ProjectsLoadingSkeleton />}>
           <ProjectsPage
@@ -221,10 +226,8 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  }
-
-  if (route.path === '/editor') {
-    return (
+  } else if (route.path === '/editor') {
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Editor" onNavigateHome={handleNavigateHome}>
         <Suspense fallback={<EditorLoadingSkeleton />}>
           <EditorPage
@@ -237,12 +240,10 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  }
-
-  if (route.path === '/guide') {
-    return (
+  } else if (route.path === '/guide') {
+    content = (
       <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
-        <Suspense fallback={<ProjectsLoadingSkeleton />}>
+        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys guide" />}>
           <GuidePage
             theme={theme}
             onToggleTheme={handleToggleTheme}
@@ -252,15 +253,23 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
+  } else {
+    content = (
+      <LandingPage
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        onPrefetchEditor={handlePrefetchEditor}
+        onPrefetchProjects={handlePrefetchProjects}
+        onPrefetchGuide={handlePrefetchGuide}
+      />
+    );
   }
 
   return (
-    <LandingPage
-      theme={theme}
-      onToggleTheme={handleToggleTheme}
-      onPrefetchEditor={handlePrefetchEditor}
-      onPrefetchProjects={handlePrefetchProjects}
-      onPrefetchGuide={handlePrefetchGuide}
-    />
+    <LazyMotion features={domMax} strict>
+      <MotionConfig reducedMotion="user">
+        <RouteTransition routeKey={route.path}>{content}</RouteTransition>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

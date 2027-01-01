@@ -426,20 +426,17 @@ describe('FileTree', () => {
     expect(folderRename).toHaveClass('hover:bg-secondary', 'hover:text-foreground');
 
     const folderDelete = screen.getByRole('button', { name: 'Delete chapters' });
-    expect(folderDelete).toHaveClass(
-      'hover:bg-destructive/10',
-      'hover:text-destructive-foreground',
-    );
+    expect(folderDelete).toHaveClass('hover:bg-card', 'hover:text-destructive-foreground');
     expect(folderDelete).not.toHaveClass('hover:bg-secondary');
     expect(folderDelete).not.toHaveClass('hover:text-foreground');
 
     const fileStar = screen.getByRole('button', { name: 'Set chapters/intro.tex as main file' });
-    expect(fileStar).toHaveClass('hover:bg-accent/15', 'hover:text-accent-foreground');
+    expect(fileStar).toHaveClass('hover:bg-card', 'hover:text-accent-foreground');
     expect(fileStar).not.toHaveClass('hover:bg-secondary');
     expect(fileStar).not.toHaveClass('hover:text-foreground');
 
     const fileDelete = screen.getByRole('button', { name: 'Delete figures/plot.png' });
-    expect(fileDelete).toHaveClass('hover:bg-destructive/10', 'hover:text-destructive-foreground');
+    expect(fileDelete).toHaveClass('hover:bg-card', 'hover:text-destructive-foreground');
     expect(fileDelete).not.toHaveClass('hover:bg-secondary');
     expect(fileDelete).not.toHaveClass('hover:text-foreground');
   });

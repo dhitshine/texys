@@ -15,7 +15,22 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import type { CacheStats, Diagnostic, DiagnosticSeverity } from '@texys/compiler-core';
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { m } from 'motion/react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Item, ItemGroup } from '@/components/ui/item';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export interface DiagnosticsDrawerProps {
   diagnostics: Diagnostic[];
@@ -30,11 +45,8 @@ export interface DiagnosticsDrawerProps {
 
 type DrawerTabId = 'problems' | 'logs' | 'cache';
 
-const DRAWER_TABS: readonly DrawerTabId[] = ['problems', 'logs', 'cache'];
 const MAX_LOG_LINES = 5000;
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
+const TAB_SPRING = { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.7 };
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -107,13 +119,11 @@ export function DiagnosticsDrawer({
   const [visibleLogs, setVisibleLogs] = useState<string[]>([]);
   const [truncatedCount, setTruncatedCount] = useState(0);
   const [copiedLog, setCopiedLog] = useState(false);
+  const [confirmClearAllOpen, setConfirmClearAllOpen] = useState(false);
 
   const panelId = useId();
-  const problemsTabId = useId();
-  const logsTabId = useId();
-  const cacheTabId = useId();
-
-  const tabRefs = useRef<Map<DrawerTabId, HTMLButtonElement>>(new Map());
+  const clearAllCancelRef = useRef<HTMLButtonElement>(null);
+  const clearAllTriggerRef = useRef<HTMLButtonElement>(null);
   const logBufferRef = useRef<string[]>([]);
   const pendingLinesRef = useRef<string[]>([]);
   const processedCountRef = useRef(0);
@@ -228,24 +238,6 @@ export function DiagnosticsDrawer({
     };
   }, []);
 
-  function handleTabKeyDown(index: number, event: KeyboardEvent<HTMLButtonElement>) {
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % DRAWER_TABS.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + DRAWER_TABS.length) % DRAWER_TABS.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = DRAWER_TABS.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextTab = DRAWER_TABS[nextIndex];
-    setActiveTab(nextTab);
-    tabRefs.current.get(nextTab)?.focus();
-  }
-
   function handleClearLogView() {
     if (rafIdRef.current !== null) {
       window.cancelAnimationFrame(rafIdRef.current);
@@ -274,154 +266,142 @@ export function DiagnosticsDrawer({
   const warningLabel = `${counts.warnings} ${counts.warnings === 1 ? 'warning' : 'warnings'}`;
   const infoLabel = `${counts.infos} info`;
 
-  const activeTabButtonId =
-    activeTab === 'problems' ? problemsTabId : activeTab === 'logs' ? logsTabId : cacheTabId;
-
   return (
     <section
       aria-label="Diagnostics and engine drawer"
       className="flex shrink-0 flex-col border-t border-border-subtle bg-card"
     >
-      <div className="flex h-9 shrink-0 items-center justify-between gap-3 px-2">
-        <button
-          type="button"
-          aria-expanded={isOpen}
-          aria-controls={panelId}
-          onClick={onToggle}
-          className={`inline-flex h-7 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
-        >
-          {isOpen ? (
-            <CaretDown size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-          ) : (
-            <CaretUp size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-          )}
-          <span>Diagnostics</span>
-          <span
-            data-testid="diagnostics-error-count"
-            className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${
-              counts.errors > 0 ? 'text-destructive-foreground' : 'text-muted-foreground'
-            }`}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (value === 'problems' || value === 'logs' || value === 'cache') {
+            setActiveTab(value);
+          }
+        }}
+        className="gap-0"
+      >
+        <div className="flex h-9 shrink-0 items-center justify-between gap-3 px-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            onClick={onToggle}
+            className="h-7 gap-2.5 rounded-md px-2 text-xs font-medium text-foreground"
           >
-            <XCircle
-              size={13}
-              weight={counts.errors > 0 ? 'fill' : 'regular'}
-              className="shrink-0"
-              aria-hidden="true"
-            />
-            <span>{errorLabel}</span>
-          </span>
-          <span
-            data-testid="diagnostics-warning-count"
-            className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${
-              counts.warnings > 0 ? 'text-warning-foreground' : 'text-muted-foreground'
-            }`}
-          >
-            <WarningCircle
-              size={13}
-              weight={counts.warnings > 0 ? 'fill' : 'regular'}
-              className="shrink-0"
-              aria-hidden="true"
-            />
-            <span>{warningLabel}</span>
-          </span>
-          {counts.infos > 0 && (
-            <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ring tabular-nums">
-              <Info size={13} weight="fill" className="shrink-0" aria-hidden="true" />
-              <span>{infoLabel}</span>
+            {isOpen ? (
+              <CaretDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <CaretUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            )}
+            <span>Diagnostics</span>
+            <span
+              data-testid="diagnostics-error-count"
+              className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${
+                counts.errors > 0 ? 'text-destructive-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              <XCircle
+                size={13}
+                weight={counts.errors > 0 ? 'fill' : 'regular'}
+                className="shrink-0"
+                aria-hidden="true"
+              />
+              <span>{errorLabel}</span>
             </span>
+            <span
+              data-testid="diagnostics-warning-count"
+              className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${
+                counts.warnings > 0 ? 'text-warning-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              <WarningCircle
+                size={13}
+                weight={counts.warnings > 0 ? 'fill' : 'regular'}
+                className="shrink-0"
+                aria-hidden="true"
+              />
+              <span>{warningLabel}</span>
+            </span>
+            {counts.infos > 0 && (
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ring tabular-nums">
+                <Info size={13} weight="fill" className="shrink-0" aria-hidden="true" />
+                <span>{infoLabel}</span>
+              </span>
+            )}
+          </Button>
+
+          {isOpen && (
+            <TabsList
+              variant="line"
+              activateOnFocus
+              aria-label="Diagnostics drawer views"
+              className="h-9 items-center gap-1 p-0"
+            >
+              <TabsTrigger
+                value="problems"
+                className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
+              >
+                <WarningCircle className="size-3.5" aria-hidden="true" />
+                <span>Problems</span>
+                <Badge
+                  variant="secondary"
+                  className="h-4 min-w-4 rounded-sm px-1 py-0 font-mono text-[10px] tabular-nums"
+                >
+                  {diagnostics.length}
+                </Badge>
+                {activeTab === 'problems' && (
+                  <m.span
+                    layoutId="diag-tab-indicator"
+                    transition={TAB_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
+                  />
+                )}
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="logs"
+                className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
+              >
+                <TerminalWindow className="size-3.5" aria-hidden="true" />
+                <span>Raw Log</span>
+                {activeTab === 'logs' && (
+                  <m.span
+                    layoutId="diag-tab-indicator"
+                    transition={TAB_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
+                  />
+                )}
+              </TabsTrigger>
+
+              <TabsTrigger
+                value="cache"
+                className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
+              >
+                <Database className="size-3.5" aria-hidden="true" />
+                <span>Engine Cache</span>
+                {activeTab === 'cache' && (
+                  <m.span
+                    layoutId="diag-tab-indicator"
+                    transition={TAB_SPRING}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
+                  />
+                )}
+              </TabsTrigger>
+            </TabsList>
           )}
-        </button>
+        </div>
 
         {isOpen && (
           <div
-            role="tablist"
-            aria-label="Diagnostics drawer views"
-            className="flex items-center gap-1"
+            id={panelId}
+            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto border-t border-border-subtle bg-background duration-150"
           >
-            <button
-              ref={(node) => {
-                if (node) tabRefs.current.set('problems', node);
-                else tabRefs.current.delete('problems');
-              }}
-              id={problemsTabId}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'problems'}
-              aria-controls={panelId}
-              tabIndex={activeTab === 'problems' ? 0 : -1}
-              onClick={() => setActiveTab('problems')}
-              onKeyDown={(event) => handleTabKeyDown(0, event)}
-              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors duration-150 ${
-                activeTab === 'problems'
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:bg-primary hover:text-foreground'
-              } ${focusRingClass}`}
-            >
-              <WarningCircle size={13} aria-hidden="true" />
-              <span>Problems</span>
-              <span className="rounded-sm bg-muted px-1 py-0 font-mono text-[11px] text-foreground tabular-nums">
-                {diagnostics.length}
-              </span>
-            </button>
-
-            <button
-              ref={(node) => {
-                if (node) tabRefs.current.set('logs', node);
-                else tabRefs.current.delete('logs');
-              }}
-              id={logsTabId}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'logs'}
-              aria-controls={panelId}
-              tabIndex={activeTab === 'logs' ? 0 : -1}
-              onClick={() => setActiveTab('logs')}
-              onKeyDown={(event) => handleTabKeyDown(1, event)}
-              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors duration-150 ${
-                activeTab === 'logs'
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:bg-primary hover:text-foreground'
-              } ${focusRingClass}`}
-            >
-              <TerminalWindow size={13} aria-hidden="true" />
-              <span>Raw Log</span>
-            </button>
-
-            <button
-              ref={(node) => {
-                if (node) tabRefs.current.set('cache', node);
-                else tabRefs.current.delete('cache');
-              }}
-              id={cacheTabId}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'cache'}
-              aria-controls={panelId}
-              tabIndex={activeTab === 'cache' ? 0 : -1}
-              onClick={() => setActiveTab('cache')}
-              onKeyDown={(event) => handleTabKeyDown(2, event)}
-              className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors duration-150 ${
-                activeTab === 'cache'
-                  ? 'bg-background text-foreground'
-                  : 'text-muted-foreground hover:bg-primary hover:text-foreground'
-              } ${focusRingClass}`}
-            >
-              <Database size={13} aria-hidden="true" />
-              <span>Engine Cache</span>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {isOpen && (
-        <div
-          id={panelId}
-          role="tabpanel"
-          aria-labelledby={activeTabButtonId}
-          className="h-52 min-h-0 overflow-y-auto border-t border-border-subtle bg-background"
-        >
-          {activeTab === 'problems' && (
-            <div className="p-2">
+            <TabsContent value="problems" className="p-2">
               {diagnostics.length === 0 ? (
                 <div className="flex h-36 flex-col items-center justify-center gap-1.5 text-muted-foreground">
                   <CheckCircle
@@ -433,7 +413,7 @@ export function DiagnosticsDrawer({
                   <p className="text-xs font-medium text-foreground">No problems detected.</p>
                 </div>
               ) : (
-                <ul className="flex flex-col gap-1.5">
+                <ItemGroup className="gap-1.5">
                   {(() => {
                     const seenCounts = new Map<string, number>();
                     return diagnostics.map((diag) => {
@@ -442,14 +422,16 @@ export function DiagnosticsDrawer({
                       seenCounts.set(baseKey, occurrence + 1);
                       const meta = renderSeverityMeta(diag.severity);
                       return (
-                        <li
+                        <Item
                           key={`${baseKey}:${occurrence}`}
-                          className="overflow-hidden rounded-md border border-border-subtle bg-card"
+                          role="listitem"
+                          size="xs"
+                          className="flex-col items-stretch gap-0 overflow-hidden rounded-lg border border-border-subtle bg-card p-0"
                         >
                           <button
                             type="button"
                             onClick={() => onJumpToDiagnostic(diag.file, diag.line)}
-                            className={`flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
+                            className="flex w-full cursor-pointer items-start gap-2 px-2.5 py-2 text-left text-xs transition-colors duration-150 hover:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                           >
                             <span className="mt-0.5 inline-flex shrink-0 items-center gap-1">
                               {meta.icon}
@@ -457,10 +439,13 @@ export function DiagnosticsDrawer({
                                 {meta.label}
                               </span>
                             </span>
-                            <span className="mt-0.5 shrink-0 rounded-sm bg-primary px-1.5 py-0.5 font-mono text-[11px] text-foreground tabular-nums">
+                            <Badge
+                              variant="outline"
+                              className="mt-0.5 h-5 shrink-0 rounded-sm border-border-subtle bg-primary px-1.5 py-0 font-mono text-[11px] font-normal text-foreground tabular-nums"
+                            >
                               {diag.file}:{diag.line}
-                            </span>
-                            <span className="min-w-0 flex-1 break-words leading-relaxed text-foreground">
+                            </Badge>
+                            <span className="min-w-0 flex-1 break-words text-xs leading-relaxed text-foreground">
                               {diag.message}
                             </span>
                           </button>
@@ -480,17 +465,15 @@ export function DiagnosticsDrawer({
                               </span>
                             </div>
                           )}
-                        </li>
+                        </Item>
                       );
                     });
                   })()}
-                </ul>
+                </ItemGroup>
               )}
-            </div>
-          )}
+            </TabsContent>
 
-          {activeTab === 'logs' && (
-            <div className="flex h-full min-h-0 flex-col">
+            <TabsContent value="logs" className="flex h-full min-h-0 flex-col">
               <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2.5 text-[11px] text-muted-foreground">
                 <span className="font-mono tabular-nums">
                   {truncatedCount > 0
@@ -498,33 +481,41 @@ export function DiagnosticsDrawer({
                     : `${visibleLogs.length.toLocaleString()} ${visibleLogs.length === 1 ? 'line' : 'lines'}`}
                 </span>
                 <div className="flex items-center gap-1.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     disabled={visibleLogs.length === 0}
                     onClick={handleCopyLog}
-                    className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-border-subtle bg-primary px-2 text-[11px] font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
+                    className="h-6 rounded-sm border-border-subtle bg-primary px-2 text-[11px] font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
                     {copiedLog ? (
                       <>
-                        <Check size={12} className="text-accent-foreground" aria-hidden="true" />
+                        <Check
+                          data-icon="inline-start"
+                          className="text-accent-foreground"
+                          aria-hidden="true"
+                        />
                         <span>Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy size={12} aria-hidden="true" />
+                        <Copy data-icon="inline-start" aria-hidden="true" />
                         <span>Copy log</span>
                       </>
                     )}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     disabled={visibleLogs.length === 0}
                     onClick={handleClearLogView}
-                    className={`inline-flex h-6 cursor-pointer items-center gap-1 rounded-sm border border-border-subtle bg-primary px-2 text-[11px] font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
+                    className="h-6 rounded-sm border-border-subtle bg-primary px-2 text-[11px] font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
-                    <Trash size={12} aria-hidden="true" />
+                    <Trash data-icon="inline-start" aria-hidden="true" />
                     <span>Clear log</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -540,18 +531,16 @@ export function DiagnosticsDrawer({
                   {visibleLogs.join('\n')}
                 </pre>
               )}
-            </div>
-          )}
+            </TabsContent>
 
-          {activeTab === 'cache' && (
-            <div className="p-3">
+            <TabsContent value="cache" className="p-3">
               {!cacheStats ? (
                 <p className="text-xs text-muted-foreground">
                   Cache statistics are not available yet.
                 </p>
               ) : (
                 <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-card px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-card px-3 py-2">
                     <div className="inline-flex items-center gap-2 text-xs font-medium">
                       {cacheStats.offlineReady ? (
                         <>
@@ -581,27 +570,32 @@ export function DiagnosticsDrawer({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={() => onClearCache('formats')}
-                        className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
+                        className="h-7 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                       >
-                        <Trash size={13} aria-hidden="true" />
+                        <Trash data-icon="inline-start" aria-hidden="true" />
                         <span>Clear .fmt cache</span>
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        ref={clearAllTriggerRef}
                         type="button"
-                        onClick={() => onClearCache('all')}
-                        className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-sm border border-destructive/50 bg-primary px-2.5 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive hover:text-on-destructive ${focusRingClass}`}
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setConfirmClearAllOpen(true)}
+                        className="h-7 rounded-md border-destructive/50 bg-primary px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive hover:text-on-destructive dark:bg-primary dark:hover:bg-destructive"
                       >
-                        <Trash size={13} aria-hidden="true" />
+                        <Trash data-icon="inline-start" aria-hidden="true" />
                         <span>Clear all caches</span>
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
-                  <dl className="grid grid-cols-4 gap-2">
-                    <div className="rounded-md border border-border-subtle bg-card px-3 py-2">
+                  <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
                         Precompiled formats (.fmt)
                       </dt>
@@ -614,7 +608,7 @@ export function DiagnosticsDrawer({
                       </dd>
                     </div>
 
-                    <div className="rounded-md border border-border-subtle bg-card px-3 py-2">
+                    <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
                         TeX Live bundles
                       </dt>
@@ -623,7 +617,7 @@ export function DiagnosticsDrawer({
                       </dd>
                     </div>
 
-                    <div className="rounded-md border border-border-subtle bg-card px-3 py-2">
+                    <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
                         CTAN packages
                       </dt>
@@ -632,7 +626,7 @@ export function DiagnosticsDrawer({
                       </dd>
                     </div>
 
-                    <div className="rounded-md border border-border-subtle bg-card px-3 py-2">
+                    <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
                         Total cache size
                       </dt>
@@ -643,10 +637,48 @@ export function DiagnosticsDrawer({
                   </dl>
                 </div>
               )}
-            </div>
-          )}
-        </div>
-      )}
+            </TabsContent>
+          </div>
+        )}
+      </Tabs>
+
+      <AlertDialog
+        open={confirmClearAllOpen}
+        onOpenChange={(nextOpen) => setConfirmClearAllOpen(nextOpen)}
+      >
+        <AlertDialogContent
+          aria-modal="true"
+          initialFocus={clearAllCancelRef}
+          finalFocus={clearAllTriggerRef}
+          className="rounded-3xl"
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear all engine caches?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes precompiled formats (.fmt), TeX Live bundles, and cached CTAN packages.
+              Your next compile will re-download runtime assets when online.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              ref={clearAllCancelRef}
+              className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmClearAllOpen(false);
+                onClearCache('all');
+              }}
+            >
+              <Trash data-icon="inline-start" aria-hidden="true" />
+              <span>Clear all caches</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

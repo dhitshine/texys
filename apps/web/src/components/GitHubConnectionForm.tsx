@@ -5,9 +5,16 @@ import {
   CaretRight,
   Check,
   Key,
+  SpinnerGap,
   WarningCircle,
 } from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { CLASSIC_PAT_URL, FINE_GRAINED_PAT_URL } from '../config/links';
 import { Link } from '../router';
 import { formatGitHubErrorMessage } from '../services/github-config';
 import type { GitHubConnectionConfig } from '../services/github-types';
@@ -29,21 +36,8 @@ export interface GitHubConnectionFormProps {
 
 type PendingAction = 'test' | 'save' | 'disconnect' | null;
 
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
-
-const fieldClass = `h-8 w-full rounded-md border border-border-subtle bg-background px-2.5 text-xs text-foreground ${focusRingClass}`;
-
-const secondaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const primaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const destructiveButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-destructive-foreground transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const FINE_GRAINED_PAT_URL = 'https://github.com/settings/personal-access-tokens/new';
-const CLASSIC_PAT_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=TeXys';
-
-const externalLinkClass = `inline-flex items-center gap-1 font-medium text-accent-foreground underline-offset-2 hover:underline ${focusRingClass}`;
+const externalLinkClass =
+  'inline-flex items-center gap-1 rounded-sm font-medium text-accent-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
 
 export function GitHubConnectionForm({
   config,
@@ -124,55 +118,60 @@ export function GitHubConnectionForm({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs leading-relaxed text-warning-foreground">
-        <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-        <p>
-          TeXys stores your token in browser <span className="font-mono">localStorage</span>. Prefer
-          a <strong className="font-semibold">Fine-grained PAT</strong> with{' '}
-          <span className="font-mono">Contents: Read and write</span> scoped to selected
-          repositories. Note that a Fine-grained PAT covers a single resource owner (your personal
-          account or one organization), whereas a{' '}
-          <strong className="font-semibold">Classic PAT</strong> with the{' '}
-          <span className="font-mono">repo</span> scope spans personal and organization
-          repositories.
-        </p>
-      </div>
+      <Alert
+        role="note"
+        className="border-warning-foreground/30 bg-primary text-warning-foreground"
+      >
+        <WarningCircle weight="fill" aria-hidden="true" />
+        <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
+          <p>
+            TeXys stores your token in browser <span className="font-mono">localStorage</span>.
+            Prefer a <strong className="font-semibold">Fine-grained PAT</strong> with{' '}
+            <span className="font-mono">Contents: Read and write</span> scoped to selected
+            repositories. Note that a Fine-grained PAT covers a single resource owner (your personal
+            account or one organization), whereas a{' '}
+            <strong className="font-semibold">Classic PAT</strong> with the{' '}
+            <span className="font-mono">repo</span> scope spans personal and organization
+            repositories.
+          </p>
+        </AlertDescription>
+      </Alert>
 
       {config && (
-        <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-primary px-2.5 py-2 text-xs text-foreground">
-          <Key size={14} className="shrink-0 text-accent-foreground" aria-hidden="true" />
+        <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-primary px-3 py-2 text-xs text-foreground">
+          <Key className="size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
           <span>
             Connected as <span className="font-mono font-medium">@{config.username}</span>
           </span>
         </div>
       )}
 
-      <div className="rounded-md border border-border-subtle bg-primary">
+      <div className="rounded-xl border border-border-subtle bg-primary">
         <button
           type="button"
           aria-expanded={guideOpen}
           aria-controls={guidePanelId}
           onClick={() => setGuideOpen((open) => !open)}
-          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary ${focusRingClass}`}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
         >
           <span>How to create and connect a PAT</span>
           {guideOpen ? (
-            <CaretDown size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+            <CaretDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           ) : (
-            <CaretRight size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+            <CaretRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           )}
         </button>
 
         {guideOpen && (
           <div
             id={guidePanelId}
-            className="space-y-2.5 border-t border-border-subtle px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+            className="flex flex-col gap-2.5 border-t border-border-subtle px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
           >
             <div>
               <p className="font-medium text-foreground">
                 Option 1 — Fine-grained PAT (recommended)
               </p>
-              <ol className="mt-1 list-decimal space-y-1 pl-4">
+              <ol className="texys-ordered-list mt-1 flex flex-col gap-1">
                 <li>
                   Open{' '}
                   <a
@@ -182,7 +181,7 @@ export function GitHubConnectionForm({
                     className={externalLinkClass}
                   >
                     <span>GitHub Fine-grained tokens</span>
-                    <ArrowSquareOut size={12} aria-hidden="true" />
+                    <ArrowSquareOut className="size-3" aria-hidden="true" />
                   </a>
                   .
                 </li>
@@ -208,7 +207,9 @@ export function GitHubConnectionForm({
               </ol>
             </div>
 
-            <div className="border-t border-border-subtle pt-2">
+            <Separator />
+
+            <div>
               <p className="font-medium text-foreground">
                 Option 2 — Classic PAT (personal + multiple organizations)
               </p>
@@ -221,7 +222,7 @@ export function GitHubConnectionForm({
                   className={externalLinkClass}
                 >
                   <span>GitHub Classic tokens</span>
-                  <ArrowSquareOut size={12} aria-hidden="true" />
+                  <ArrowSquareOut className="size-3" aria-hidden="true" />
                 </a>{' '}
                 (pre-selects the <span className="font-mono text-foreground">repo</span> scope),
                 generate the <span className="font-mono text-foreground">ghp_...</span> token, paste
@@ -229,9 +230,11 @@ export function GitHubConnectionForm({
               </p>
             </div>
 
-            <div className="border-t border-border-subtle pt-2">
+            <Separator />
+
+            <div>
               <Link to="/guide" className={externalLinkClass}>
-                <BookOpen size={12} aria-hidden="true" />
+                <BookOpen className="size-3" aria-hidden="true" />
                 <span>Read full GitHub collaboration guide</span>
               </Link>
             </div>
@@ -239,28 +242,33 @@ export function GitHubConnectionForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor={tokenId} className="text-xs font-medium text-foreground">
-          Personal access token
-        </label>
-        <input
-          ref={tokenInputRef}
-          id={tokenId}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="github_pat_... or ghp_..."
-          value={tokenDraft}
-          onChange={(event) => setTokenDraft(event.target.value)}
-          disabled={busy}
-          className={`${fieldClass} font-mono`}
-        />
-      </div>
+      <FieldGroup className="gap-3">
+        <Field className="gap-1.5" data-invalid={alert ? 'true' : undefined}>
+          <FieldLabel htmlFor={tokenId} className="text-xs font-medium">
+            Personal access token
+          </FieldLabel>
+          <Input
+            ref={tokenInputRef}
+            id={tokenId}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="github_pat_... or ghp_..."
+            value={tokenDraft}
+            onChange={(event) => setTokenDraft(event.target.value)}
+            disabled={busy}
+            aria-invalid={alert ? true : undefined}
+            className="h-8 font-mono text-xs"
+          />
+        </Field>
+      </FieldGroup>
 
       {alert && (
-        <p role="alert" className="text-xs text-destructive-foreground">
-          {alert}
-        </p>
+        <Alert variant="destructive" className="py-2">
+          <AlertDescription className="text-xs text-destructive-foreground">
+            {alert}
+          </AlertDescription>
+        </Alert>
       )}
 
       {status && (
@@ -270,26 +278,39 @@ export function GitHubConnectionForm({
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={handleTestToken}
           disabled={busy}
-          className={secondaryButtonClass}
+          className="bg-card dark:bg-card"
         >
+          {pending === 'test' && (
+            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+          )}
           Test token
-        </button>
-        <button type="button" onClick={handleSave} disabled={busy} className={primaryButtonClass}>
-          <Check size={14} weight="bold" aria-hidden="true" />
-          <span>Save</span>
-        </button>
-        <button
+        </Button>
+        <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={busy}>
+          {pending === 'save' ? (
+            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <Check weight="bold" aria-hidden="true" data-icon="inline-start" />
+          )}
+          Save
+        </Button>
+        <Button
           type="button"
+          variant="destructive"
+          size="sm"
           onClick={handleDisconnect}
           disabled={busy || !config}
-          className={destructiveButtonClass}
         >
+          {pending === 'disconnect' && (
+            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+          )}
           Disconnect
-        </button>
+        </Button>
       </div>
     </div>
   );

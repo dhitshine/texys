@@ -8,17 +8,20 @@ import {
   CloudSlash,
   Copy,
   Desktop,
+  DotsThree,
   Export,
   FileZip,
   FolderOpen,
   GearSix,
   GitBranch,
-  Lightning,
+  House,
+  ListBullets,
   MagnifyingGlass,
   Moon,
   PencilSimple,
   Plus,
   SpinnerGap,
+  SquaresFour,
   Sun,
   Trash,
   UserCircle,
@@ -37,6 +40,107 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
+import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
+import { Kbd } from '@/components/ui/kbd';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarSeparator,
+  SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { Spinner } from '@/components/ui/spinner';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { BrandWordmark } from '../components/BrandWordmark';
 import { GitHubConnectionForm } from '../components/GitHubConnectionForm';
 import { type GitHubTargetInput, ImportGitHubDialog } from '../components/ImportGitHubDialog';
 import { SyncDialog } from '../components/SyncDialog';
@@ -86,6 +190,10 @@ export interface ProjectsPageProps {
   onNavigateHome: () => void;
 }
 
+type ViewMode = 'grid' | 'list';
+
+const VIEW_MODE_STORAGE_KEY = 'texys-projects-view-mode';
+
 const DISABLED_SYNC_SNAPSHOT: SyncSnapshot = {
   state: 'disabled',
   message: '',
@@ -93,12 +201,25 @@ const DISABLED_SYNC_SNAPSHOT: SyncSnapshot = {
   conflictCount: 0,
 };
 
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
+const SORT_OPTIONS: ReadonlyArray<{ value: DashboardSort; label: string }> = [
+  { value: 'updated-desc', label: 'Recently updated' },
+  { value: 'name-asc', label: 'Name (A-Z)' },
+  { value: 'synced-desc', label: 'Recently synced' },
+];
 
-const secondaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
+const ENGINE_OPTIONS: ReadonlyArray<{ value: TexEngine; label: string }> = [
+  { value: 'pdflatex', label: 'pdfLaTeX' },
+  { value: 'xelatex', label: 'XeLaTeX' },
+];
 
-const iconButtonClass = `inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
+function loadInitialViewMode(): ViewMode {
+  try {
+    const stored = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return stored === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
 
 function formatTimestamp(timestamp: number): string {
   try {
@@ -118,74 +239,85 @@ function syncBadgePresentation(
   conflictCount: number,
 ): {
   label: string;
-  className: string;
+  variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  className?: string;
 } {
   switch (state) {
     case 'synced':
       return {
         label: 'Synced',
-        className: 'border-accent/35 bg-primary text-accent-foreground',
+        variant: 'outline',
+        className: 'border-accent/40 bg-accent-soft text-accent-foreground',
       };
     case 'unsynced':
       return {
         label: 'Unsynced',
-        className: 'border-ring/35 bg-primary text-foreground',
+        variant: 'outline',
+        className: 'border-ring/40 bg-primary text-foreground',
       };
     case 'conflict':
       return {
         label: `Conflict (${conflictCount})`,
+        variant: 'outline',
         className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
       };
     case 'error':
       return {
         label: 'Sync error',
-        className: 'border-destructive/40 bg-destructive/10 text-destructive-foreground',
+        variant: 'destructive',
       };
     case 'local-only':
       return {
         label: 'Local only',
-        className: 'border-border-subtle bg-primary text-muted-foreground',
+        variant: 'secondary',
+        className: 'text-muted-foreground',
       };
   }
 }
 
 function githubBadgePresentation(item: ProjectDashboardItem): {
   label: string;
-  className: string;
+  variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  className?: string;
 } {
   if (item.syncState === 'error') {
     return {
       label: 'GitHub · Error',
-      className: 'border-destructive/40 bg-destructive/10 text-destructive-foreground',
+      variant: 'destructive',
     };
   }
   if (item.syncState === 'conflict') {
     return {
       label: `GitHub · Conflict (${item.conflictFiles.length})`,
+      variant: 'outline',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
   if (item.githubRemoteAhead) {
     return {
       label: item.githubReadOnly ? 'GitHub · Remote ahead (read-only)' : 'GitHub · Remote ahead',
+      variant: 'outline',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
   if (item.syncState === 'unsynced') {
     return {
       label: item.githubReadOnly ? 'GitHub · Unsynced (read-only)' : 'GitHub · Unsynced',
-      className: 'border-ring/35 bg-primary text-foreground',
+      variant: 'outline',
+      className: 'border-ring/40 bg-primary text-foreground',
     };
   }
   if (item.githubReadOnly) {
     return {
       label: 'GitHub · Read-only',
-      className: 'border-border-subtle bg-primary text-muted-foreground',
+      variant: 'secondary',
+      className: 'text-muted-foreground',
     };
   }
   return {
     label: 'GitHub · Up to date',
-    className: 'border-accent/35 bg-primary text-accent-foreground',
+    variant: 'outline',
+    className: 'border-accent/40 bg-accent-soft text-accent-foreground',
   };
 }
 
@@ -197,15 +329,38 @@ function formatGitHubTargetLabel(binding: GitHubRepositoryBinding): string {
 function SyncBadgeIcon({ state }: { state: ProjectSyncBadgeState }) {
   switch (state) {
     case 'synced':
-      return <CloudCheck size={13} weight="fill" className="shrink-0" aria-hidden="true" />;
+      return <CloudCheck weight="fill" aria-hidden="true" />;
     case 'unsynced':
-      return <CloudArrowUp size={13} className="shrink-0" aria-hidden="true" />;
+      return <CloudArrowUp aria-hidden="true" />;
     case 'conflict':
-      return <WarningCircle size={13} weight="fill" className="shrink-0" aria-hidden="true" />;
+      return <WarningCircle weight="fill" aria-hidden="true" />;
     case 'error':
-      return <XCircle size={13} weight="fill" className="shrink-0" aria-hidden="true" />;
+      return <XCircle weight="fill" aria-hidden="true" />;
     case 'local-only':
-      return <Desktop size={13} className="shrink-0" aria-hidden="true" />;
+      return <Desktop aria-hidden="true" />;
+  }
+}
+
+function filterLabel(filter: DashboardFilter): string {
+  switch (filter) {
+    case 'all':
+      return 'All projects';
+    case 'local-only':
+      return 'Local only';
+    case 'synced':
+      return 'Synced';
+    case 'unsynced':
+      return 'Unsynced';
+    case 'conflict':
+      return 'Conflicts';
+    case 'error':
+      return 'Errors';
+    case 'github':
+      return 'GitHub bound';
+    case 'pdflatex':
+      return 'pdfLaTeX';
+    case 'xelatex':
+      return 'XeLaTeX';
   }
 }
 
@@ -254,6 +409,7 @@ function ProjectsDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<DashboardFilter>('all');
   const [sortBy, setSortBy] = useState<DashboardSort>('updated-desc');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => loadInitialViewMode());
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
@@ -273,20 +429,19 @@ function ProjectsDashboard({
     promise: Promise<void>;
     rerunRequested: boolean;
   } | null>(null);
-  const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
 
+  const actionsButtonRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
+  const renameTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const zipInputRef = useRef<HTMLInputElement>(null);
   const newNameInputRef = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const cancelDeleteBtnRef = useRef<HTMLButtonElement>(null);
   const githubCloseBtnRef = useRef<HTMLButtonElement>(null);
 
-  const createTitleId = useId();
   const createNameId = useId();
   const createEngineId = useId();
-  const deleteTitleId = useId();
-  const deleteDescId = useId();
-  const githubConnectionTitleId = useId();
 
   useEffect(() => {
     mountedRef.current = true;
@@ -294,6 +449,52 @@ function ProjectsDashboard({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
+  }, [viewMode]);
+
+  useEffect(() => {
+    function handleSlashShortcut(event: KeyboardEvent) {
+      if (
+        event.key !== '/' ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        createDialogOpen ||
+        deleteTarget ||
+        githubConnectionDialogOpen ||
+        importGitHubDialogOpen ||
+        syncDialogOpen
+      ) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      searchInputRef.current?.focus();
+    }
+    window.addEventListener('keydown', handleSlashShortcut);
+    return () => window.removeEventListener('keydown', handleSlashShortcut);
+  }, [
+    createDialogOpen,
+    deleteTarget,
+    githubConnectionDialogOpen,
+    importGitHubDialogOpen,
+    syncDialogOpen,
+  ]);
 
   const refreshWorkspace = useCallback(async (seedIfEmpty = false) => {
     const store = storeRef.current;
@@ -449,62 +650,11 @@ function ProjectsDashboard({
   }, [runSync, syncConfig]);
 
   useEffect(() => {
-    if (!createDialogOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    newNameInputRef.current?.focus();
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !creating) {
-        event.preventDefault();
-        setCreateDialogOpen(false);
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      if (previous?.isConnected) previous.focus();
-    };
-  }, [createDialogOpen, creating]);
-
-  useEffect(() => {
     if (renamingId) {
       renameInputRef.current?.focus();
       renameInputRef.current?.select();
     }
   }, [renamingId]);
-
-  useEffect(() => {
-    if (!deleteTarget) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancelDeleteBtnRef.current?.focus();
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setDeleteTarget(null);
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      if (previous?.isConnected) previous.focus();
-    };
-  }, [deleteTarget]);
-
-  useEffect(() => {
-    if (!githubConnectionDialogOpen) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    githubCloseBtnRef.current?.focus();
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setGithubConnectionDialogOpen(false);
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      if (previous?.isConnected) previous.focus();
-    };
-  }, [githubConnectionDialogOpen]);
 
   const account = useMemo(() => deriveSyncAccount(syncConfig), [syncConfig]);
 
@@ -525,6 +675,11 @@ function ProjectsDashboard({
 
   const hasGitHubProjects = useMemo(
     () => dashboardItems.some((item) => item.syncProvider === 'github'),
+    [dashboardItems],
+  );
+
+  const remoteAheadCount = useMemo(
+    () => dashboardItems.filter((item) => item.githubRemoteAhead).length,
     [dashboardItems],
   );
 
@@ -859,24 +1014,33 @@ function ProjectsDashboard({
   const isSyncing = syncSnapshot.state === 'syncing';
   const canDeleteProjects = projects.length > 1;
 
-  const filterButtons = useMemo<
+  const syncFilterButtons = useMemo<
     ReadonlyArray<{ id: DashboardFilter; label: string; count: number }>
   >(
     () => [
       { id: 'all', label: 'All', count: summaryCounts.total },
+      ...(!account
+        ? [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]
+        : []),
       ...(account || hasGitHubProjects
         ? [
             { id: 'synced' as const, label: 'Synced', count: summaryCounts.synced },
             { id: 'unsynced' as const, label: 'Unsynced', count: summaryCounts.unsynced },
           ]
         : []),
-      ...(!account
-        ? [{ id: 'local-only' as const, label: 'Local only', count: summaryCounts.localOnly }]
-        : []),
       { id: 'conflict', label: 'Conflicts', count: summaryCounts.conflicts },
       ...(summaryCounts.errors > 0
         ? [{ id: 'error' as const, label: 'Errors', count: summaryCounts.errors }]
         : []),
+      { id: 'github', label: 'GitHub bound', count: summaryCounts.githubBound },
+    ],
+    [account, hasGitHubProjects, summaryCounts],
+  );
+
+  const engineFilterButtons = useMemo<
+    ReadonlyArray<{ id: DashboardFilter; label: string; count: number }>
+  >(
+    () => [
       {
         id: 'pdflatex',
         label: 'pdfLaTeX',
@@ -888,171 +1052,221 @@ function ProjectsDashboard({
         count: dashboardItems.filter((i) => i.meta.engine === 'xelatex').length,
       },
     ],
-    [account, dashboardItems, hasGitHubProjects, summaryCounts],
+    [dashboardItems],
+  );
+
+  const allVisibleFilters = useMemo(
+    () => [...syncFilterButtons, ...engineFilterButtons],
+    [engineFilterButtons, syncFilterButtons],
   );
 
   useEffect(() => {
-    if (!filterButtons.some((btn) => btn.id === activeFilter)) {
+    if (!allVisibleFilters.some((btn) => btn.id === activeFilter)) {
       setActiveFilter('all');
     }
-  }, [activeFilter, filterButtons]);
+  }, [activeFilter, allVisibleFilters]);
+
+  const attentionCount = summaryCounts.conflicts + summaryCounts.errors + remoteAheadCount;
+
+  function renderProjectActionsMenu(item: ProjectDashboardItem) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          ref={(el) => {
+            actionsButtonRefs.current.set(item.meta.id, el);
+          }}
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Actions for ${item.meta.name}`}
+            />
+          }
+        >
+          <DotsThree weight="bold" aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => onOpenProject(item.meta.id)}>
+              <ArrowRight aria-hidden="true" />
+              Open
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                renameTriggerRef.current = actionsButtonRefs.current.get(item.meta.id) ?? null;
+                setRenamingId(item.meta.id);
+                setRenameDraft(item.meta.name);
+              }}
+            >
+              <PencilSimple aria-hidden="true" />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void handleDuplicateProject(item.meta.id)}>
+              <Copy aria-hidden="true" />
+              Duplicate
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void handleExportProject(item.meta.id)}>
+              <Export aria-hidden="true" />
+              Export .zip
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!canDeleteProjects}
+              onClick={() => {
+                deleteTriggerRef.current = actionsButtonRefs.current.get(item.meta.id) ?? null;
+                setDeleteTarget(item);
+              }}
+            >
+              <Trash aria-hidden="true" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+
+  function renderRenameForm(item: ProjectDashboardItem) {
+    return (
+      <form
+        onSubmit={(event) => void handleRenameSubmit(item.meta.id, event)}
+        className="flex min-w-0 flex-1 items-center gap-1.5"
+      >
+        <Input
+          ref={renameInputRef}
+          type="text"
+          aria-label="Rename project"
+          value={renameDraft}
+          onChange={(event) => setRenameDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setRenamingId(null);
+              const trigger = renameTriggerRef.current;
+              queueMicrotask(() => {
+                if (trigger?.isConnected) trigger.focus();
+              });
+            }
+          }}
+          className="h-8 min-w-0 flex-1 text-xs font-medium"
+        />
+        <Button
+          type="submit"
+          variant="default"
+          size="icon-sm"
+          aria-label="Save project name"
+          disabled={!renameDraft.trim()}
+        >
+          <Check weight="bold" aria-hidden="true" />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-sm"
+          aria-label="Cancel rename"
+          onClick={() => {
+            setRenamingId(null);
+            const trigger = renameTriggerRef.current;
+            queueMicrotask(() => {
+              if (trigger?.isConnected) trigger.focus();
+            });
+          }}
+          className="bg-card dark:bg-card"
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </form>
+    );
+  }
+
+  function renderConflictList(item: ProjectDashboardItem) {
+    if (item.conflictFiles.length === 0) return null;
+    return (
+      <div className="rounded-xl border border-warning-foreground/30 bg-primary p-2.5 text-xs">
+        <p className="font-medium text-warning-foreground">Conflict copies detected</p>
+        <ul className="mt-1.5 flex flex-col gap-1">
+          {item.conflictFiles.map((conflictPath) => (
+            <li
+              key={conflictPath}
+              className="flex items-center justify-between gap-2 font-mono text-[11px] text-foreground"
+            >
+              <span className="truncate" title={conflictPath}>
+                {conflictPath}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => void handleDismissConflictFile(item.meta.id, conflictPath)}
+                aria-label={`Remove conflict copy ${conflictPath}`}
+                className="shrink-0 font-sans text-destructive-foreground hover:bg-destructive/10 hover:text-destructive-foreground"
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-card/95 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onNavigateHome}
-              className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 font-mono text-sm font-semibold tracking-tight text-foreground transition-colors duration-150 hover:bg-primary ${focusRingClass}`}
-            >
-              <Lightning
-                size={16}
-                weight="fill"
-                className="text-accent-foreground"
-                aria-hidden="true"
-              />
-              <span>TeXys</span>
-            </button>
-            <div className="h-4 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
-            <span className="truncate text-xs font-semibold text-muted-foreground">Projects</span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              to="/guide"
-              title="GitHub collaboration guide"
-              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
-            >
-              <BookOpen size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="hidden sm:inline">Guide</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => setGithubConnectionDialogOpen(true)}
-              aria-label={
-                githubConfig ? `GitHub connection (@${githubConfig.username})` : undefined
-              }
-              className={`inline-flex h-8 max-w-[180px] cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
-            >
-              <GitBranch
-                size={15}
-                className={
-                  githubConfig
-                    ? 'shrink-0 text-accent-foreground'
-                    : 'shrink-0 text-muted-foreground'
-                }
-                aria-hidden="true"
-              />
-              <span className="truncate font-mono">
-                {githubConfig ? `@${githubConfig.username}` : 'GitHub'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSyncDialogOpen(true)}
-              className={`inline-flex h-8 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
-            >
-              {account ? (
-                <>
-                  <UserCircle
-                    size={15}
-                    weight="fill"
-                    className="shrink-0 text-accent-foreground"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate font-mono">{account.username}</span>
-                </>
-              ) : (
-                <>
-                  <CloudSlash
-                    size={15}
-                    className="shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">Connect sync</span>
-                </>
-              )}
-            </button>
-
-            {account && (
+    <TooltipProvider>
+      <SidebarProvider>
+        <Sidebar collapsible="offcanvas" className="border-r border-sidebar-border">
+          <SidebarHeader className="gap-3 p-3">
+            <div className="flex items-center justify-between px-1">
               <button
                 type="button"
-                onClick={() => void handleSyncNow()}
-                disabled={isSyncing}
-                aria-label="Sync all projects"
-                className={secondaryButtonClass}
+                onClick={onNavigateHome}
+                className="cursor-pointer rounded-md px-1 py-0.5 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="TeXys Home"
               >
-                <ArrowClockwise
-                  size={14}
-                  className={isSyncing ? 'animate-spin text-ring' : undefined}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync now'}</span>
+                <BrandWordmark variant="navbar" />
               </button>
-            )}
+            </div>
 
-            <button
-              type="button"
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-              onClick={onToggleTheme}
-              className={iconButtonClass}
-            >
-              {theme === 'dark' ? (
-                <Sun size={16} aria-hidden="true" />
-              ) : (
-                <Moon size={16} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
+            <div className="flex flex-col gap-1.5">
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => {
+                  setNewProjectName('');
+                  setNewProjectEngine('pdflatex');
+                  setCreateDialogOpen(true);
+                }}
+                className="w-full justify-start"
+              >
+                <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                New project
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => zipInputRef.current?.click()}
+                className="w-full justify-start bg-card dark:bg-card"
+              >
+                <FileZip aria-hidden="true" data-icon="inline-start" />
+                Import .zip
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setImportGitHubDialogOpen(true)}
+                className="w-full justify-start bg-card dark:bg-card"
+              >
+                <GitBranch aria-hidden="true" data-icon="inline-start" />
+                Import from GitHub
+              </Button>
+            </div>
 
-      <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
-              Projects
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {account
-                ? `Synced workspace for ${account.username} on ${account.host}. Local IndexedDB remains primary.`
-                : 'Local-first IndexedDB workspace. Connect a WebDAV account to sync projects across devices.'}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setImportGitHubDialogOpen(true)}
-              className={secondaryButtonClass}
-            >
-              <GitBranch size={14} aria-hidden="true" />
-              <span>Import from GitHub</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => zipInputRef.current?.click()}
-              className={secondaryButtonClass}
-            >
-              <FileZip size={14} aria-hidden="true" />
-              <span>Import .zip</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setNewProjectName('');
-                setNewProjectEngine('pdflatex');
-                setCreateDialogOpen(true);
-              }}
-              className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-            >
-              <Plus size={14} weight="bold" aria-hidden="true" />
-              <span>New project</span>
-            </button>
             <input
               ref={zipInputRef}
               type="file"
@@ -1062,638 +1276,975 @@ function ProjectsDashboard({
               aria-label="Import project ZIP file"
               onChange={(event) => void handleImportZipChange(event)}
             />
-          </div>
-        </div>
+          </SidebarHeader>
 
-        <section
-          aria-label="Sync account summary"
-          className="flex flex-col gap-4 rounded-xl border border-border-subtle bg-card p-4 shadow-[var(--shadow-sm)] sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-primary text-accent-foreground">
-              {account ? (
-                <UserCircle size={22} weight="duotone" aria-hidden="true" />
-              ) : (
-                <CloudArrowUp size={20} weight="duotone" aria-hidden="true" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold text-foreground">
-                  {account ? account.username : 'Local workspace'}
-                </h2>
-                <span className="rounded-md border border-border-subtle bg-primary px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-                  {account ? account.host : 'Offline-first IndexedDB'}
-                </span>
+          <SidebarSeparator />
+
+          <SidebarContent>
+            <fieldset aria-label="Project filters" className="contents">
+              <SidebarGroup>
+                <SidebarGroupLabel>Sync</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {syncFilterButtons.map((btn) => {
+                      const selected = activeFilter === btn.id;
+                      return (
+                        <SidebarMenuItem key={btn.id}>
+                          <SidebarMenuButton
+                            type="button"
+                            size="sm"
+                            isActive={selected}
+                            aria-pressed={selected}
+                            tooltip={btn.label}
+                            onClick={() => setActiveFilter(btn.id)}
+                          >
+                            {btn.id === 'github' ? (
+                              <GitBranch aria-hidden="true" />
+                            ) : btn.id === 'conflict' ? (
+                              <WarningCircle aria-hidden="true" />
+                            ) : btn.id === 'error' ? (
+                              <XCircle aria-hidden="true" />
+                            ) : btn.id === 'synced' ? (
+                              <CloudCheck aria-hidden="true" />
+                            ) : btn.id === 'unsynced' ? (
+                              <CloudArrowUp aria-hidden="true" />
+                            ) : btn.id === 'local-only' ? (
+                              <Desktop aria-hidden="true" />
+                            ) : (
+                              <FolderOpen aria-hidden="true" />
+                            )}
+                            <span>{btn.label}</span>
+                            <Badge
+                              variant={selected ? 'default' : 'secondary'}
+                              className="ml-auto font-mono text-[11px] tabular-nums"
+                            >
+                              {btn.count}
+                            </Badge>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+
+              <SidebarGroup>
+                <SidebarGroupLabel>Engine</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {engineFilterButtons.map((btn) => {
+                      const selected = activeFilter === btn.id;
+                      return (
+                        <SidebarMenuItem key={btn.id}>
+                          <SidebarMenuButton
+                            type="button"
+                            size="sm"
+                            isActive={selected}
+                            aria-pressed={selected}
+                            tooltip={btn.label}
+                            onClick={() => setActiveFilter(btn.id)}
+                          >
+                            <span className="font-mono text-[11px]" aria-hidden="true">
+                              TeX
+                            </span>
+                            <span>{btn.label}</span>
+                            <Badge
+                              variant={selected ? 'default' : 'secondary'}
+                              className="ml-auto font-mono text-[11px] tabular-nums"
+                            >
+                              {btn.count}
+                            </Badge>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </fieldset>
+
+            <SidebarSeparator />
+
+            <SidebarGroup>
+              <SidebarGroupLabel>Navigate</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      size="sm"
+                      tooltip="Collaboration Guide"
+                      render={<Link to="/guide" />}
+                    >
+                      <BookOpen aria-hidden="true" />
+                      <span>Collaboration Guide</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      type="button"
+                      size="sm"
+                      tooltip="Back to Home"
+                      onClick={onNavigateHome}
+                    >
+                      <House aria-hidden="true" />
+                      <span>Back to Home</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </SidebarContent>
+
+          <SidebarSeparator />
+
+          <SidebarFooter className="gap-2 p-3">
+            <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5">
+              <div className="flex items-center gap-2">
+                {account ? (
+                  <UserCircle
+                    weight="fill"
+                    className="size-4 shrink-0 text-accent-foreground"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CloudSlash
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-foreground">
+                    {account ? account.username : 'Local workspace'}
+                  </p>
+                  <p className="truncate font-mono text-[11px] text-muted-foreground">
+                    {account ? account.host : 'Offline-first IndexedDB'}
+                  </p>
+                </div>
+                {isSyncing && <Spinner className="size-3.5 shrink-0 text-ring" />}
+              </div>
+              <div className="flex items-center gap-1.5 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setSyncDialogOpen(true)}
+                  className="flex-1 bg-card dark:bg-card"
+                >
+                  <GearSix aria-hidden="true" data-icon="inline-start" />
+                  {account ? 'Sync settings' : 'Connect sync'}
+                </Button>
                 {account && (
-                  <span className="rounded-md border border-border-subtle bg-primary px-2 py-0.5 font-mono text-[11px] font-medium text-foreground">
-                    {account.autoSync ? 'Auto-sync on' : 'Manual sync'}
-                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-xs"
+                    onClick={() => void handleSyncNow()}
+                    disabled={isSyncing}
+                    aria-label="Sync all projects"
+                    className="bg-card dark:bg-card"
+                  >
+                    <ArrowClockwise
+                      className={isSyncing ? 'animate-spin text-ring' : undefined}
+                      aria-hidden="true"
+                    />
+                  </Button>
                 )}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                {summaryCounts.total} project{summaryCounts.total === 1 ? '' : 's'}
-                {account
-                  ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending`
-                  : ''}
-                {summaryCounts.conflicts > 0 ? ` · ${summaryCounts.conflicts} conflict` : ''}
-                {summaryCounts.errors > 0 ? ` · ${summaryCounts.errors} error` : ''}
-                {latestSyncedAt ? ` · Last synced ${formatTimestamp(latestSyncedAt)}` : ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSyncDialogOpen(true)}
-              className={secondaryButtonClass}
-            >
-              <GearSix size={14} aria-hidden="true" />
-              <span>{account ? 'Sync settings' : 'Connect WebDAV'}</span>
-            </button>
-          </div>
-        </section>
-
-        <section
-          aria-label="Filter and search projects"
-          className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
-        >
-          <fieldset className="flex flex-wrap items-center gap-1.5" aria-label="Project filters">
-            {filterButtons.map((btn) => {
-              const selected = activeFilter === btn.id;
-              return (
-                <button
-                  key={btn.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setActiveFilter(btn.id)}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors duration-150 tabular-nums ${
-                    selected
-                      ? 'border-accent bg-accent text-on-accent'
-                      : 'border-border-subtle bg-card text-foreground hover:border-border hover:bg-primary'
-                  } ${focusRingClass}`}
-                >
-                  <span>{btn.label}</span>
-                  <span
-                    className={`font-mono text-[11px] ${
-                      selected ? 'text-on-accent' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {btn.count}
-                  </span>
-                </button>
-              );
-            })}
-          </fieldset>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-              <MagnifyingGlass
-                size={14}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                aria-label="Search projects"
-                placeholder="Search projects..."
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                className={`h-8 w-full rounded-md border border-border-subtle bg-card pl-8 pr-2.5 text-xs text-foreground placeholder:text-muted-foreground ${focusRingClass}`}
-              />
             </div>
 
-            <select
-              aria-label="Sort projects"
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value as DashboardSort)}
-              className={`h-8 cursor-pointer rounded-md border border-border-subtle bg-card px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border ${focusRingClass}`}
-            >
-              <option value="updated-desc">Recently updated</option>
-              <option value="name-asc">Name (A-Z)</option>
-              <option value="synced-desc">Recently synced</option>
-            </select>
-          </div>
-        </section>
-
-        {loading ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground"
-          >
-            <SpinnerGap size={16} className="animate-spin text-ring" aria-hidden="true" />
-            <span>Loading projects...</span>
-          </div>
-        ) : loadError ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-destructive/40 bg-card p-6 text-center shadow-[var(--shadow-sm)]"
-          >
-            <p className="text-sm font-semibold text-destructive-foreground">
-              Failed to load projects
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{loadError}</p>
-            <button
-              type="button"
-              onClick={() => void refreshWorkspace(true)}
-              className={`${secondaryButtonClass} mt-4`}
-            >
-              Retry
-            </button>
-          </div>
-        ) : projects.length === 0 ? (
-          <div className="rounded-xl border border-border-subtle bg-card p-10 text-center shadow-[var(--shadow-sm)]">
-            <FolderOpen size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
-            <h2 className="mt-3 text-sm font-semibold text-foreground">No projects yet</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Create a new LaTeX project, import a .zip archive, or sync from WebDAV to get started.
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              <button
+            <div className="flex flex-col gap-1.5">
+              <Button
                 type="button"
-                onClick={() => {
-                  setNewProjectName('');
-                  setNewProjectEngine('pdflatex');
-                  setCreateDialogOpen(true);
-                }}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+                variant="outline"
+                size="sm"
+                onClick={() => setGithubConnectionDialogOpen(true)}
+                aria-label={
+                  githubConfig ? `GitHub connection (@${githubConfig.username})` : undefined
+                }
+                className="w-full justify-start bg-card dark:bg-card"
               >
-                <Plus size={14} weight="bold" aria-hidden="true" />
-                <span>New project</span>
-              </button>
-              {account && (
-                <button
-                  type="button"
-                  onClick={() => void handleSyncNow()}
-                  disabled={isSyncing}
-                  className={secondaryButtonClass}
-                >
-                  <ArrowClockwise size={14} aria-hidden="true" />
-                  <span>Sync now</span>
-                </button>
-              )}
-            </div>
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <div className="rounded-xl border border-border-subtle bg-card p-10 text-center shadow-[var(--shadow-sm)]">
-            <FolderOpen size={28} className="mx-auto text-muted-foreground" aria-hidden="true" />
-            <h2 className="mt-3 text-sm font-semibold text-foreground">No matching projects</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Adjust your search or filter, create a new project, or sync from WebDAV.
-            </p>
-            {(searchQuery || activeFilter !== 'all') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setActiveFilter('all');
-                }}
-                className={`${secondaryButtonClass} mt-4`}
-              >
-                Reset filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <section
-            aria-label="Project list"
-            className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
-          >
-            {visibleItems.map((item) => {
-              const isGitHubBound = item.syncProvider === 'github' && item.githubBinding !== null;
-              const badge = isGitHubBound
-                ? githubBadgePresentation(item)
-                : syncBadgePresentation(item.syncState, item.conflictFiles.length);
-              const githubTargetLabel = item.githubBinding
-                ? formatGitHubTargetLabel(item.githubBinding)
-                : null;
-              const isRenaming = renamingId === item.meta.id;
-
-              return (
-                <article
-                  key={item.meta.id}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-border-subtle bg-card p-4 shadow-[var(--shadow-sm)] transition-colors duration-150 hover:border-border"
-                >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      {isRenaming ? (
-                        <form
-                          onSubmit={(event) => void handleRenameSubmit(item.meta.id, event)}
-                          className="flex min-w-0 flex-1 items-center gap-1.5"
-                        >
-                          <input
-                            ref={renameInputRef}
-                            type="text"
-                            aria-label="Rename project"
-                            value={renameDraft}
-                            onChange={(event) => setRenameDraft(event.target.value)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Escape') {
-                                event.preventDefault();
-                                setRenamingId(null);
-                                const trigger = renameTriggerRef.current;
-                                queueMicrotask(() => {
-                                  if (trigger?.isConnected) trigger.focus();
-                                });
-                              }
-                            }}
-                            className={`h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs font-medium text-foreground ${focusRingClass}`}
-                          />
-                          <button
-                            type="submit"
-                            aria-label="Save project name"
-                            disabled={!renameDraft.trim()}
-                            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md bg-accent text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:opacity-50 ${focusRingClass}`}
-                          >
-                            <Check size={14} weight="bold" aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label="Cancel rename"
-                            onClick={() => {
-                              setRenamingId(null);
-                              const trigger = renameTriggerRef.current;
-                              queueMicrotask(() => {
-                                if (trigger?.isConnected) trigger.focus();
-                              });
-                            }}
-                            className={iconButtonClass}
-                          >
-                            <X size={14} aria-hidden="true" />
-                          </button>
-                        </form>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => onOpenProject(item.meta.id)}
-                          className={`min-w-0 flex-1 cursor-pointer rounded-sm text-left ${focusRingClass}`}
-                        >
-                          <h2 className="truncate font-mono text-sm font-semibold text-foreground hover:text-accent-foreground">
-                            {item.meta.name}
-                          </h2>
-                        </button>
-                      )}
-
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
-                      >
-                        {isGitHubBound ? (
-                          <GitBranch size={13} className="shrink-0" aria-hidden="true" />
-                        ) : (
-                          <SyncBadgeIcon state={item.syncState} />
-                        )}
-                        <span>{badge.label}</span>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-                      <span className="rounded-sm border border-border-subtle bg-primary px-1.5 py-0.5 text-foreground">
-                        {item.meta.engine === 'xelatex' ? 'XeLaTeX' : 'pdfLaTeX'}
-                      </span>
-                      {githubTargetLabel && (
-                        <span
-                          title={githubTargetLabel}
-                          className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm border border-border-subtle bg-primary px-1.5 py-0.5 text-foreground"
-                        >
-                          <GitBranch
-                            size={12}
-                            className="shrink-0 text-accent-foreground"
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{githubTargetLabel}</span>
-                        </span>
-                      )}
-                      <span className="truncate">{item.meta.mainFile}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
-                      </span>
-                    </div>
-
-                    {item.syncError && (
-                      <div
-                        role="alert"
-                        className="rounded-md border border-destructive/35 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive-foreground"
-                      >
-                        {item.syncError}
-                      </div>
-                    )}
-
-                    {item.conflictFiles.length > 0 && (
-                      <div className="rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs">
-                        <p className="font-medium text-warning-foreground">
-                          Conflict copies detected
-                        </p>
-                        <ul className="mt-1.5 space-y-1">
-                          {item.conflictFiles.map((conflictPath) => (
-                            <li
-                              key={conflictPath}
-                              className="flex items-center justify-between gap-2 font-mono text-[11px] text-foreground"
-                            >
-                              <span className="truncate" title={conflictPath}>
-                                {conflictPath}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void handleDismissConflictFile(item.meta.id, conflictPath)
-                                }
-                                aria-label={`Remove conflict copy ${conflictPath}`}
-                                className={`shrink-0 cursor-pointer rounded-sm px-1.5 py-0.5 font-sans text-[11px] font-medium text-destructive-foreground hover:bg-destructive/10 ${focusRingClass}`}
-                              >
-                                Remove
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
-                      <span>Updated {formatTimestamp(item.meta.updatedAt)}</span>
-                      {item.lastSyncedAt && (
-                        <span>Synced {formatTimestamp(item.lastSyncedAt)}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenProject(item.meta.id)}
-                      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
-                    >
-                      <span>Open</span>
-                      <ArrowRight size={13} weight="bold" aria-hidden="true" />
-                    </button>
-
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Rename ${item.meta.name}`}
-                        title="Rename project"
-                        onClick={(event) => {
-                          renameTriggerRef.current = event.currentTarget;
-                          setRenamingId(item.meta.id);
-                          setRenameDraft(item.meta.name);
-                        }}
-                        className={iconButtonClass}
-                      >
-                        <PencilSimple size={14} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Duplicate ${item.meta.name}`}
-                        title="Duplicate project"
-                        onClick={() => void handleDuplicateProject(item.meta.id)}
-                        className={iconButtonClass}
-                      >
-                        <Copy size={14} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Export ${item.meta.name} as ZIP`}
-                        title="Export .zip"
-                        onClick={() => void handleExportProject(item.meta.id)}
-                        className={iconButtonClass}
-                      >
-                        <Export size={14} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.meta.name}`}
-                        title={
-                          canDeleteProjects ? 'Delete project' : 'At least one project is required'
-                        }
-                        disabled={!canDeleteProjects}
-                        onClick={() => setDeleteTarget(item)}
-                        className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-destructive-foreground transition-colors duration-150 hover:border-destructive/40 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
-                      >
-                        <Trash size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </section>
-        )}
-      </main>
-
-      {createDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close dialog"
-            tabIndex={-1}
-            onClick={() => {
-              if (!creating) setCreateDialogOpen(false);
-            }}
-            className="fixed inset-0 bg-background/70"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={createTitleId}
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
-          >
-            <h2 id={createTitleId} className="text-sm font-semibold text-foreground">
-              New LaTeX project
-            </h2>
-            <form
-              onSubmit={(event) => void handleCreateSubmit(event)}
-              className="mt-4 flex flex-col gap-3"
-            >
-              <div className="flex flex-col gap-1">
-                <label htmlFor={createNameId} className="text-xs font-medium text-foreground">
-                  Project name
-                </label>
-                <input
-                  ref={newNameInputRef}
-                  id={createNameId}
-                  type="text"
-                  placeholder={`Untitled Project ${projects.length + 1}`}
-                  value={newProjectName}
-                  onChange={(event) => setNewProjectName(event.target.value)}
-                  className={`h-8 w-full rounded-md border border-border-subtle bg-background px-2.5 text-xs text-foreground ${focusRingClass}`}
+                <GitBranch
+                  className={githubConfig ? 'text-accent-foreground' : 'text-muted-foreground'}
+                  aria-hidden="true"
+                  data-icon="inline-start"
                 />
-              </div>
+                <span className="truncate font-mono text-xs">
+                  {githubConfig ? `@${githubConfig.username}` : 'GitHub'}
+                </span>
+              </Button>
+            </div>
+          </SidebarFooter>
+        </Sidebar>
 
-              <div className="flex flex-col gap-1">
-                <label htmlFor={createEngineId} className="text-xs font-medium text-foreground">
-                  TeX engine
-                </label>
-                <select
-                  id={createEngineId}
-                  value={newProjectEngine}
-                  onChange={(event) => setNewProjectEngine(event.target.value as TexEngine)}
-                  className={`h-8 w-full cursor-pointer rounded-md border border-border-subtle bg-background px-2.5 font-mono text-xs text-foreground ${focusRingClass}`}
-                >
-                  <option value="pdflatex">pdfLaTeX</option>
-                  <option value="xelatex">XeLaTeX</option>
-                </select>
-              </div>
+        <SidebarInset className="min-w-0">
+          <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-background/90 px-4 py-2 backdrop-blur-md sm:px-6">
+            <div className="flex min-w-0 items-center gap-2">
+              <SidebarTrigger />
+              <Separator orientation="vertical" className="mr-1 h-4" />
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink
+                      render={<button type="button" onClick={onNavigateHome} />}
+                      className="cursor-pointer rounded-sm text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Home
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="text-xs font-medium">
+                      {activeFilter === 'all' ? 'Projects' : filterLabel(activeFilter)}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </div>
 
-              <div className="mt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={() => setCreateDialogOpen(false)}
-                  className={secondaryButtonClass}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:opacity-50 ${focusRingClass}`}
-                >
-                  <Plus size={14} weight="bold" aria-hidden="true" />
-                  <span>Create &amp; Open</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <div className="flex flex-wrap items-center gap-2">
+              <InputGroup className="h-8 w-44 sm:w-60">
+                <InputGroupAddon>
+                  <MagnifyingGlass aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  ref={searchInputRef}
+                  type="search"
+                  aria-label="Search projects"
+                  placeholder="Search projects..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="text-xs"
+                />
+                <InputGroupAddon align="inline-end">
+                  {searchQuery ? (
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setSearchQuery('');
+                        searchInputRef.current?.focus();
+                      }}
+                    >
+                      <X aria-hidden="true" />
+                    </InputGroupButton>
+                  ) : (
+                    <Kbd className="hidden sm:inline-flex">/</Kbd>
+                  )}
+                </InputGroupAddon>
+              </InputGroup>
 
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close dialog"
-            tabIndex={-1}
-            onClick={() => setDeleteTarget(null)}
-            className="fixed inset-0 bg-background/70"
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={deleteTitleId}
-            aria-describedby={deleteDescId}
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-card p-4 text-foreground shadow-[var(--shadow-lg)]"
-          >
-            <div className="flex items-start gap-2.5">
-              <WarningCircle
-                size={20}
-                weight="fill"
-                className="mt-0.5 shrink-0 text-destructive-foreground"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <h2 id={deleteTitleId} className="text-sm font-semibold text-foreground">
-                  Delete project?
-                </h2>
-                <p
-                  id={deleteDescId}
-                  className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+              <Select
+                items={SORT_OPTIONS}
+                value={sortBy}
+                onValueChange={(value) => {
+                  if (value === 'updated-desc' || value === 'name-asc' || value === 'synced-desc') {
+                    setSortBy(value);
+                  }
+                }}
+              >
+                <SelectTrigger aria-label="Sort projects" size="sm" className="min-w-36 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end" alignItemWithTrigger={false}>
+                  <SelectGroup>
+                    {SORT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value} className="text-xs">
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+
+              <ToggleGroup
+                value={[viewMode]}
+                spacing={0}
+                variant="outline"
+                size="sm"
+                aria-label="Project layout view"
+                onValueChange={(values) => {
+                  const next = values[0];
+                  if (next === 'grid' || next === 'list') {
+                    setViewMode(next);
+                  }
+                }}
+              >
+                <ToggleGroupItem
+                  value="grid"
+                  aria-label="Grid view"
+                  className="aria-pressed:bg-secondary aria-pressed:text-foreground"
                 >
-                  All files in{' '}
-                  <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> will
-                  be removed from this browser
-                  {deleteTarget.syncProvider === 'github'
-                    ? '. The remote GitHub repository will not be affected.'
-                    : account
-                      ? ' and tombstoned on WebDAV during the next sync.'
-                      : '.'}
+                  <SquaresFour aria-hidden="true" />
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="list"
+                  aria-label="List view"
+                  className="aria-pressed:bg-secondary aria-pressed:text-foreground"
+                >
+                  <ListBullets aria-hidden="true" />
+                </ToggleGroupItem>
+              </ToggleGroup>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                onClick={onToggleTheme}
+                className="bg-card dark:bg-card"
+              >
+                {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+              </Button>
+
+              <Link
+                to="/editor"
+                className={cn(
+                  buttonVariants({ variant: 'default', size: 'sm' }),
+                  'hidden sm:inline-flex',
+                )}
+              >
+                Open Editor
+              </Link>
+            </div>
+          </header>
+
+          <div className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
+                  Projects
+                </h1>
+                <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+                  {summaryCounts.total} project{summaryCounts.total === 1 ? '' : 's'}
+                  {account
+                    ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending`
+                    : ''}
+                  {summaryCounts.githubBound > 0
+                    ? ` · ${summaryCounts.githubBound} GitHub bound`
+                    : ''}
+                  {summaryCounts.conflicts > 0 ? ` · ${summaryCounts.conflicts} conflict` : ''}
+                  {summaryCounts.errors > 0 ? ` · ${summaryCounts.errors} error` : ''}
+                  {latestSyncedAt ? ` · Last synced ${formatTimestamp(latestSyncedAt)}` : ''}
                 </p>
               </div>
+              {account && (
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="font-mono text-[11px]">
+                    {account.autoSync ? 'Auto-sync on' : 'Manual sync'}
+                  </Badge>
+                  {isSyncing && (
+                    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Spinner className="size-3.5 text-ring" />
+                      Syncing...
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="mt-4 flex items-center justify-end gap-2">
-              <button
+            {attentionCount > 0 && (
+              <Alert
+                variant={summaryCounts.errors > 0 ? 'destructive' : 'default'}
+                role="status"
+                className={
+                  summaryCounts.errors > 0
+                    ? undefined
+                    : 'border-warning-foreground/40 bg-card text-warning-foreground'
+                }
+              >
+                <WarningCircle weight="fill" aria-hidden="true" />
+                <AlertTitle>Attention needed</AlertTitle>
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>
+                    {[
+                      summaryCounts.errors > 0
+                        ? `${summaryCounts.errors} sync error${summaryCounts.errors === 1 ? '' : 's'}`
+                        : null,
+                      summaryCounts.conflicts > 0
+                        ? `${summaryCounts.conflicts} project${summaryCounts.conflicts === 1 ? '' : 's'} with conflict copies`
+                        : null,
+                      remoteAheadCount > 0
+                        ? `${remoteAheadCount} GitHub repo${remoteAheadCount === 1 ? '' : 's'} behind remote`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {summaryCounts.conflicts > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setActiveFilter('conflict')}
+                        className="bg-card text-foreground dark:bg-card"
+                      >
+                        View conflicts
+                      </Button>
+                    )}
+                    {summaryCounts.errors > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setActiveFilter('error')}
+                        className="bg-card text-foreground dark:bg-card"
+                      >
+                        View errors
+                      </Button>
+                    )}
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
+                <Spinner className="text-ring" />
+                <span>Loading projects...</span>
+              </div>
+            ) : loadError ? (
+              <Alert variant="destructive" className="mx-auto max-w-lg">
+                <XCircle weight="fill" aria-hidden="true" />
+                <AlertTitle>Failed to load projects</AlertTitle>
+                <AlertDescription className="flex flex-col items-start gap-3 text-xs">
+                  <span>{loadError}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refreshWorkspace(true)}
+                    className="bg-card text-foreground dark:bg-card"
+                  >
+                    Retry
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : projects.length === 0 ? (
+              <Empty className="border border-border-subtle bg-card">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FolderOpen aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    <h2>No projects yet</h2>
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    Create a new LaTeX project, import a .zip archive, or connect GitHub / WebDAV to
+                    get started.
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent className="flex-row flex-wrap justify-center gap-2">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      setNewProjectName('');
+                      setNewProjectEngine('pdflatex');
+                      setCreateDialogOpen(true);
+                    }}
+                  >
+                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                    New project
+                  </Button>
+                  {account && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleSyncNow()}
+                      disabled={isSyncing}
+                      className="bg-card dark:bg-card"
+                    >
+                      <ArrowClockwise aria-hidden="true" data-icon="inline-start" />
+                      Sync now
+                    </Button>
+                  )}
+                </EmptyContent>
+              </Empty>
+            ) : visibleItems.length === 0 ? (
+              <Empty className="border border-border-subtle bg-card">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <MagnifyingGlass aria-hidden="true" />
+                  </EmptyMedia>
+                  <EmptyTitle>
+                    <h2>No matching projects</h2>
+                  </EmptyTitle>
+                  <EmptyDescription>
+                    Adjust your search or filter, create a new project, or sync from WebDAV.
+                  </EmptyDescription>
+                </EmptyHeader>
+                {(searchQuery || activeFilter !== 'all') && (
+                  <EmptyContent>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setActiveFilter('all');
+                      }}
+                      className="bg-card dark:bg-card"
+                    >
+                      Reset filters
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            ) : viewMode === 'grid' ? (
+              <section
+                aria-label="Project list"
+                className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+              >
+                {visibleItems.map((item) => {
+                  const isGitHubBound =
+                    item.syncProvider === 'github' && item.githubBinding !== null;
+                  const badge = isGitHubBound
+                    ? githubBadgePresentation(item)
+                    : syncBadgePresentation(item.syncState, item.conflictFiles.length);
+                  const githubTargetLabel = item.githubBinding
+                    ? formatGitHubTargetLabel(item.githubBinding)
+                    : null;
+                  const isRenaming = renamingId === item.meta.id;
+
+                  return (
+                    <article key={item.meta.id} className="h-full">
+                      <Card
+                        size="sm"
+                        className="h-full justify-between transition-shadow duration-150 hover:shadow-lg"
+                      >
+                        <CardHeader>
+                          <div className="min-w-0">
+                            {isRenaming ? (
+                              renderRenameForm(item)
+                            ) : (
+                              <CardTitle>
+                                <h2 className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenProject(item.meta.id)}
+                                    className="w-full cursor-pointer truncate rounded-sm text-left font-display text-lg font-semibold text-foreground hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  >
+                                    {item.meta.name}
+                                  </button>
+                                </h2>
+                              </CardTitle>
+                            )}
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <Badge variant={badge.variant} className={badge.className}>
+                                {isGitHubBound ? (
+                                  <GitBranch aria-hidden="true" />
+                                ) : (
+                                  <SyncBadgeIcon state={item.syncState} />
+                                )}
+                                {badge.label}
+                              </Badge>
+                              <Badge variant="secondary" className="font-mono text-[11px]">
+                                {item.meta.engine === 'xelatex' ? 'XeLaTeX' : 'pdfLaTeX'}
+                              </Badge>
+                            </div>
+                          </div>
+                          <CardAction>{renderProjectActionsMenu(item)}</CardAction>
+                        </CardHeader>
+
+                        <CardContent className="flex flex-col gap-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                            {githubTargetLabel && (
+                              <Badge
+                                variant="outline"
+                                title={githubTargetLabel}
+                                className="max-w-full font-mono text-[11px]"
+                              >
+                                <GitBranch className="text-accent-foreground" aria-hidden="true" />
+                                <span className="truncate">{githubTargetLabel}</span>
+                              </Badge>
+                            )}
+                            <span className="truncate">{item.meta.mainFile}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
+                            </span>
+                          </div>
+
+                          {item.syncError && (
+                            <Alert variant="destructive" className="py-1.5">
+                              <AlertDescription className="text-xs text-destructive-foreground">
+                                {item.syncError}
+                              </AlertDescription>
+                            </Alert>
+                          )}
+
+                          {renderConflictList(item)}
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground tabular-nums">
+                            <span>Updated {formatTimestamp(item.meta.updatedAt)}</span>
+                            {item.lastSyncedAt && (
+                              <span>Synced {formatTimestamp(item.lastSyncedAt)}</span>
+                            )}
+                          </div>
+                        </CardContent>
+
+                        <CardFooter className="border-t border-border-subtle">
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="sm"
+                            onClick={() => onOpenProject(item.meta.id)}
+                          >
+                            Open
+                            <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
+                          </Button>
+                        </CardFooter>
+                      </Card>
+                    </article>
+                  );
+                })}
+              </section>
+            ) : (
+              <section aria-label="Project list" className="flex flex-col gap-2">
+                {visibleItems.map((item) => {
+                  const isGitHubBound =
+                    item.syncProvider === 'github' && item.githubBinding !== null;
+                  const badge = isGitHubBound
+                    ? githubBadgePresentation(item)
+                    : syncBadgePresentation(item.syncState, item.conflictFiles.length);
+                  const githubTargetLabel = item.githubBinding
+                    ? formatGitHubTargetLabel(item.githubBinding)
+                    : null;
+                  const isRenaming = renamingId === item.meta.id;
+
+                  return (
+                    <article key={item.meta.id}>
+                      <Item
+                        variant="outline"
+                        size="sm"
+                        className="border-border-subtle bg-card hover:border-border"
+                      >
+                        <ItemMedia
+                          variant="icon"
+                          className={
+                            isGitHubBound ? 'text-accent-foreground' : 'text-muted-foreground'
+                          }
+                        >
+                          {isGitHubBound ? (
+                            <GitBranch aria-hidden="true" />
+                          ) : (
+                            <SyncBadgeIcon state={item.syncState} />
+                          )}
+                        </ItemMedia>
+
+                        <ItemContent className="min-w-0">
+                          {isRenaming ? (
+                            renderRenameForm(item)
+                          ) : (
+                            <ItemTitle className="flex-wrap overflow-visible">
+                              <h2 className="min-w-0 max-w-full">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenProject(item.meta.id)}
+                                  className="max-w-full cursor-pointer truncate rounded-sm text-left font-display text-base font-semibold text-foreground hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
+                                  {item.meta.name}
+                                </button>
+                              </h2>
+                              <Badge variant={badge.variant} className={badge.className}>
+                                {badge.label}
+                              </Badge>
+                              <Badge variant="secondary" className="font-mono text-[11px]">
+                                {item.meta.engine === 'xelatex' ? 'XeLaTeX' : 'pdfLaTeX'}
+                              </Badge>
+                            </ItemTitle>
+                          )}
+
+                          <ItemDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]">
+                            {githubTargetLabel && (
+                              <span title={githubTargetLabel} className="truncate text-foreground">
+                                {githubTargetLabel}
+                              </span>
+                            )}
+                            <span>{item.meta.mainFile}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              Updated {formatTimestamp(item.meta.updatedAt)}
+                            </span>
+                            {item.lastSyncedAt && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="tabular-nums">
+                                  Synced {formatTimestamp(item.lastSyncedAt)}
+                                </span>
+                              </>
+                            )}
+                          </ItemDescription>
+
+                          {item.syncError && (
+                            <Alert variant="destructive" className="mt-1.5 py-1.5">
+                              <AlertDescription className="text-xs text-destructive-foreground">
+                                {item.syncError}
+                              </AlertDescription>
+                            </Alert>
+                          )}
+
+                          {item.conflictFiles.length > 0 && (
+                            <div className="mt-1.5">{renderConflictList(item)}</div>
+                          )}
+                        </ItemContent>
+
+                        <ItemActions>
+                          <Button
+                            type="button"
+                            variant="default"
+                            size="sm"
+                            onClick={() => onOpenProject(item.meta.id)}
+                          >
+                            Open
+                            <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
+                          </Button>
+                          {renderProjectActionsMenu(item)}
+                        </ItemActions>
+                      </Item>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+          </div>
+        </SidebarInset>
+
+        <Dialog
+          open={createDialogOpen}
+          disablePointerDismissal={creating}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && !creating) {
+              setCreateDialogOpen(false);
+            }
+          }}
+        >
+          <DialogContent
+            aria-modal="true"
+            showCloseButton={false}
+            initialFocus={newNameInputRef}
+            className="gap-4 sm:max-w-sm"
+          >
+            <DialogHeader>
+              <DialogTitle>New LaTeX project</DialogTitle>
+              <DialogDescription className="sr-only">
+                Create a blank local LaTeX project and choose its default TeX engine.
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              onSubmit={(event) => void handleCreateSubmit(event)}
+              className="flex flex-col gap-4"
+            >
+              <FieldGroup className="gap-3">
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={createNameId} className="text-xs font-medium">
+                    Project name
+                  </FieldLabel>
+                  <Input
+                    ref={newNameInputRef}
+                    id={createNameId}
+                    type="text"
+                    placeholder={`Untitled Project ${projects.length + 1}`}
+                    value={newProjectName}
+                    onChange={(event) => setNewProjectName(event.target.value)}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={createEngineId} className="text-xs font-medium">
+                    TeX engine
+                  </FieldLabel>
+                  <Select
+                    items={ENGINE_OPTIONS}
+                    value={newProjectEngine}
+                    onValueChange={(value) => {
+                      if (value === 'pdflatex' || value === 'xelatex') {
+                        setNewProjectEngine(value);
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id={createEngineId}
+                      size="sm"
+                      className="w-full font-mono text-xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {ENGINE_OPTIONS.map((option) => (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value}
+                            className="font-mono text-xs"
+                          >
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={creating}
+                  onClick={() => setCreateDialogOpen(false)}
+                  className="bg-card dark:bg-card"
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="default" size="sm" disabled={creating}>
+                  {creating ? (
+                    <SpinnerGap
+                      className="animate-spin"
+                      aria-hidden="true"
+                      data-icon="inline-start"
+                    />
+                  ) : (
+                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                  )}
+                  Create &amp; Open
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        <AlertDialog
+          open={deleteTarget !== null}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <AlertDialogContent
+            initialFocus={cancelDeleteBtnRef}
+            finalFocus={deleteTriggerRef}
+            size="sm"
+          >
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
+                <WarningCircle weight="fill" aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Delete project?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deleteTarget && (
+                  <>
+                    All files in{' '}
+                    <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> will
+                    be removed from this browser
+                    {deleteTarget.syncProvider === 'github'
+                      ? '. The remote GitHub repository will not be affected.'
+                      : account
+                        ? ' and tombstoned on WebDAV during the next sync.'
+                        : '.'}
+                  </>
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
                 ref={cancelDeleteBtnRef}
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                className={secondaryButtonClass}
+                size="sm"
+                className="bg-card dark:bg-card"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                size="sm"
                 onClick={() => void handleConfirmDelete()}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-destructive px-3 text-xs font-semibold text-on-destructive transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+                className="bg-destructive text-on-destructive hover:bg-destructive/90"
               >
-                <Trash size={14} aria-hidden="true" />
-                <span>Delete project</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <Trash aria-hidden="true" data-icon="inline-start" />
+                Delete project
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
-      {githubConnectionDialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close dialog"
-            tabIndex={-1}
-            onClick={() => setGithubConnectionDialogOpen(false)}
-            className="fixed inset-0 bg-background/70"
-          />
-          <div
-            role="dialog"
+        <Dialog
+          open={githubConnectionDialogOpen}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) {
+              setGithubConnectionDialogOpen(false);
+            }
+          }}
+        >
+          <DialogContent
             aria-modal="true"
-            aria-labelledby={githubConnectionTitleId}
-            className="relative z-10 max-h-[90vh] w-full max-w-md overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+            showCloseButton={false}
+            initialFocus={githubCloseBtnRef}
+            className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-md"
           >
-            <div className="mb-4 flex items-start justify-between gap-3">
+            <DialogHeader className="flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <GitBranch
-                  size={20}
-                  className="shrink-0 text-accent-foreground"
-                  aria-hidden="true"
-                />
-                <h2 id={githubConnectionTitleId} className="text-sm font-semibold text-foreground">
-                  GitHub Connection
-                </h2>
+                <GitBranch className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
+                <DialogTitle>GitHub Connection</DialogTitle>
               </div>
-              <button
+              <Button
                 ref={githubCloseBtnRef}
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 aria-label="Close dialog"
                 onClick={() => setGithubConnectionDialogOpen(false)}
-                className={iconButtonClass}
               >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </div>
+                <X aria-hidden="true" />
+              </Button>
+              <DialogDescription className="sr-only">
+                Manage your GitHub Personal Access Token for private repositories and pushing
+                changes.
+              </DialogDescription>
+            </DialogHeader>
             <GitHubConnectionForm
               config={githubConfig}
               onSave={handleSaveGitHubConnection}
               onTestToken={handleTestGitHubToken}
               onDisconnect={handleDisconnectGitHubConnection}
             />
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        </Dialog>
 
-      <ImportGitHubDialog
-        open={importGitHubDialogOpen}
-        connection={githubConfig}
-        onClose={() => setImportGitHubDialogOpen(false)}
-        onSaveConnection={handleSaveGitHubConnection}
-        onDisconnectConnection={handleDisconnectGitHubConnection}
-        onTestToken={handleTestGitHubToken}
-        onListRepos={handleListGitHubRepos}
-        onListBranches={handleListGitHubBranches}
-        onImport={handleImportGitHub}
-        onOpenExistingProject={handleOpenExistingProject}
-      />
+        <ImportGitHubDialog
+          open={importGitHubDialogOpen}
+          connection={githubConfig}
+          onClose={() => setImportGitHubDialogOpen(false)}
+          onSaveConnection={handleSaveGitHubConnection}
+          onDisconnectConnection={handleDisconnectGitHubConnection}
+          onTestToken={handleTestGitHubToken}
+          onListRepos={handleListGitHubRepos}
+          onListBranches={handleListGitHubBranches}
+          onImport={handleImportGitHub}
+          onOpenExistingProject={handleOpenExistingProject}
+        />
 
-      <SyncDialog
-        open={syncDialogOpen}
-        config={syncConfig}
-        snapshot={syncSnapshot}
-        onClose={() => setSyncDialogOpen(false)}
-        onSave={handleSaveSyncConfig}
-        onTestConnection={handleTestConnection}
-        onSyncNow={handleSyncNow}
-        onDisconnect={handleDisconnect}
-      />
-    </div>
+        <SyncDialog
+          open={syncDialogOpen}
+          config={syncConfig}
+          snapshot={syncSnapshot}
+          onClose={() => setSyncDialogOpen(false)}
+          onSave={handleSaveSyncConfig}
+          onTestConnection={handleTestConnection}
+          onSyncNow={handleSyncNow}
+          onDisconnect={handleDisconnect}
+        />
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
 

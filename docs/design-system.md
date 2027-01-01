@@ -1,96 +1,111 @@
-# TeXys Design System — Warm Editorial Paper
+# TeXys Design System — Carbon & Vermilion
 
-Single source of truth for **TeXys** visual design, color tokens, typography, motion choreography, component patterns, and accessibility guardrails across the marketing landing page (`/`), project dashboard (`/projects`), and 3-pane LaTeX IDE (`/editor`).
+Single source of truth for **TeXys** visual design, color tokens, typography, `shadcn/ui` Base UI (`luma`) conventions, `motion` choreography, route architecture, and accessibility guardrails across all four routes (`/`, `/projects`, `/guide`, `/editor`).
 
 **Code & documentation links:**
 - System architecture: [`docs/architecture.md`](./architecture.md)
 - Design tokens & keyframes: [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css)
 - Tailwind v4 `@theme inline` bridge: [`apps/web/src/index.css`](../apps/web/src/index.css)
-- Font loading: [`apps/web/index.html`](../apps/web/index.html)
+- Font loading & initial dark-paint guard: [`apps/web/index.html`](../apps/web/index.html)
 - Automated WCAG AA & static guard tests: [`apps/web/tests/toolbar.test.tsx`](../apps/web/tests/toolbar.test.tsx), [`apps/web/tests/landing-page.test.tsx`](../apps/web/tests/landing-page.test.tsx)
 
 ---
 
 ## 1. Aesthetic Direction & Principles
 
-**Identity:** *Warm Editorial Paper* — a calm, craft-oriented academic writing and typesetting studio that pairs print-inspired editorial typography with fast, crisp IDE ergonomics.
+**Identity:** *Carbon & Vermilion* — a print-press-inspired, authoritative LaTeX typesetting studio pairing **STIX Two Text** academic display typography with **Plus Jakarta Sans** UI clarity, **JetBrains Mono** telemetry, and crisp vermilion proof accents.
 
-- **Light-first default (`:root`):** Opens in warm alabaster ivory (`#FAF8F3`) with pure white paper cards (`#FFFFFF`), deep espresso ink (`#1C1917`), forest teal primary actions (`#0F766E`), and warm amber editorial highlights (`#D97706` / `#9A4307`).
-- **Lifted warm charcoal dark mode (`[data-theme='dark']`):** Uses comfortable, clearly separated charcoal layers (`#1E2022` → `#272A2D` → `#313539`) with warm alabaster ink (`#F5F2EB`) and luminous teal (`#14B8A6`) / warm gold (`#F59E0B`) accents — **never** pitch-black (`#000000` / `#09090D`) and **never** muddy neon-purple haze.
-- **Theme persistence (`App.tsx`):** Stored in `localStorage` under `texys-theme` (with `texys-theme-v = '2'` schema version ensuring legacy dark defaults migrate cleanly to light-first).
-- **Deliberate restraint:** One memorable interactive centerpiece on `/` (the Live Typesetting Stage); hairline structural rules instead of repetitive SaaS card boxes; no decorative numbered `01/02/03` badges on non-sequential content; no ALL-CAPS eyebrow clutter; no emojis anywhere in the UI.
+- **Dark-first default (`[data-theme='dark']`):** Opens in warm carbon charcoal (`#171716` → `#222220` → `#2D2D2A` → `#3A3A35`) with warm paper ink (`#F5F4EF`), vermilion primary actions (`#F06A4E`), and amber highlights (`#F5C76B`).
+- **Cotton White light mode (`:root`):** Clean archival cotton canvas (`#F9F9F6`) with pure white paper sheets (`#FFFFFF`), carbon ink (`#151513`), deep vermilion actions (`#B8321A`), and warm ochre highlights (`#8C4B00`).
+- **Theme persistence (`App.tsx`):** Stored in `localStorage` under `texys-theme` with schema version `texys-theme-v = '3'`. Legacy visitors on `v = '2'` (or unset) migrate once to `'dark'`; returning users who explicitly switch back to `'light'` persist `'light'` across reloads. An inline script in `apps/web/index.html` sets `document.documentElement.dataset.theme` before React mounts to prevent any light-mode paint flash.
+- **Deliberate restraint:** One signature animated centerpiece on `/` (`AutoTypingStage`); hairline structural dividers (`--color-border-subtle`) over noisy box grids; zero Unicode emojis in rendered UI; zero raw hex color literals in React components.
 
 ---
 
-## 2. Semantic Color Tokens
+## 2. Semantic Color Tokens & `shadcn/ui` Collision Rule
 
-All UI components must reference semantic Tailwind/CSS tokens (`bg-background`, `text-foreground`, `bg-accent`, etc.) rather than raw hex literals. Static tests enforce zero raw hex values inside `App.tsx` and `LandingPage.tsx`.
+All UI components must reference semantic CSS variables / Tailwind tokens (`bg-background`, `text-foreground`, `bg-accent`, etc.) instead of raw hex literals. Static tests enforce zero raw hex values in components and verify all **34 Light & Dark WCAG AA (`>= 4.5:1`) contrast pairs**.
 
-### 2.1 Light Mode (`:root` — Default)
+### 2.1 Dark Default (`[data-theme='dark']`)
 
 | Role | Hex / Value | CSS Variable | Intended Usage |
 |------|-------------|--------------|----------------|
-| Background | `#FAF8F3` | `--color-background` | Page canvas, main editor canvas |
-| Card | `#FFFFFF` | `--color-card` | Elevated panels, file tree, tabs, menus, dialogs |
-| Primary Surface | `#F3EFE6` | `--color-primary` | Active editor line, subtle pills, table headers, hover fills |
-| Secondary Surface | `#E6DFD1` | `--color-secondary` | Text selection, pressed/hover chips |
-| Muted Surface | `#EDE8DC` | `--color-muted` | Loading skeletons, fold placeholders |
-| Foreground | `#1C1917` | `--color-foreground` | Primary headings, body copy, code ink (`16.6:1` on bg) |
-| Muted Foreground | `#57534E` | `--color-muted-foreground` | Secondary copy, timestamps, gutters (`7.1:1` on bg) |
-| Border | `#D6CFC2` | `--color-border` | Inputs, stage outline, emphasized dividers |
-| Border Subtle | `rgba(28, 25, 23, 0.11)` | `--color-border-subtle` | Hairline separators between panes & rows |
-| Accent / CTA | `#0F766E` | `--color-accent` | Primary buttons, Compile CTA, active tab fills |
-| On Accent | `#FFFFFF` | `--color-on-accent` | Foreground on accent fills (`5.47:1`) |
-| Accent Foreground | `#0D665F` | `--color-accent-foreground` | Teal text/icons on card & primary surfaces (`5.4:1+`) |
-| Success | `#0F766E` | `--color-success` | Live compile dot, positive comparison icons |
+| Background | `#171716` | `--color-background` | Main canvas, editor ground |
+| Card | `#222220` | `--color-card` | Elevated panels, sidebar, dialogs, menus |
+| Primary Surface | `#2D2D2A` | `--color-primary` | Active editor line, pill tracks, subtle buttons |
+| Secondary Surface | `#3A3A35` | `--color-secondary` | Hover/pressed fills, selection surfaces |
+| Muted Surface | `#282826` | `--color-muted` | Skeletons, fold placeholders |
+| Foreground | `#F5F4EF` | `--color-foreground` | Primary copy & headings |
+| Muted Foreground | `#B3B0A6` | `--color-muted-foreground` | Secondary copy, line numbers, metadata |
+| Border | `#4C4B45` | `--color-border` | Emphasized outlines, mockup frame |
+| Border Subtle | `rgba(245, 244, 239, 0.12)` | `--color-border-subtle` | Hairline dividers |
+| Accent / CTA | `#F06A4E` | `--color-accent` | Primary CTAs, Compile, active indicators |
+| On Accent | `#1E0A05` | `--color-on-accent` | Text/icons on `--color-accent` |
+| Accent Foreground | `#F89882` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
+| Accent Soft | `rgba(240, 106, 78, 0.18)` | `--color-accent-soft` | Splitter drag tint |
+| Success | `#4ADE80` | `--color-success` | Live compile dot, positive status |
 | Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` | Foreground on destructive fills (`5.8:1`) |
-| Destructive Foreground | `#B91C1C` | `--color-destructive-foreground` | Error diagnostics & destructive menu actions |
-| Warning | `#D97706` | `--color-warning` | Warning icons, SyncTeX border accent |
-| Warning Foreground | `#9A4307` | `--color-warning-foreground` | Warning labels & warm amber metric figures (`6.0:1+`) |
-| Focus Ring | `#0C5E58` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo button |
-| PDF Page / Ink / Muted | `#FFFFFF` / `#1C1917` / `#57534E` | `--color-pdf-*` | Rendered white PDF page & landing mockup paper |
-| PDF Backdrop | `#EAE4D7` | `--color-pdf-backdrop` | Warm parchment well framing white PDF sheets |
-| SyncTeX Highlight | `rgba(217, 119, 6, 0.18)` / `#D97706` | `--color-synctex-highlight*` | Forward-jump pulse box on PDF canvas |
+| On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
+| Destructive Foreground | `#FCA5A5` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
+| Warning | `#F59E0B` | `--color-warning` | Warning accents, SyncTeX border |
+| Warning Foreground | `#F5C76B` | `--color-warning-foreground` | Metric highlights & warning labels |
+| Focus Ring | `#F89882` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |
+| PDF Page / Ink / Muted | `#FFFFFF` / `#151513` / `#55534D` | `--color-pdf-*` | Rendered white PDF sheet & mockup paper |
+| PDF Backdrop | `#111110` | `--color-pdf-backdrop` | Recessed well behind white PDF sheets |
+| SyncTeX Highlight | `rgba(245, 199, 107, 0.20)` / `#F5C76B` | `--color-synctex-highlight*` | SyncTeX forward-jump highlight pulse |
+| PDF Selection | `rgba(240, 106, 78, 0.28)` | `--color-pdf-selection` | PDF text layer selection |
 
-### 2.2 Dark Mode (`[data-theme='dark']` — Lifted Warm Charcoal)
+### 2.2 Light Mode (`:root` — Cotton White)
 
 | Role | Hex / Value | CSS Variable | Intended Usage |
 |------|-------------|--------------|----------------|
-| Background | `#1E2022` | `--color-background` | Comfortable warm charcoal canvas |
-| Card | `#272A2D` | `--color-card` | Distinct elevated panels, file tree, menus |
-| Primary Surface | `#313539` | `--color-primary` | Active editor line, pills, subtle interactive surfaces |
-| Secondary Surface | `#3D4247` | `--color-secondary` | Selection & hover states |
-| Muted Surface | `#2C3034` | `--color-muted` | Skeletons & muted pills |
-| Foreground | `#F5F2EB` | `--color-foreground` | Warm alabaster ink (`14.3:1` on bg) |
-| Muted Foreground | `#B8B2A7` | `--color-muted-foreground` | Secondary prose, line numbers (`5.7:1+` on primary) |
-| Border | `#4B5056` | `--color-border` | Crisp inputs, stage outline, controls |
-| Border Subtle | `rgba(245, 242, 235, 0.12)` | `--color-border-subtle` | Hairline separators |
-| Accent / CTA | `#14B8A6` | `--color-accent` | Luminous teal CTA & active tabs |
-| On Accent | `#091E1C` | `--color-on-accent` | Deep evergreen ink on teal CTA (`7.15:1`) |
-| Accent Foreground | `#5EEAD4` | `--color-accent-foreground` | Luminous mint-teal text/icons on dark (`8.3:1+`) |
-| Success | `#34D399` | `--color-success` | Live telemetry dot & verified icons |
-| Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm buttons |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` | Foreground on destructive fills (`5.8:1`) |
-| Destructive Foreground | `#FCA5A5` | `--color-destructive-foreground` | Error diagnostics & destructive menu items |
-| Warning | `#F59E0B` | `--color-warning` | Warning highlights & SyncTeX border |
-| Warning Foreground | `#FCD34D` | `--color-warning-foreground` | Warm gold metric values & warnings (`8.5:1+`) |
-| Focus Ring | `#5EEAD4` | `--color-ring` | Visible focus ring & Toast Undo button |
-| PDF Backdrop | `#17191B` | `--color-pdf-backdrop` | Gently recessed dark well behind white PDF sheets |
-| SyncTeX Highlight | `rgba(245, 158, 11, 0.22)` / `#F59E0B` | `--color-synctex-highlight*` | Warm gold SyncTeX pulse box |
+| Background | `#F9F9F6` | `--color-background` | Main canvas, editor ground |
+| Card | `#FFFFFF` | `--color-card` | Elevated panels, sidebar, dialogs, menus |
+| Primary Surface | `#EFEEE8` | `--color-primary` | Active editor line, pill tracks, subtle buttons |
+| Secondary Surface | `#E2E0D7` | `--color-secondary` | Hover/pressed fills, selection surfaces |
+| Muted Surface | `#ECEBE4` | `--color-muted` | Skeletons, fold placeholders |
+| Foreground | `#151513` | `--color-foreground` | Primary copy & headings |
+| Muted Foreground | `#55534D` | `--color-muted-foreground` | Secondary copy, line numbers, metadata |
+| Border | `#CFCDC2` | `--color-border` | Emphasized outlines, mockup frame |
+| Border Subtle | `rgba(21, 21, 19, 0.12)` | `--color-border-subtle` | Hairline dividers |
+| Accent / CTA | `#B8321A` | `--color-accent` | Primary CTAs, Compile, active indicators |
+| On Accent | `#FFFFFF` | `--color-on-accent` | Text/icons on `--color-accent` |
+| Accent Foreground | `#9E2914` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
+| Accent Soft | `rgba(184, 50, 26, 0.12)` | `--color-accent-soft` | Splitter drag tint |
+| Success | `#15803D` | `--color-success` | Live compile dot, positive status |
+| Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
+| On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
+| Destructive Foreground | `#B91C1C` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
+| Warning | `#D97706` | `--color-warning` | Warning accents, SyncTeX border |
+| Warning Foreground | `#8C4B00` | `--color-warning-foreground` | Metric highlights & warning labels |
+| Focus Ring | `#9E2914` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |
+| PDF Backdrop | `#E6E5DE` | `--color-pdf-backdrop` | Warm paper well behind white PDF sheets |
+| SyncTeX Highlight | `rgba(202, 118, 16, 0.14)` / `#CA7610` | `--color-synctex-highlight*` | SyncTeX highlight pulse |
+| PDF Selection | `rgba(184, 50, 26, 0.20)` | `--color-pdf-selection` | PDF text layer selection |
 
 ### 2.3 LaTeX Syntax Highlighting Tokens
 
-| Token | Light Mode | Dark Mode | LaTeX Construct |
-|-------|------------|-----------|-----------------|
-| `--color-syntax-keyword` | `#9A3412` | `#FBBF24` | `\begin`, `\end`, control keywords |
-| `--color-syntax-command` | `#0F766E` | `#5EEAD4` | `\section`, `\input`, `\usepackage`, macros |
-| `--color-syntax-comment` | `#6B655D` | `#A8A29E` | `%` line comments (italic) |
-| `--color-syntax-math` | `#1D4ED8` | `#93C5FD` | Inline & display math environments |
-| `--color-syntax-brace` | `#B45309` | `#FDBA74` | `{ }`, `[ ]` delimiters & options |
-| `--color-syntax-string` | `#15803D` | `#86EFAC` | File paths, citation keys, package names |
-| `--color-syntax-type` | `#0E7490` | `#67E8F9` | Environment names (`equation`, `document`, `abstract`) |
-| `--color-syntax-invalid` | `#B91C1C` | `#FCA5A5` | Malformed syntax / lint errors |
+| Token | Dark Default | Light Mode | LaTeX Construct |
+|-------|--------------|------------|-----------------|
+| `--color-syntax-keyword` | `#F5C76B` | `#9E2914` | `\begin`, `\end`, control keywords |
+| `--color-syntax-command` | `#F89882` | `#B8321A` | `\section`, `\input`, `\usepackage`, macros |
+| `--color-syntax-comment` | `#A6A298` | `#6B675F` | `%` line comments (italic) |
+| `--color-syntax-math` | `#93C5FD` | `#1D4ED8` | Inline & display math environments |
+| `--color-syntax-brace` | `#FDBA74` | `#8C4B00` | `{ }`, `[ ]` delimiters & options |
+| `--color-syntax-string` | `#86EFAC` | `#15803D` | File paths, citation keys, package names |
+| `--color-syntax-type` | `#67E8F9` | `#0F766E` | Environment names (`equation`, `document`, `abstract`) |
+| `--color-syntax-invalid` | `#FCA5A5` | `#B91C1C` | Malformed syntax / lint errors |
+
+### 2.4 `shadcn/ui` Base UI `base-luma` Token-Collision Rule
+
+`apps/web` uses `shadcn/ui` configured with `base: "base"` (Base UI primitives), `style: "luma"`, and `iconLibrary: "phosphor"` under `@/*` (`apps/web/src/components/ui/*`). Stock `luma` assumes `--primary` is the brand CTA color and `--accent` is a neutral hover fill. In TeXys, `--color-primary` is a **subtle neutral surface**, `--color-accent` is **solid vermilion**, and `--color-accent-foreground` is **vermilion ink**.
+
+To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
+- **Never** rewrite token meanings inside `tokens.css`.
+- **CTAs & active toggles** (`Button` default, active `Switch`, default `Badge`) use `bg-accent text-on-accent`.
+- **Hover / focus / active rows** (`SelectItem`, `DropdownMenuItem`, `ComboboxItem`, `CommandItem`, `SidebarMenuButton`, ghost/outline `Button` hover) use `bg-secondary text-foreground` — **never** `bg-accent text-accent-foreground` (~1.3:1 vermilion-on-vermilion), enforced by a static guard test in `apps/web/tests/toolbar.test.tsx`.
+- **Dark-mode `outline` buttons:** Stock `buttonVariants` `outline` sets `dark:bg-transparent`. Always pair surface overrides explicitly (e.g., `bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary`).
+- **Base UI composition:** Use the `render` prop (never `asChild`), `gap-*` (not `space-x-*`/`space-y-*`), `DialogContent`/`AlertDialogContent` (both set `aria-modal="true"` by default), and unwrap the first argument in `onCheckedChange`/`onOpenChange`/`onValueChange` so Base UI's `eventDetails` never leaks into callbacks.
 
 ---
 
@@ -98,107 +113,81 @@ All UI components must reference semantic Tailwind/CSS tokens (`bg-background`, 
 
 | Role | Family | CSS Variable | Weights & Treatment |
 |------|--------|--------------|---------------------|
-| **Display / Editorial Headlines** | `Instrument Serif` (fallback `Georgia`, serif) | `--font-display` | Weight `400` (regular & italic), tracking `-0.02em`, line-height `1.02–1.15`. Used for `/` hero `h1`, section `h2` headings, and preview paper titles. |
-| **UI & Body Prose** | `Plus Jakarta Sans` (fallback system sans) | `--font-sans` | Weights `400` (body), `500` (labels/nav), `600` (buttons/subheadings), `700` (emphasis). Body line-height `1.5–1.65`; prose capped under ~75 characters per line. |
-| **Code & Numeric Telemetry** | `JetBrains Mono` (fallback system mono) | `--font-mono` | Weights `400–700`, always paired with `.tabular-nums` (`font-variant-numeric: tabular-nums`) for compile timers, page counters, zoom percentages, and line numbers to prevent horizontal jitter. |
+| **Display / Wordmark / Headlines** | `STIX Two Text` (fallback `Georgia`, serif) | `--font-display` | Weights `400–700` (normal & italic), tracking `-0.02em`. Used for `BrandWordmark`, hero `h1`, section `h2`, modal/empty display titles, and mockup paper titles. |
+| **UI & Body Prose** | `Plus Jakarta Sans` (fallback system sans) | `--font-sans` | Weights `400–700`. Body line-height `1.5–1.65`; guide prose capped at `max-w-[72ch]`. |
+| **Code & Numeric Telemetry** | `JetBrains Mono` (fallback system mono) | `--font-mono` | Weights `400–700`, always paired with `.tabular-nums` for compile timers, page counts, zoom readouts, line numbers, and badge counters. |
 
 - **Editor font sizing:** Controlled by `--editor-font-size` (`13px` default, user-adjustable `10px–28px`, persisted under `texys-editor-font-size`).
 
 ---
 
-## 4. Spacing, Radii & Elevation
+## 4. Spacing, Radii, Elevation & Iconography
 
-- **Spacing scale:** 4px/8px grid via Tailwind utilities (`gap-1.5` / `gap-2` in dense IDE chrome; `py-16 sm:py-24` editorial breathing room between landing sections).
-- **Border radius tokens:**
-  - `--radius-sm: 0.25rem` (4px — PDF page corners, editor tabs, badges)
-  - `--radius-md: 0.375rem` (6px — toolbar buttons, inputs, file tree rows)
-  - `--radius-lg: 0.5rem` (8px — hero CTAs, alerts, icon boxes)
-  - `--radius-xl: 0.75rem` (12px — metric bento tiles, comparison table, self-host callout; `rounded-2xl` 16px on the hero Live Typesetting Stage)
-- **Shadow depths:**
-  - Light: `--shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.06)`, `--shadow-md: 0 8px 24px rgba(28, 25, 23, 0.08)`, `--shadow-lg: 0 24px 56px rgba(28, 25, 23, 0.11)`
-  - Dark: `--shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28)`, `--shadow-md: 0 8px 24px rgba(0, 0, 0, 0.34)`, `--shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.44)`
+- **Border radius tokens:** `--radius-sm` (`4px`), `--radius-md` (`6px`), `--radius-lg` (`8px`), `--radius-xl` (`12px`), with `rounded-[26px]` outer / `rounded-[17px]` inner nested framing on `AutoTypingStage`.
+- **`ButtonGroup` radius parity:** When overriding `luma`'s pill `rounded-r-4xl!` on a compact `rounded-md` `ButtonGroup`, apply `[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-md!` directly on `<ButtonGroup>`.
+- **Shadow depths:** `--shadow-sm`, `--shadow-md`, `--shadow-lg` tuned separately for Light paper and Dark carbon elevation.
+- **Iconography:** `@phosphor-icons/react` exclusively. Zero Unicode emojis in rendered UI (`↔` U+2194 can match emoji checks — prefer `⇄` or Phosphor icons). Decorative icons carry `aria-hidden="true"`; icon-only buttons carry explicit `aria-label`. Never nest `<Spinner>` (`role="status"`) inside buttons or live status regions — use `<SpinnerGap className="animate-spin" aria-hidden="true" />` instead.
 
 ---
 
-## 5. Iconography
+## 5. Motion Choreography (`motion`)
 
-- **Library:** Phosphor Icons (`@phosphor-icons/react`) exclusively across `/` and `/editor`.
-- **Rules:**
-  - Zero Unicode emojis in DOM text or chrome (verified by automated tests).
-  - Decorative icons alongside visible text use `aria-hidden="true"`.
-  - Every icon-only control (theme toggle, zoom buttons, tab close, delete, dismiss) must carry an explicit `aria-label`.
-
----
-
-## 6. Motion & Choreography
-
-All animations animate **compositor-only** properties (`transform` and `opacity`) to stay strictly within the 60fps frame budget with zero layout shift.
-
-- **Shared Curves:**
-  - `--ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1)` (entrances, interactive feedback, sweeps)
-  - `--ease-in-out-expo: cubic-bezier(0.77, 0, 0.175, 1)`
-  - `--transition-fast: 150ms cubic-bezier(0.23, 1, 0.32, 1)`
-- **Landing Hero Entrance Wave (shrinking non-uniform gaps):**
-  | Delay | Duration | Target | Motion |
-  |-------|----------|--------|--------|
-  | `0 ms` | `620 ms` | Hero `h1` (`texys-anim-lead`) | `opacity: 0 -> 1`, `translateY(18px) -> 0` |
-  | `90 ms` | `520 ms` | Slogan subtitle (`texys-anim-sub`) | `opacity: 0 -> 1`, `translateY(12px) -> 0` |
-  | `160 ms` | `480 ms` | CTAs, trust line, metric strip (`texys-anim-cta`) | `opacity: 0 -> 1`, `translateY(8px) -> 0` |
-  | `210 ms` | `680 ms` | Live Typesetting Stage (`texys-anim-stage`) | `opacity: 0 -> 1`, `translateY(22px) scale(0.97) -> 1` |
-  | `0 ms` | `700 ms` | Ambient backdrop glow (`texys-anim-glow`) | `opacity: 0 -> 1` |
-- **Interactive & Scroll Moments:**
-  - **Stage compile beam (`texys-compile-beam`):** `scaleX(0 -> 1)` horizontal sweep (`650 ms`) on scenario switch.
-  - **Stage content swap (`texys-stage-swap`):** Crisp `320 ms` crossfade when switching scenarios (`pdfLaTeX .fmt`, `XeLaTeX Fonts`, `SyncTeX Jump`). Auto-cycles every `4.8 s`, pausing immediately on hover, keyboard focus, or click.
-  - **Benchmark bars (`texys-bar-track-fill`):** Single `IntersectionObserver` trigger (`threshold: 0.2`) animating `scaleX(0 -> target)` over `760 ms`.
-  - **Button tactile press (`.texys-press-btn`):** Gated inside `@media (hover: hover) and (pointer: fine)` — `-1px` hover lift, `scale(0.985)` press.
-  - **SyncTeX PDF pulse (`.synctex-highlight`):** `2200 ms` fade-in/hold/fade-out on the jumped PDF line.
-- **What stays static:** Sticky header bar (never flashes on arrival), comparison table rows, footer, and all high-frequency IDE controls.
-- **Reduced motion (`@media (prefers-reduced-motion: reduce)`):** Collapses all transitions/animations to `0.01ms`, disables stage auto-cycle and compile beam, removes `translate`/`scale` offsets, and renders SyncTeX highlight static.
+- **Root provider (`App.tsx`):** `<LazyMotion features={domMax} strict><MotionConfig reducedMotion="user">`. Uses `domMax` so shared-element `layoutId` animations run inside `strict` mode. Always import `m.*` (never `motion.*`).
+- **Shared timing curve:** `[0.22, 1, 0.36, 1]` (`--ease-out-expo`) and spring `{ stiffness: 420, damping: 34, mass: 0.7 }`.
+- **Shared-element pills & indicators:**
+  - `SiteNavbar`: `layoutId="texys-nav-pill"` moving across `Overview`, `Speed`, `Compare`, `Guide`, and `Projects`.
+  - `DiagnosticsDrawer`: `layoutId="diag-tab-indicator"` active vermilion underline across `Problems`, `Raw Log`, and `Engine Cache`.
+- **Route transitions:** `RouteTransition` applies a subtle mount fade/lift (`opacity: 0 -> 1`, `y: 10 -> 0`, `220ms`) keyed by `route.path` without blocking lazy `Suspense` fallbacks.
+- **`BrandWordmark.tsx`:** Renders a plain static `STIX Two Text` `TeXys` wordmark in both `variant="hero"` and `variant="navbar"` with no selection highlight or cursor animation.
+- **`SplitWorkspace.tsx`:** Vermilion pill grip expands on hover/focus/drag (`h-8` → `h-14`). Width transitions (`transition-[width] duration-[180ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none`) are **disabled** whenever `draggingSide !== null` so pointer dragging has zero lag, and active only on discrete keyboard steps and double-click resets.
+- **Reduced motion:** `@media (prefers-reduced-motion: reduce)` and `<MotionConfig reducedMotion="user">` collapse transitions, stop `AutoTypingStage` auto-cycling immediately at the completed preview, and hold SyncTeX highlights statically.
 
 ---
 
-## 7. Page & Component Specifications
+## 6. Route & Component Specifications
 
-### 7.1 Landing Page (`/`) — [`LandingPage.tsx`](../apps/web/src/pages/LandingPage.tsx)
+### 6.1 Landing Page (`/`) — [`LandingPage.tsx`](../apps/web/src/pages/LandingPage.tsx)
 
-- **Container:** `max-w-[1280px]`, sticky translucent header (`bg-background/85 backdrop-blur-md`).
-- **Hero & Slogan:**
-  - `h1`: *"TeXys — a fast LaTeX editor in your browser."*
-  - Subtitle: *"Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live 2026 in WebAssembly inside a Web Worker and saves projects in your browser."*
-  - Primary CTA (`Start Writing` → `/editor`, prefetches `EditorPage` on hover/focus) + Secondary CTA (`Import .zip`, lazy-loads `zip-io` + `project-db` on file select).
-- **Centerpiece:** `LiveTypesettingStage` (3-pane preview with tablist switcher, split telemetry pill `180 ms | cached .fmt`, syntax-colored LaTeX, crisp white typeset paper with running footer) followed by a **3-tile Warm Amber Metric Strip** (`0.6 s`, `2× crisp`, `0 timeouts`).
-- **Below-the-fold sections:**
-  1. `#speed` — 5/7 asymmetric split with scroll-revealed `scaleX` benchmark bars + 3 hairline-divided architecture pillars.
-  2. `#compare` — Editorial comparison table (`TeXys` vs `Overleaf Free` vs `Local TeX Live`) inside an `overflow-x-auto` wrapper so mobile viewports never overflow.
-  3. `#studio` — 3 hairline-topped capability columns.
-  4. `#self-host` — Self-hosting CTA card (env-normalized links via `resolveLandingLinks`) + MIT attribution footer.
-- **Bundle isolation:** `/` must never statically import `EditorPage`, `ProjectsPage`, `EditorPane`, `PdfPreviewPane`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, `project-db`, `sync-*`, `webdav-*`, or `github-*` modules.
+- **Shared `SiteNavbar`:** Sticky translucent bar (`bg-background/85 backdrop-blur-md`), `BrandWordmark` (`variant="navbar"`), center pill track with `layoutId`, GitHub link (via `resolveTeXysLinks()`), Light/Dark toggle, primary `Open Editor` CTA, and mobile `Sheet` drawer (`< md`). Prefetches `/editor`, `/projects`, and `/guide` on hover/focus.
+- **Split Hero:**
+  - Left column: kicker pill, single `h1` featuring `BrandWordmark` (`variant="hero"`), concise subtitle, `Start Writing` (`/editor`) + `Import .zip` (lazy-loads `zip-io` + `project-db` on file select), and trust line.
+  - Right column: **`AutoTypingStage.tsx`** — nested rounded non-editable mockup cycling `pdfLaTeX`, `XeLaTeX`, and `SyncTeX` scenarios (`Typing…` → `Compiling…` → done status pill, vermilion compile beam, syntax-colored LaTeX pane, white STIX Two Text paper sheet). Pauses cleanly on hover/focus/tab click; renders completed output immediately under `prefers-reduced-motion`.
+- **Below-the-fold:** 3-tile metric strip, `#speed` benchmark bars + architecture pillars, `#compare` horizontal-scroll editorial table, `#studio` capabilities, `#collab` GitHub workflow, `#self-host` callout, and MIT footer.
+- **Bundle isolation:** `/` never statically imports `EditorPage`, `ProjectsPage`, `GuidePage`, `EditorPane`, `PdfPreviewPane`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, `project-db`, `project-actions`, `project-sync-status`, `sync-*`, `webdav-*`, `github-*`, or heavy workspace shadcn modules (`sidebar`, `combobox`, `command`, `alert-dialog`, `dialog`, `select`).
 
-### 7.2 Project Dashboard (`/projects`) & Three-Pane IDE (`/editor`) — [`ProjectsPage.tsx`](../apps/web/src/pages/ProjectsPage.tsx), [`EditorPage.tsx`](../apps/web/src/pages/EditorPage.tsx)
+### 6.2 Collaboration Guide (`/guide`) — [`GuidePage.tsx`](../apps/web/src/pages/GuidePage.tsx)
 
-- **Project Dashboard (`/projects`):** Searchable, filterable workspace dashboard with `Import .zip`, `Import from GitHub`, and `New project` actions, separate header controls for `WebDAV Sync` and `GitHub Connection`, and distinct semantic sync badges per project (WebDAV vs. GitHub `owner/repo@branch` + dirty/remote-ahead/conflict/read-only state).
-- **Responsive Guard (`/editor`):** Desktop-optimized 3-pane layout (`>= 1024px`) with resizable splitters (`SplitWorkspace`, keyboard Arrow/Shift/Home/End + double-click reset). Below `1024px`, displays an accessible recommendation notice with **Back to Home** and **Continue anyway**.
-- **Top Toolbar (`Toolbar.tsx`):** `TeXys` home wordmark, dashboard link (`SquaresFour`), project selector + actions menu (New, Rename, Export/Import `.zip`, Delete with confirmation alertdialog), engine switcher (`pdfLaTeX` / `XeLaTeX`), main file picker, live compile telemetry status (`role="status"`), auto-compile toggle, Compile/Cancel CTA, TeXys OSS source link (`GithubLogo`), per-project GitHub repository button (`GitBranch`, opening `GitHubProjectDialog` with keyboard-navigable tabs), WebDAV cloud sync button (`CloudArrowUp`), and Light/Dark theme toggle.
-- **File Tree (`FileTree.tsx`):** Nested folders-first sorting, active + `MAIN` file badges, inline create/rename validation (`aria-describedby`), drag-and-drop uploads, and undoable delete toasts (`ToastProvider`, `aria-live="polite"`, 4s auto-dismiss, never steals focus).
-- **LaTeX Editor (`EditorPane.tsx`):** CodeMirror 6 with custom LaTeX highlighting, inline lint diagnostics (custom CSS dots overriding hardcoded SVG lint markers), **Jump to PDF** (`Ctrl/Cmd+J`), and **isolated editor zoom** (`Ctrl/Cmd + scroll`, `Ctrl/Cmd` `+`/`-`/`0`, and `- / 13px / +` tab-bar controls) ranging `10px–28px` without zooming the browser page.
-- **PDF Preview (`PdfPreviewPane.tsx`):**
-  - Renders with a **`2×` minimum supersampling floor** (`MIN_OUTPUT_SCALE = 2`, capped at `3×` DPR / `16M` pixels), exact backing-pixel PDF.js transforms, `imageSmoothingEnabled = false`, and `ring-1 ring-border-subtle` (never `border-box` borders that shrink the canvas).
-  - Double-buffered offscreen swap keeps the previous PDF visible during recompiles (zero white flash), with `IntersectionObserver` viewport + ±1 buffer page prioritization.
-  - **Isolated PDF zoom:** Non-passive `Ctrl/Cmd + scroll` / trackpad pinch with cursor-anchored scroll preservation (`useLayoutEffect`), plus `Ctrl/Cmd` `+`/`-`/`0` (Fit Width) when focused or hovered, without stealing focus from CodeMirror.
-  - Double-click any rendered page triggers inverse SyncTeX jump back to the exact source file & line.
-- **Diagnostics Drawer (`DiagnosticsDrawer.tsx`):** Collapsible bottom drawer with clickable Problems list (including actionable missing-font and Biber diagnostics), `requestAnimationFrame`-batched raw TeX log (5,000-line cap), and Engine Cache stats/clear controls.
+- Shares `SiteNavbar` (active pill on `Guide`).
+- 2-column desktop layout with sticky section rail (mobile pill row / `Sheet`) and `max-w-[72ch]` prose column styled with `Card`, `Alert`, `Badge`, `Kbd`, `Separator`, and `Button`, covering GitHub PAT setup, repo workflows, Ignore-and-Preserve, and WebDAV coexistence.
+
+### 6.3 Projects Dashboard (`/projects`) — [`ProjectsPage.tsx`](../apps/web/src/pages/ProjectsPage.tsx)
+
+- **`SidebarProvider` + `Sidebar collapsible="offcanvas"`** (desktop rail & mobile `Sheet`): `BrandWordmark`, `New project` CTA, `Import .zip` / `Import from GitHub`, grouped filter buttons with count `Badge`s preserving all `DashboardFilter` buckets (**Sync:** `All`, `Local only`, `Synced`, `Unsynced`, `Conflict`, `Error`, plus additive **`github`** for GitHub-bound projects; **Engine:** `pdfLaTeX`, `XeLaTeX`), navigation links, and WebDAV/GitHub footer controls.
+- **`SidebarInset`:** Sticky header with `SidebarTrigger`, `Breadcrumb`, `InputGroup` search (`Kbd` hint), `Select` sort control, `ToggleGroup` (Grid vs. List), theme toggle, and `Open Editor`.
+- **Cards, rows & dialogs:** Semantic WebDAV vs. GitHub (`owner/repo@branch`) sync badges, `Empty` states, `AlertDialog` delete confirmations, and restyled `SyncDialog`, `ImportGitHubDialog`, and `GitHubConnectionForm`.
+
+### 6.4 Three-Pane LaTeX IDE (`/editor`) — [`EditorPage.tsx`](../apps/web/src/pages/EditorPage.tsx)
+
+- **Narrow-viewport guard (`< 1024px`):** shadcn `Card` + `Empty` screen offering `Back to Home` and `Continue anyway`.
+- **`Toolbar.tsx` (`h-12`):** `BrandWordmark` home button, `/projects` (`SquaresFour`), searchable Base UI `Combobox` for `Active project` and `Main TeX file` (`.tex` only), `DropdownMenu` project actions (New, Rename `Dialog`, Import/Export `.zip`, Delete `AlertDialog`), Base UI `Select` for `TeX engine`, single `<span role="status">` telemetry pill (`SpinnerGap` while active), `Switch` auto-compile, `ButtonGroup` (`Compile` / `Cancel` + force rebuild menu), and tooltip-wrapped controls (`Command palette`, OSS link, `GitHub repository`, `Cloud sync`, theme toggle).
+- **`EditorCommandPalette.tsx` (`Ctrl/Cmd+K`):** Lazy inside `/editor` — `Dialog` + `Command` palette searching files, projects (disambiguated by `id`), engines, Compile / Force full rebuild, Jump to PDF (reading `EditorPane`'s active cursor line via ref), Diagnostics toggle, GitHub / WebDAV dialogs, theme toggle, and route navigation. Never intercepts `Ctrl/Cmd+J` (SyncTeX) or `Ctrl/Cmd +/-/0` (isolated zoom).
+- **`FileTree.tsx`:** Nested folders-first tree, `MAIN` `Badge`, `Field`/`FieldError` inline validation (`aria-describedby`), drag-and-drop uploads, and `AlertDialog` confirmation for both single-file and folder deletes (sole-`.tex` block + `mainFile` warning + 6 s Undo toast).
+- **`EditorPane.tsx`:** CodeMirror 6 with Carbon & Vermilion LaTeX tokens, active-tab top vermilion hairline, `.cm-lint-marker-*` `content: none` overrides, `Jump to PDF` (`Ctrl/Cmd+J`), and isolated editor zoom (`10–28px`, `--editor-font-size`).
+- **`PdfPreviewPane.tsx`:** `ButtonGroup` zoom bar + `Kbd` empty-state hint, `MIN_OUTPUT_SCALE = 2` supersampling (capped at `3×` DPR / `16M` pixels), double-buffered offscreen swap, `ring-1 ring-border-subtle` page framing (never `border`), copied `new Uint8Array(pdfBytes)`, cursor-anchored isolated zoom, and double-click inverse SyncTeX.
+- **`AssetPreview.tsx`:** Semantic surface polish with `Badge`, `Button`, live font specimen preview, and XeLaTeX snippet copy.
+- **`DiagnosticsDrawer.tsx`:** shadcn `Tabs` (`layoutId="diag-tab-indicator"`), `Badge` counts, `Item` clickable problem rows with missing-font/Biber hints, rAF-batched logs (5,000-line cap), cache stats, and `AlertDialog` confirmation before clearing all caches (`Clear .fmt cache` executes directly).
+- **`GitHubProjectDialog.tsx`:** shadcn `Dialog`, `Tabs`, `FieldGroup`/`Field`, Base UI `Select` branch pickers, `Badge`, `Alert`, `Spinner`/`SpinnerGap`, and `AlertDialog` confirmations for dirty branch switches and unlinks — preserving Ignore-and-Preserve, WebDAV ⇄ GitHub mutual exclusivity, and Push block on `*.conflict-*` files.
+- **`ToastProvider.tsx`:** Rounded lifted cards with Undo and Dismiss buttons inside `<section aria-label="Notifications" aria-live="polite" aria-relevant="additions text">`, 4 s default auto-dismiss, zero focus steal.
 
 ---
 
-## 8. Accessibility & Quality Checklist
+## 7. Accessibility & Quality Checklist
 
-Every UI change must preserve the automated and manual checks below:
-
-- [x] **Contrast:** All 34 Light & Dark token pairs meet **WCAG AA (`>= 4.5:1`)** (enforced by `apps/web/tests/toolbar.test.tsx`).
-- [x] **No raw hex in components:** Semantic CSS variables only (enforced by `apps/web/tests/landing-page.test.tsx`).
-- [x] **No emojis:** Phosphor SVG icons only (enforced by `landing-page.test.tsx` & `file-tree.test.tsx`).
-- [x] **Accessible names & focus:** Explicit `aria-label` on icon-only controls, visible `focus-visible` rings, full keyboard navigation on tabs, menus, tree, and splitters.
+- [x] **Contrast:** All 34 Dark & Light token pairs meet **WCAG AA (`>= 4.5:1`)** (`apps/web/tests/toolbar.test.tsx`).
+- [x] **Token-collision guard:** Zero `bg-accent` + `text-accent-foreground` pairs in `apps/web/src/components/ui/*` (`apps/web/tests/toolbar.test.tsx`).
+- [x] **Zero raw hex / zero emojis:** Enforced by static and DOM checks across landing, dialogs, toolbar, command palette, and file tree.
+- [x] **Accessible names & focus:** Explicit `aria-label` on icon-only controls, `aria-modal="true"` on dialogs/alertdialogs, visible `focus-visible` rings, keyboard navigation on tabs, menus, tree, command palette, and splitters.
 - [x] **Heading hierarchy:** Single `h1`, strictly sequential levels (`h1` → `h2` → `h3`).
-- [x] **Responsive integrity:** Zero horizontal overflow verified at `375×812`, `768×1024`, and `1440×900` in Playwright E2E.
+- [x] **Responsive integrity:** Zero horizontal overflow at `375×812`, `768×1024`, `1280×800`, and `1440×900`.
 - [x] **Reduced motion:** Full motion collapse under `prefers-reduced-motion: reduce`.
-- [x] **Bundle isolation:** `/` stays free of IDE/WASM/PDF.js chunks (`EditorPage` lazy-loaded).
+- [x] **Bundle isolation:** `/` stays free of IDE, WASM, PDF.js, sync, and heavy workspace shadcn chunks.

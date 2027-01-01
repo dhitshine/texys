@@ -161,28 +161,34 @@ describe('DiagnosticsDrawer', () => {
       });
     const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
 
+    const flushRaf = (timestamp = 16) => {
+      const pending = rafQueue.splice(0);
+      for (const cb of pending) cb(timestamp);
+    };
+
     const user = userEvent.setup();
     const { props, rerender } = renderDrawer({ rawLogs: ['line 1', 'line 2'] });
 
     await user.click(screen.getByRole('tab', { name: /raw log/i }));
 
     // Before rAF fires, newly queued lines should wait for the batched frame flush
-    expect(rafSpy).toHaveBeenCalledTimes(1);
+    expect(rafSpy).toHaveBeenCalled();
     expect(screen.queryByText(/line 1/)).not.toBeInTheDocument();
 
     act(() => {
-      rafQueue.shift()?.(16);
+      flushRaf(16);
     });
     expect(screen.getByTestId('raw-log-output')).toHaveTextContent('line 1');
     expect(screen.getByTestId('raw-log-output')).toHaveTextContent('line 2');
 
     // Burst more than 5,000 lines in one update
+    rafQueue.length = 0;
     const manyLines = Array.from({ length: 5200 }, (_, i) => `log-entry-${i + 1}`);
     rerender(<DiagnosticsDrawer {...props} rawLogs={['line 1', 'line 2', ...manyLines]} />);
 
     expect(rafQueue.length).toBe(1);
     act(() => {
-      rafQueue.shift()?.(32);
+      flushRaf(32);
     });
 
     const output = screen.getByTestId('raw-log-output');
@@ -245,6 +251,13 @@ describe('DiagnosticsDrawer', () => {
     expect(props.onClearCache).toHaveBeenCalledWith('formats');
 
     await user.click(screen.getByRole('button', { name: /clear all caches/i }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }));
+    expect(props.onClearCache).not.toHaveBeenCalledWith('all');
+
+    await user.click(screen.getByRole('button', { name: /clear all caches/i }));
+    const secondDialog = await screen.findByRole('alertdialog');
+    await user.click(within(secondDialog).getByRole('button', { name: /clear all caches/i }));
     expect(props.onClearCache).toHaveBeenCalledWith('all');
 
     rerender(
@@ -306,7 +319,7 @@ describe('DiagnosticsDrawer', () => {
 
     await user.click(screen.getByRole('tab', { name: /raw log/i }));
     act(() => {
-      rafQueue.shift()?.(16);
+      for (const cb of rafQueue.splice(0)) cb(16);
     });
     expect(screen.getByTestId('raw-log-output')).toHaveTextContent('old compile output');
 
@@ -314,7 +327,7 @@ describe('DiagnosticsDrawer', () => {
       <DiagnosticsDrawer {...props} logSessionId={2} rawLogs={[banner, 'new compile output']} />,
     );
     act(() => {
-      rafQueue.shift()?.(32);
+      for (const cb of rafQueue.splice(0)) cb(32);
     });
 
     const output = screen.getByTestId('raw-log-output');

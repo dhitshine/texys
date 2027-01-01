@@ -4,19 +4,37 @@ import {
   CloudArrowUp,
   GitBranch,
   Key,
+  MagnifyingGlass,
+  SpinnerGap,
   WarningCircle,
   X,
 } from '@phosphor-icons/react';
+import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
-  type ReactElement,
-  type KeyboardEvent as ReactKeyboardEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
   normalizeBasePath,
@@ -32,6 +50,12 @@ import {
   type GitHubSkippedFile,
 } from '../services/github-types';
 import { GitHubConnectionForm, type GitHubConnectionFormProps } from './GitHubConnectionForm';
+import {
+  BRANCH_FETCH_DEBOUNCE_MS,
+  extractConflictProjectId,
+  formatSkipReason,
+  getWarnedSkippedFiles,
+} from './github-dialog-helpers';
 
 export interface GitHubTargetInput {
   owner: string;
@@ -57,48 +81,6 @@ export interface ImportGitHubDialogProps {
 
 type ActiveTab = 'import' | 'connection';
 
-const BRANCH_FETCH_DEBOUNCE_MS = 300;
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
-
-const fieldClass = `h-8 w-full rounded-md border border-border-subtle bg-background px-2.5 text-xs text-foreground ${focusRingClass}`;
-
-const secondaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-border-subtle bg-primary px-3 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const primaryButtonClass = `inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-const iconButtonClass = `inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-primary text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`;
-
-function extractConflictProjectId(error: unknown): string | null {
-  if (error && typeof error === 'object') {
-    const record = error as { existingProjectId?: unknown; conflictProjectId?: unknown };
-    if (typeof record.existingProjectId === 'string' && record.existingProjectId.trim()) {
-      return record.existingProjectId.trim();
-    }
-    if (typeof record.conflictProjectId === 'string' && record.conflictProjectId.trim()) {
-      return record.conflictProjectId.trim();
-    }
-  }
-  if (error instanceof Error) {
-    const exactMatch = /already bound to local project "([^"]+)"/i.exec(error.message);
-    if (exactMatch) return exactMatch[1];
-    const overlapMatch = /overlaps existing binding .* on project "([^"]+)"/i.exec(error.message);
-    if (overlapMatch) return overlapMatch[1];
-  }
-  return null;
-}
-
-function getWarnedSkippedFiles(skipped: readonly GitHubSkippedFile[]): GitHubSkippedFile[] {
-  return skipped.filter((entry) => entry.reason === 'lfs' || entry.reason === 'too-large');
-}
-
-function formatSkipReason(reason: GitHubSkippedFile['reason']): string {
-  return reason === 'lfs' ? 'LFS pointer' : '> 10 MB';
-}
-
-const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
-
 function extractMissingBasePath(error: unknown): string | null {
   const message = error instanceof Error ? error.message : String(error);
   const match = message.match(/^Base Path "([^"]+)" was not found on branch /);
@@ -123,7 +105,7 @@ export function ImportGitHubDialog({
   onListBranches,
   onImport,
   onOpenExistingProject,
-}: ImportGitHubDialogProps): ReactElement | null {
+}: ImportGitHubDialogProps): ReactElement {
   const [activeTab, setActiveTab] = useState<ActiveTab>('import');
   const [urlInput, setUrlInput] = useState('');
   const [owner, setOwner] = useState('');
@@ -150,8 +132,6 @@ export function ImportGitHubDialog({
 
   const wasOpenRef = useRef(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
-  const importTabRef = useRef<HTMLButtonElement>(null);
-  const connectionTabRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   const onListReposRef = useRef(onListRepos);
   const onListBranchesRef = useRef(onListBranches);
@@ -177,11 +157,6 @@ export function ImportGitHubDialog({
     }
   }, []);
 
-  const titleId = useId();
-  const importTabId = useId();
-  const connectionTabId = useId();
-  const importPanelId = useId();
-  const connectionPanelId = useId();
   const urlId = useId();
   const searchId = useId();
   const ownerId = useId();
@@ -238,28 +213,6 @@ export function ImportGitHubDialog({
   }, [clearBranchDebounce]);
 
   useEffect(() => {
-    if (!open) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    urlInputRef.current?.focus();
-    return () => {
-      previous?.focus();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (importingRef.current) return;
-        onCloseRef.current();
-      }
-    }
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [open]);
-
-  useEffect(() => {
     if (!open || !connection) {
       if (!connection) {
         setRepos([]);
@@ -312,7 +265,10 @@ export function ImportGitHubDialog({
     return names;
   }, [branches, branch]);
 
-  if (!open) return null;
+  const branchItems = useMemo(
+    () => branchOptions.map((name) => ({ value: name, label: name })),
+    [branchOptions],
+  );
 
   function fetchBranchesFor(
     targetOwner: string,
@@ -528,146 +484,95 @@ export function ImportGitHubDialog({
     }
   }
 
-  function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    const order: readonly ActiveTab[] = ['import', 'connection'];
-    const currentIndex = order.indexOf(activeTab);
-    let nextTab: ActiveTab | null = null;
-    if (event.key === 'ArrowRight') {
-      nextTab = order[(currentIndex + 1) % order.length];
-    } else if (event.key === 'ArrowLeft') {
-      nextTab = order[(currentIndex - 1 + order.length) % order.length];
-    } else if (event.key === 'Home') {
-      nextTab = order[0];
-    } else if (event.key === 'End') {
-      nextTab = order[order.length - 1];
-    }
-    if (!nextTab) return;
-    event.preventDefault();
-    setActiveTab(nextTab);
-    if (nextTab === 'import') {
-      importTabRef.current?.focus();
-    } else {
-      connectionTabRef.current?.focus();
-    }
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button
-        type="button"
-        aria-label="Close dialog"
-        tabIndex={-1}
-        disabled={importing}
-        onClick={() => {
-          if (!importing) onClose();
-        }}
-        className="fixed inset-0 bg-background/70"
-      />
-      <div
-        role="dialog"
+    <Dialog
+      open={open}
+      disablePointerDismissal={importing}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !importingRef.current) {
+          onCloseRef.current();
+        }
+      }}
+    >
+      <DialogContent
         aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border-subtle bg-card p-5 text-foreground shadow-[var(--shadow-lg)]"
+        showCloseButton={false}
+        initialFocus={urlInputRef}
+        className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg"
       >
-        <div className="flex items-start justify-between gap-3">
+        <DialogHeader className="flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <GitBranch size={20} className="shrink-0 text-accent-foreground" aria-hidden="true" />
-            <h2 id={titleId} className="text-sm font-semibold text-foreground">
-              Import from GitHub
-            </h2>
+            <GitBranch className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
+            <DialogTitle>Import from GitHub</DialogTitle>
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             aria-label="Close dialog"
             disabled={importing}
             onClick={() => {
               if (!importing) onClose();
             }}
-            className={iconButtonClass}
           >
-            <X size={14} aria-hidden="true" />
-          </button>
-        </div>
+            <X aria-hidden="true" />
+          </Button>
+          <DialogDescription className="sr-only">
+            Import a LaTeX project from a GitHub repository or configure your PAT connection.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div
-          role="tablist"
-          aria-label="Import from GitHub sections"
-          className="mt-4 flex items-center gap-1 border-b border-border-subtle"
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === 'import' || value === 'connection') {
+              setActiveTab(value);
+            }
+          }}
         >
-          <button
-            ref={importTabRef}
-            id={importTabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'import'}
-            aria-controls={importPanelId}
-            tabIndex={activeTab === 'import' ? 0 : -1}
-            onClick={() => setActiveTab('import')}
-            onKeyDown={handleTabKeyDown}
-            className={`cursor-pointer border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-              activeTab === 'import'
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            } ${focusRingClass}`}
+          <TabsList
+            variant="line"
+            activateOnFocus
+            aria-label="Import from GitHub sections"
+            className="w-full justify-start border-b border-border-subtle"
           >
-            Import repository
-          </button>
-          <button
-            ref={connectionTabRef}
-            id={connectionTabId}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'connection'}
-            aria-controls={connectionPanelId}
-            tabIndex={activeTab === 'connection' ? 0 : -1}
-            onClick={() => setActiveTab('connection')}
-            onKeyDown={handleTabKeyDown}
-            className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150 ${
-              activeTab === 'connection'
-                ? 'border-accent text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            } ${focusRingClass}`}
-          >
-            <Key size={13} aria-hidden="true" />
-            <span>GitHub Connection</span>
-          </button>
-        </div>
+            <TabsTrigger value="import" className="flex-none text-xs">
+              Import repository
+            </TabsTrigger>
+            <TabsTrigger value="connection" className="flex-none text-xs">
+              <Key className="size-3.5" aria-hidden="true" />
+              GitHub Connection
+            </TabsTrigger>
+          </TabsList>
 
-        {activeTab === 'connection' ? (
-          <div
-            id={connectionPanelId}
-            role="tabpanel"
-            aria-labelledby={connectionTabId}
-            className="mt-4"
-          >
+          <TabsContent value="connection" className="pt-3">
             <GitHubConnectionForm
               config={connection}
               onSave={onSaveConnection}
               onTestToken={onTestToken}
               onDisconnect={onDisconnectConnection}
             />
-          </div>
-        ) : (
-          <div
-            id={importPanelId}
-            role="tabpanel"
-            aria-labelledby={importTabId}
-            className="mt-4 flex flex-col gap-3"
-          >
+          </TabsContent>
+
+          <TabsContent value="import" className="flex flex-col gap-3 pt-3">
             {!connection && (
-              <div className="flex items-start justify-between gap-2 rounded-md border border-border-subtle bg-primary p-2.5 text-xs leading-relaxed text-muted-foreground">
-                <p>
-                  Public read-only mode. Connect a GitHub PAT to import private repositories or push
-                  changes later.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('connection')}
-                  className={`shrink-0 cursor-pointer text-xs font-medium text-accent-foreground hover:underline ${focusRingClass}`}
-                >
-                  Connect
-                </button>
-              </div>
+              <Alert role="note" className="border-border-subtle bg-primary py-2.5">
+                <AlertDescription className="flex items-start justify-between gap-3 text-xs leading-relaxed text-muted-foreground">
+                  <span>
+                    Public read-only mode. Connect a GitHub PAT to import private repositories or
+                    push changes later.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    onClick={() => setActiveTab('connection')}
+                    className="shrink-0 px-0"
+                  >
+                    Connect
+                  </Button>
+                </AlertDescription>
+              </Alert>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -678,294 +583,321 @@ export function ImportGitHubDialog({
                 href="https://github.com/new"
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
               >
                 <span>Create new repo on GitHub</span>
-                <ArrowSquareOut size={12} aria-hidden="true" />
+                <ArrowSquareOut className="size-3" aria-hidden="true" />
               </a>
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label htmlFor={urlId} className="text-xs font-medium text-foreground">
-                GitHub URL or owner/repo
-              </label>
-              <input
-                ref={urlInputRef}
-                id={urlId}
-                type="text"
-                placeholder="https://github.com/owner/repo/tree/main/paper"
-                value={urlInput}
-                onChange={(event) => handleUrlChange(event.target.value)}
-                disabled={importing}
-                className={`${fieldClass} font-mono`}
-              />
-            </div>
-
-            {connection && (
-              <div className="flex flex-col gap-1.5 rounded-md border border-border-subtle bg-primary/60 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor={searchId} className="text-xs font-medium text-foreground">
-                    Your repositories
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Refresh repositories"
-                    onClick={handleRefreshRepos}
-                    disabled={loadingRepos || importing}
-                    className={iconButtonClass}
-                  >
-                    <ArrowsClockwise size={13} aria-hidden="true" />
-                  </button>
-                </div>
-                <input
-                  id={searchId}
-                  type="search"
-                  aria-label="Search repositories"
-                  placeholder="Filter repositories..."
-                  value={repoQuery}
-                  onChange={(event) => setRepoQuery(event.target.value)}
+            <FieldGroup className="gap-3">
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor={urlId} className="text-xs font-medium">
+                  GitHub URL or owner/repo
+                </FieldLabel>
+                <Input
+                  ref={urlInputRef}
+                  id={urlId}
+                  type="text"
+                  placeholder="https://github.com/owner/repo/tree/main/paper"
+                  value={urlInput}
+                  onChange={(event) => handleUrlChange(event.target.value)}
                   disabled={importing}
-                  className={fieldClass}
+                  className="h-8 font-mono text-xs"
                 />
-                {reposError && (
-                  <p role="alert" className="text-xs text-destructive-foreground">
-                    {reposError}
-                  </p>
-                )}
-                {loadingRepos ? (
-                  <p className="py-1 text-xs text-muted-foreground">Loading repositories...</p>
-                ) : filteredRepos.length === 0 ? (
-                  <p className="py-1 text-xs text-muted-foreground">No matching repositories.</p>
-                ) : (
-                  <ul className="max-h-32 overflow-y-auto rounded-md border border-border-subtle bg-background">
-                    {filteredRepos.map((item) => {
-                      const selected =
-                        item.owner.toLowerCase() === owner.toLowerCase() &&
-                        item.name.toLowerCase() === repo.toLowerCase();
-                      return (
-                        <li
-                          key={item.fullName}
-                          className="border-b border-border-subtle last:border-b-0"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => handleSelectRepo(item)}
-                            disabled={importing}
-                            className={`flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs transition-colors duration-150 ${
-                              selected
-                                ? 'bg-secondary font-medium text-foreground'
-                                : 'text-foreground hover:bg-primary'
-                            } ${focusRingClass}`}
+              </Field>
+
+              {connection && (
+                <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <FieldLabel htmlFor={searchId} className="text-xs font-medium">
+                      Your repositories
+                    </FieldLabel>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Refresh repositories"
+                      onClick={handleRefreshRepos}
+                      disabled={loadingRepos || importing}
+                    >
+                      <ArrowsClockwise
+                        className={loadingRepos ? 'animate-spin' : undefined}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </div>
+                  <InputGroup className="h-8">
+                    <InputGroupAddon>
+                      <MagnifyingGlass aria-hidden="true" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      id={searchId}
+                      type="search"
+                      aria-label="Search repositories"
+                      placeholder="Filter repositories..."
+                      value={repoQuery}
+                      onChange={(event) => setRepoQuery(event.target.value)}
+                      disabled={importing}
+                      className="text-xs"
+                    />
+                  </InputGroup>
+                  {reposError && (
+                    <Alert variant="destructive" className="py-1.5">
+                      <AlertDescription className="text-xs text-destructive-foreground">
+                        {reposError}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                  {loadingRepos ? (
+                    <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+                      <Spinner className="size-3.5" />
+                      <span>Loading repositories...</span>
+                    </div>
+                  ) : filteredRepos.length === 0 ? (
+                    <p className="py-1 text-xs text-muted-foreground">No matching repositories.</p>
+                  ) : (
+                    <ul className="max-h-32 overflow-y-auto rounded-lg border border-border-subtle bg-background">
+                      {filteredRepos.map((item) => {
+                        const selected =
+                          item.owner.toLowerCase() === owner.toLowerCase() &&
+                          item.name.toLowerCase() === repo.toLowerCase();
+                        return (
+                          <li
+                            key={item.fullName}
+                            className="border-b border-border-subtle last:border-b-0"
                           >
-                            <span className="truncate font-mono">{item.fullName}</span>
-                            <span className="shrink-0 text-[11px] text-muted-foreground">
-                              {item.private ? 'Private' : 'Public'}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1">
-                <label htmlFor={ownerId} className="text-xs font-medium text-foreground">
-                  Owner
-                </label>
-                <input
-                  id={ownerId}
-                  type="text"
-                  value={owner}
-                  onChange={(event) => {
-                    clearBranchDebounce();
-                    activeRawTreeTailRef.current = null;
-                    setOwner(event.target.value);
-                  }}
-                  disabled={importing}
-                  className={`${fieldClass} font-mono`}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <label htmlFor={repoId} className="text-xs font-medium text-foreground">
-                  Repository
-                </label>
-                <input
-                  id={repoId}
-                  type="text"
-                  value={repo}
-                  onChange={(event) => {
-                    clearBranchDebounce();
-                    activeRawTreeTailRef.current = null;
-                    setRepo(event.target.value);
-                  }}
-                  disabled={importing}
-                  className={`${fieldClass} font-mono`}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <label htmlFor={branchId} className="text-xs font-medium text-foreground">
-                    Branch
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Refresh branches"
-                    onClick={() => {
-                      clearBranchDebounce();
-                      fetchBranchesFor(owner, repo, null, branch || undefined, {
-                        bypassCache: true,
-                      });
-                    }}
-                    disabled={loadingBranches || importing || !owner.trim() || !repo.trim()}
-                    className={iconButtonClass}
-                  >
-                    <ArrowsClockwise size={12} aria-hidden="true" />
-                  </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectRepo(item)}
+                              disabled={importing}
+                              className={
+                                selected
+                                  ? 'flex w-full cursor-pointer items-center justify-between gap-2 bg-secondary px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                                  : 'flex w-full cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs text-foreground transition-colors duration-150 hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+                              }
+                            >
+                              <span className="truncate font-mono">{item.fullName}</span>
+                              <Badge variant="outline" className="shrink-0 text-[11px]">
+                                {item.private ? 'Private' : 'Public'}
+                              </Badge>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
-                {branchOptions.length > 0 ? (
-                  <select
-                    id={branchId}
-                    value={branch}
-                    onChange={(event) => {
-                      activeRawTreeTailRef.current = null;
-                      setBranch(event.target.value);
-                    }}
-                    disabled={importing}
-                    className={`${fieldClass} font-mono`}
-                  >
-                    {branchOptions.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={branchId}
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={ownerId} className="text-xs font-medium">
+                    Owner
+                  </FieldLabel>
+                  <Input
+                    id={ownerId}
                     type="text"
-                    placeholder="main"
-                    value={branch}
+                    value={owner}
                     onChange={(event) => {
+                      clearBranchDebounce();
                       activeRawTreeTailRef.current = null;
-                      setBranch(event.target.value);
+                      setOwner(event.target.value);
                     }}
                     disabled={importing}
-                    className={`${fieldClass} font-mono`}
+                    className="h-8 font-mono text-xs"
                   />
-                )}
+                </Field>
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={repoId} className="text-xs font-medium">
+                    Repository
+                  </FieldLabel>
+                  <Input
+                    id={repoId}
+                    type="text"
+                    value={repo}
+                    onChange={(event) => {
+                      clearBranchDebounce();
+                      activeRawTreeTailRef.current = null;
+                      setRepo(event.target.value);
+                    }}
+                    disabled={importing}
+                    className="h-8 font-mono text-xs"
+                  />
+                </Field>
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label
-                  htmlFor={basePathId}
-                  className="flex h-7 items-center text-xs font-medium text-foreground"
-                >
-                  Base Path
-                </label>
-                <input
-                  id={basePathId}
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field className="gap-1.5">
+                  <div className="flex h-6 items-center justify-between">
+                    <FieldLabel htmlFor={branchId} className="text-xs font-medium">
+                      Branch
+                    </FieldLabel>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Refresh branches"
+                      onClick={() => {
+                        clearBranchDebounce();
+                        fetchBranchesFor(owner, repo, null, branch || undefined, {
+                          bypassCache: true,
+                        });
+                      }}
+                      disabled={loadingBranches || importing || !owner.trim() || !repo.trim()}
+                    >
+                      <ArrowsClockwise
+                        className={loadingBranches ? 'animate-spin' : undefined}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </div>
+                  {branchOptions.length > 0 ? (
+                    <Select
+                      items={branchItems}
+                      value={branch}
+                      onValueChange={(value) => {
+                        if (value !== null) {
+                          activeRawTreeTailRef.current = null;
+                          setBranch(value);
+                        }
+                      }}
+                      disabled={importing}
+                    >
+                      <SelectTrigger id={branchId} size="sm" className="w-full font-mono text-xs">
+                        <SelectValue placeholder="Select branch" />
+                      </SelectTrigger>
+                      <SelectContent alignItemWithTrigger={false}>
+                        <SelectGroup>
+                          {branchOptions.map((name) => (
+                            <SelectItem key={name} value={name} className="font-mono text-xs">
+                              {name}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      id={branchId}
+                      type="text"
+                      placeholder="main"
+                      value={branch}
+                      onChange={(event) => {
+                        activeRawTreeTailRef.current = null;
+                        setBranch(event.target.value);
+                      }}
+                      disabled={importing}
+                      className="h-8 font-mono text-xs"
+                    />
+                  )}
+                </Field>
+
+                <Field className="gap-1.5">
+                  <FieldLabel
+                    htmlFor={basePathId}
+                    className="flex h-6 items-center text-xs font-medium"
+                  >
+                    Base Path
+                  </FieldLabel>
+                  <Input
+                    id={basePathId}
+                    type="text"
+                    placeholder="Optional subfolder (e.g. paper)"
+                    value={basePath}
+                    onChange={(event) => {
+                      activeRawTreeTailRef.current = null;
+                      setBasePath(event.target.value);
+                      setMissingBasePath(null);
+                    }}
+                    disabled={importing}
+                    className="h-8 font-mono text-xs"
+                  />
+                </Field>
+              </div>
+
+              <Field className="gap-1.5">
+                <FieldLabel htmlFor={projectNameId} className="text-xs font-medium">
+                  Project name (optional)
+                </FieldLabel>
+                <Input
+                  id={projectNameId}
                   type="text"
-                  placeholder="Optional subfolder (e.g. paper)"
-                  value={basePath}
-                  onChange={(event) => {
-                    activeRawTreeTailRef.current = null;
-                    setBasePath(event.target.value);
-                    setMissingBasePath(null);
-                  }}
+                  placeholder="Defaults to repository or Base Path name"
+                  value={projectName}
+                  onChange={(event) => setProjectName(event.target.value)}
                   disabled={importing}
-                  className={`${fieldClass} font-mono`}
+                  className="h-8 text-xs"
                 />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor={projectNameId} className="text-xs font-medium text-foreground">
-                Project name (optional)
-              </label>
-              <input
-                id={projectNameId}
-                type="text"
-                placeholder="Defaults to repository or Base Path name"
-                value={projectName}
-                onChange={(event) => setProjectName(event.target.value)}
-                disabled={importing}
-                className={fieldClass}
-              />
-            </div>
+              </Field>
+            </FieldGroup>
 
             {alert && (
-              <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5">
-                <p role="alert" className="text-xs text-destructive-foreground">
-                  {alert}
-                </p>
-                {conflictProjectId && onOpenExistingProject && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenExistingProject(conflictProjectId)}
-                    className={`${secondaryButtonClass} self-start`}
-                  >
-                    Open existing project
-                  </button>
-                )}
-                {missingBasePath && connection && (
-                  <button
-                    type="button"
-                    disabled={importing}
-                    onClick={() => void handleImport(true)}
-                    className={`${secondaryButtonClass} self-start`}
-                  >
-                    Create starter project in &quot;{missingBasePath}&quot;
-                  </button>
-                )}
-                {showManagePatLink && connection && (
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    If you just created a private repo with a Fine-grained PAT, add it under{' '}
-                    <a
-                      href={MANAGE_PAT_REPOS_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline ${focusRingClass}`}
+              <Alert variant="destructive" className="py-2.5">
+                <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
+                  <span>{alert}</span>
+                  {conflictProjectId && onOpenExistingProject && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => onOpenExistingProject(conflictProjectId)}
+                      className="self-start bg-card text-foreground dark:bg-card"
                     >
-                      <span>Manage PAT repositories on GitHub</span>
-                      <ArrowSquareOut size={12} aria-hidden="true" />
-                    </a>
-                    .
-                  </p>
-                )}
-              </div>
+                      Open existing project
+                    </Button>
+                  )}
+                  {missingBasePath && connection && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      disabled={importing}
+                      onClick={() => void handleImport(true)}
+                      className="self-start bg-card text-foreground dark:bg-card"
+                    >
+                      Create starter project in &quot;{missingBasePath}&quot;
+                    </Button>
+                  )}
+                  {showManagePatLink && connection && (
+                    <span className="leading-relaxed text-muted-foreground">
+                      If you just created a private repo with a Fine-grained PAT, add it under{' '}
+                      <a
+                        href={MANAGE_PAT_REPOS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span>Manage PAT repositories on GitHub</span>
+                        <ArrowSquareOut className="size-3" aria-hidden="true" />
+                      </a>
+                      .
+                    </span>
+                  )}
+                </AlertDescription>
+              </Alert>
             )}
 
             {skippedWarnings.length > 0 && (
-              <div
+              <Alert
                 role="status"
-                className="flex items-start gap-2 rounded-md border border-warning-foreground/30 bg-primary p-2.5 text-xs text-warning-foreground"
+                className="border-warning-foreground/30 bg-primary py-2.5 text-warning-foreground"
               >
-                <WarningCircle
-                  size={14}
-                  weight="fill"
-                  className="mt-0.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <div className="flex flex-col gap-1">
+                <WarningCircle weight="fill" aria-hidden="true" />
+                <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                   <p className="font-medium">
                     Skipped {skippedWarnings.length} file{skippedWarnings.length === 1 ? '' : 's'}{' '}
                     (LFS pointer or &gt; 10 MB):
                   </p>
-                  <ul className="list-inside list-disc space-y-0.5 font-mono text-[11px]">
+                  <ul className="flex list-inside list-disc flex-col gap-0.5 font-mono text-[11px]">
                     {skippedWarnings.map((entry) => (
                       <li key={entry.path}>
                         {entry.path} ({formatSkipReason(entry.reason)})
                       </li>
                     ))}
                   </ul>
-                </div>
-              </div>
+                </AlertDescription>
+              </Alert>
             )}
 
             {status && skippedWarnings.length === 0 && (
@@ -974,29 +906,40 @@ export function ImportGitHubDialog({
               </p>
             )}
 
-            <div className="mt-1 flex flex-wrap items-center justify-end gap-2">
-              <button
+            <DialogFooter className="pt-1">
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={onClose}
                 disabled={importing}
-                className={secondaryButtonClass}
+                className="bg-card dark:bg-card"
               >
-                <X size={14} aria-hidden="true" />
-                <span>Close</span>
-              </button>
-              <button
+                <X aria-hidden="true" data-icon="inline-start" />
+                Close
+              </Button>
+              <Button
                 type="button"
+                variant="default"
+                size="sm"
                 onClick={() => void handleImport()}
                 disabled={importing}
-                className={primaryButtonClass}
               >
-                <CloudArrowUp size={14} aria-hidden="true" />
-                <span>{importing ? 'Importing...' : 'Import repository'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+                {importing ? (
+                  <SpinnerGap
+                    className="animate-spin"
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                  />
+                ) : (
+                  <CloudArrowUp aria-hidden="true" data-icon="inline-start" />
+                )}
+                {importing ? 'Importing...' : 'Import repository'}
+              </Button>
+            </DialogFooter>
+          </TabsContent>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 }

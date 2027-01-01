@@ -29,6 +29,9 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
 
 if (pdfWorkerUrl) {
   GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -86,9 +89,6 @@ interface ZoomAnchor {
   contentX: number;
   contentY: number;
 }
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
 
 function clampScale(scale: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
@@ -976,51 +976,60 @@ export function PdfPreviewPane({
         </span>
 
         <fieldset className="flex items-center gap-1" aria-label="Zoom controls">
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            disabled={!canZoomOut}
-            aria-label="Zoom out"
-            title="Zoom out (Ctrl/Cmd -)"
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
-          >
-            <MagnifyingGlassMinus size={15} aria-hidden="true" />
-          </button>
+          <ButtonGroup className="items-center rounded-md border border-border-subtle bg-primary/60 [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-md!">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={handleZoomOut}
+              disabled={!canZoomOut}
+              aria-label="Zoom out"
+              title="Zoom out (Ctrl/Cmd -)"
+              className="h-7 w-7 rounded-l-md rounded-r-none text-foreground hover:bg-secondary"
+            >
+              <MagnifyingGlassMinus aria-hidden="true" />
+            </Button>
 
-          <span
-            data-testid="pdf-zoom-percent"
-            className="w-11 text-center font-mono text-xs text-foreground tabular-nums"
-          >
-            {Math.round(effectiveScale * 100)}%
-          </span>
+            <span
+              data-slot="zoom-readout"
+              data-testid="pdf-zoom-percent"
+              className="inline-flex h-7 w-11 items-center justify-center font-mono text-xs text-foreground tabular-nums"
+            >
+              {Math.round(effectiveScale * 100)}%
+            </span>
 
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            disabled={!canZoomIn}
-            aria-label="Zoom in"
-            title="Zoom in (Ctrl/Cmd +)"
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
-          >
-            <MagnifyingGlassPlus size={15} aria-hidden="true" />
-          </button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={handleZoomIn}
+              disabled={!canZoomIn}
+              aria-label="Zoom in"
+              title="Zoom in (Ctrl/Cmd +)"
+              className="h-7 w-7 rounded-l-none text-foreground hover:bg-secondary"
+            >
+              <MagnifyingGlassPlus aria-hidden="true" />
+            </Button>
+          </ButtonGroup>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={handleFitWidth}
             disabled={!hasPages}
             aria-label="Fit width"
             title="Fit width (Ctrl/Cmd 0)"
             aria-pressed={zoomMode === 'fit-width'}
-            className={`ml-0.5 inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`ml-0.5 h-7 rounded-md px-2 text-xs font-medium ${
               zoomMode === 'fit-width' && hasPages
-                ? 'border-border bg-secondary text-foreground'
-                : 'border-transparent text-muted-foreground hover:bg-secondary hover:text-foreground'
-            } ${focusRingClass}`}
+                ? 'border-border bg-secondary text-foreground hover:bg-secondary dark:bg-secondary dark:hover:bg-secondary'
+                : 'border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground dark:bg-transparent dark:hover:bg-secondary'
+            }`}
           >
-            <ArrowsHorizontal size={13} aria-hidden="true" />
+            <ArrowsHorizontal data-icon="inline-start" aria-hidden="true" />
             <span>Fit</span>
-          </button>
+          </Button>
         </fieldset>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -1038,15 +1047,17 @@ export function PdfPreviewPane({
             </span>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={onDownloadPdf}
             disabled={!pdfBytes}
             aria-label="Download PDF"
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-foreground transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
+            className="h-7 w-7 rounded-md text-foreground hover:bg-secondary"
           >
-            <DownloadSimple size={15} aria-hidden="true" />
-          </button>
+            <DownloadSimple aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
@@ -1087,12 +1098,19 @@ export function PdfPreviewPane({
                 className="text-muted-foreground"
                 aria-hidden="true"
               />
-              <div className="space-y-1">
+              <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium text-foreground">No PDF rendered yet</p>
                 <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
                   Press Compile or edit a LaTeX source file with auto-compile enabled to preview
                   your document here.
                 </p>
+                <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <KbdGroup>
+                    <Kbd>Ctrl</Kbd>
+                    <Kbd>Enter</Kbd>
+                  </KbdGroup>
+                  <span>to build</span>
+                </div>
               </div>
               {isCompiling && (
                 <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2.5 py-1 text-xs text-muted-foreground">

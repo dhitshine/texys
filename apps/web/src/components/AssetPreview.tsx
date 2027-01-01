@@ -9,6 +9,8 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
 
 export interface AssetPreviewProps {
   path: string;
@@ -32,9 +34,6 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
 };
 
 const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb']);
-
-const focusRingClass =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
 
 function getPathParts(path: string): {
   dir: string;
@@ -218,9 +217,12 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
           <span className="truncate font-mono text-xs font-medium text-foreground">{path}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="rounded-sm border border-border-subtle bg-primary px-1.5 py-0.5 font-mono text-[11px] uppercase text-muted-foreground">
+          <Badge
+            variant="outline"
+            className="rounded-sm border-border-subtle bg-primary px-1.5 py-0.5 font-mono text-[11px] uppercase text-muted-foreground"
+          >
             {ext ? ext.slice(1) : 'bin'}
-          </span>
+          </Badge>
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             {formattedSize}
           </span>
@@ -228,9 +230,14 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
             <a
               href={objectUrl}
               download={fileName}
-              className={`inline-flex h-7 items-center gap-1 rounded-md border border-border-subtle bg-primary px-2 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+              className={buttonVariants({
+                variant: 'outline',
+                size: 'xs',
+                className:
+                  'h-7 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary',
+              })}
             >
-              <DownloadSimple size={13} aria-hidden="true" />
+              <DownloadSimple data-icon="inline-start" aria-hidden="true" />
               <span>Download</span>
             </a>
           )}
@@ -271,9 +278,12 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                   <a
                     href={objectUrl}
                     download={fileName}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-semibold text-on-accent transition-opacity duration-150 hover:opacity-90 ${focusRingClass}`}
+                    className={buttonVariants({
+                      size: 'sm',
+                      className: 'h-8 rounded-md px-3 text-xs font-semibold',
+                    })}
                   >
-                    <DownloadSimple size={14} aria-hidden="true" />
+                    <DownloadSimple data-icon="inline-start" aria-hidden="true" />
                     <span>Download PDF</span>
                   </a>
                 </div>
@@ -291,15 +301,17 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   XeLaTeX Usage
                 </h3>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => void handleCopySnippet()}
-                  className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:border-border hover:bg-secondary ${focusRingClass}`}
+                  className="h-7 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                 >
                   {copied ? (
                     <>
                       <Check
-                        size={13}
+                        data-icon="inline-start"
                         weight="bold"
                         className="text-accent-foreground"
                         aria-hidden="true"
@@ -308,11 +320,11 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                     </>
                   ) : (
                     <>
-                      <Copy size={13} aria-hidden="true" />
+                      <Copy data-icon="inline-start" aria-hidden="true" />
                       <span>Copy snippet</span>
                     </>
                   )}
-                </button>
+                </Button>
               </div>
               <pre className="mt-2 overflow-x-auto rounded-md border border-border-subtle bg-background px-3 py-2 font-mono text-xs text-foreground">
                 <code>{fontSnippet}</code>
