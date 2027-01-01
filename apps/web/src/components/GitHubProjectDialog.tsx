@@ -48,6 +48,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
   normalizeBasePath,
@@ -69,6 +70,12 @@ import {
 } from '../services/github-types';
 import type { ProjectData } from '../store/project-db';
 import { GitHubConnectionForm, type GitHubConnectionFormProps } from './GitHubConnectionForm';
+import {
+  BRANCH_FETCH_DEBOUNCE_MS,
+  extractConflictProjectId,
+  formatSkipReason,
+  getWarnedSkippedFiles,
+} from './github-dialog-helpers';
 import type { GitHubTargetInput } from './ImportGitHubDialog';
 
 export interface GitHubProjectDialogProps {
@@ -114,41 +121,11 @@ type ActiveTab = 'repository' | 'connection';
 type PendingAction =
   'link' | 'unlink' | 'pull' | 'push' | 'refresh' | 'createBranch' | 'switchBranch' | null;
 
-const BRANCH_FETCH_DEBOUNCE_MS = 300;
-const MANAGE_PAT_REPOS_URL = 'https://github.com/settings/personal-access-tokens';
-
 function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
   return (
     (error instanceof GitHubApiError && error.code === 'not_found') ||
     /not found, or is inaccessible with your current PAT/i.test(formattedMessage)
   );
-}
-
-function extractConflictProjectId(error: unknown): string | null {
-  if (error && typeof error === 'object') {
-    const record = error as { existingProjectId?: unknown; conflictProjectId?: unknown };
-    if (typeof record.existingProjectId === 'string' && record.existingProjectId.trim()) {
-      return record.existingProjectId.trim();
-    }
-    if (typeof record.conflictProjectId === 'string' && record.conflictProjectId.trim()) {
-      return record.conflictProjectId.trim();
-    }
-  }
-  if (error instanceof Error) {
-    const exactMatch = /already bound to local project "([^"]+)"/i.exec(error.message);
-    if (exactMatch) return exactMatch[1];
-    const overlapMatch = /overlaps existing binding .* on project "([^"]+)"/i.exec(error.message);
-    if (overlapMatch) return overlapMatch[1];
-  }
-  return null;
-}
-
-function getWarnedSkippedFiles(skipped: readonly GitHubSkippedFile[]): GitHubSkippedFile[] {
-  return skipped.filter((entry) => entry.reason === 'lfs' || entry.reason === 'too-large');
-}
-
-function formatSkipReason(reason: GitHubSkippedFile['reason']): string {
-  return reason === 'lfs' ? 'LFS pointer' : '> 10 MB';
 }
 
 function formatPullSummary(result: GitHubPullResult): string {

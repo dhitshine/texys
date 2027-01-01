@@ -1667,7 +1667,7 @@ function EditorWorkspace({
               <EmptyHeader>
                 <BrandWordmark variant="navbar" />
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
-                  Could not open workspace
+                  <h1>Could not open workspace</h1>
                 </EmptyTitle>
                 <EmptyDescription>{loadError}</EmptyDescription>
               </EmptyHeader>

@@ -681,7 +681,7 @@ describe('ProjectsPage', () => {
 
     // Delete dialog Escape restores focus to the card actions menu trigger
     await openCardMenuAction(user, 'Synced Paper', 'Delete');
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByRole('alertdialog')).toHaveAttribute('aria-modal', 'true');
     await user.keyboard('{Escape}');
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

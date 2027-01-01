@@ -20,6 +20,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
+import { CLASSIC_PAT_URL, FINE_GRAINED_PAT_URL } from '@/config/links';
 import { cn } from '@/lib/utils';
 import { Link } from '@/router';
 
@@ -30,8 +31,6 @@ export interface GuidePageProps {
   onPrefetchProjects?: () => void;
 }
 
-const FINE_GRAINED_PAT_URL = 'https://github.com/settings/personal-access-tokens/new';
-const CLASSIC_PAT_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=TeXys';
 const NEW_REPO_URL = 'https://github.com/new';
 
 const TOC_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 } as const;
@@ -249,7 +248,7 @@ export function GuidePage({
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
                       <li>
                         Open{' '}
                         <a
@@ -311,7 +310,7 @@ export function GuidePage({
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
                       <li>
                         Open{' '}
                         <a
@@ -367,7 +366,7 @@ export function GuidePage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
                       <li>
                         Create an empty private or public repository on{' '}
                         <a
@@ -416,7 +415,7 @@ export function GuidePage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
                       <li>
                         Accept the GitHub repository invitation and connect your PAT in TeXys.
                       </li>
@@ -590,7 +589,7 @@ export function GuidePage({
                 className="mt-5 rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
               >
                 <CardContent>
-                  <ol className="list-decimal space-y-2.5 pl-4 text-xs leading-relaxed text-muted-foreground">
+                  <ol className="texys-ordered-list flex flex-col gap-2.5 text-xs leading-relaxed text-muted-foreground">
                     <li>
                       Clicking <strong className="font-semibold text-foreground">Push</strong>{' '}
                       rejects with a reminder to{' '}

@@ -10,6 +10,7 @@ import { EditorCommandPalette } from '../src/components/EditorCommandPalette';
 import { SplitWorkspace } from '../src/components/SplitWorkspace';
 import { ToastProvider, useToast } from '../src/components/ToastProvider';
 import { Toolbar, type ToolbarProps } from '../src/components/Toolbar';
+import { Command, CommandDialog, CommandInput, CommandList } from '../src/components/ui/command';
 import type { ProjectMeta } from '../src/store/project-db';
 
 beforeAll(() => {
@@ -1078,6 +1079,24 @@ function renderCommandPalette(
   };
   return { ...render(<EditorCommandPalette {...props} />), props };
 }
+
+describe('CommandDialog accessibility', () => {
+  it('renders DialogHeader inside the modal dialog popup with aria-modal="true"', async () => {
+    render(
+      <CommandDialog open onOpenChange={vi.fn()} title="Command Palette">
+        <Command>
+          <CommandInput placeholder="Type a command..." />
+          <CommandList />
+        </Command>
+      </CommandDialog>,
+    );
+
+    const dialog = await screen.findByRole('dialog', { name: 'Command Palette' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.querySelector('[data-slot="dialog-header"]')).not.toBeNull();
+    expect(within(dialog).getByText('Command Palette')).toBeInTheDocument();
+  });
+});
 
 describe('EditorCommandPalette', () => {
   it('renders commands, filters files and actions, emits zero emojis, and invokes callbacks on selection', async () => {

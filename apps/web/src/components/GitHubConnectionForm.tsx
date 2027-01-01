@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { CLASSIC_PAT_URL, FINE_GRAINED_PAT_URL } from '../config/links';
 import { Link } from '../router';
 import { formatGitHubErrorMessage } from '../services/github-config';
 import type { GitHubConnectionConfig } from '../services/github-types';
@@ -34,9 +35,6 @@ export interface GitHubConnectionFormProps {
 }
 
 type PendingAction = 'test' | 'save' | 'disconnect' | null;
-
-const FINE_GRAINED_PAT_URL = 'https://github.com/settings/personal-access-tokens/new';
-const CLASSIC_PAT_URL = 'https://github.com/settings/tokens/new?scopes=repo&description=TeXys';
 
 const externalLinkClass =
   'inline-flex items-center gap-1 rounded-sm font-medium text-accent-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
@@ -173,7 +171,7 @@ export function GitHubConnectionForm({
               <p className="font-medium text-foreground">
                 Option 1 — Fine-grained PAT (recommended)
               </p>
-              <ol className="mt-1 flex list-decimal flex-col gap-1 pl-4">
+              <ol className="texys-ordered-list mt-1 flex flex-col gap-1">
                 <li>
                   Open{' '}
                   <a

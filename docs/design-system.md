@@ -42,7 +42,7 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Accent / CTA | `#F06A4E` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#1E0A05` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#F89882` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
-| Accent Soft / Select | `rgba(240, 106, 78, 0.18)` / `0.24` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & reserved accent selection tint |
+| Accent Soft | `rgba(240, 106, 78, 0.18)` | `--color-accent-soft` | Splitter drag tint |
 | Success | `#4ADE80` | `--color-success` | Live compile dot, positive status |
 | Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
@@ -71,7 +71,7 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Accent / CTA | `#B8321A` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#FFFFFF` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#9E2914` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
-| Accent Soft / Select | `rgba(184, 50, 26, 0.12)` / `0.16` | `--color-accent-soft` / `--color-accent-select` | Splitter drag tint & reserved accent selection tint |
+| Accent Soft | `rgba(184, 50, 26, 0.12)` | `--color-accent-soft` | Splitter drag tint |
 | Success | `#15803D` | `--color-success` | Live compile dot, positive status |
 | Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
@@ -105,7 +105,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 - **CTAs & active toggles** (`Button` default, active `Switch`, default `Badge`) use `bg-accent text-on-accent`.
 - **Hover / focus / active rows** (`SelectItem`, `DropdownMenuItem`, `ComboboxItem`, `CommandItem`, `SidebarMenuButton`, ghost/outline `Button` hover) use `bg-secondary text-foreground` — **never** `bg-accent text-accent-foreground` (~1.3:1 vermilion-on-vermilion), enforced by a static guard test in `apps/web/tests/toolbar.test.tsx`.
 - **Dark-mode `outline` buttons:** Stock `buttonVariants` `outline` sets `dark:bg-transparent`. Always pair surface overrides explicitly (e.g., `bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary`).
-- **Base UI composition:** Use the `render` prop (never `asChild`), `gap-*` (not `space-x-*`/`space-y-*`), `aria-modal="true"` on `DialogContent`/`AlertDialogContent`, and unwrap the first argument in `onCheckedChange`/`onOpenChange`/`onValueChange` so Base UI's `eventDetails` never leaks into callbacks.
+- **Base UI composition:** Use the `render` prop (never `asChild`), `gap-*` (not `space-x-*`/`space-y-*`), `DialogContent`/`AlertDialogContent` (both set `aria-modal="true"` by default), and unwrap the first argument in `onCheckedChange`/`onOpenChange`/`onValueChange` so Base UI's `eventDetails` never leaks into callbacks.
 
 ---
 

@@ -1804,4 +1804,20 @@ describe('EditorPage regressions', () => {
     expect(ctrlJ.defaultPrevented).toBe(false);
     expect(screen.queryByRole('dialog', { name: /Command palette/i })).not.toBeInTheDocument();
   });
+
+  it('renders an h1 heading on the workspace load-error screen', async () => {
+    storeState.projects.clear();
+    storeState.saveProjectSpy.mockImplementationOnce(() => {
+      throw new Error('IndexedDB unavailable');
+    });
+
+    render(<EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={vi.fn()} />);
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Could not open workspace',
+    });
+    expect(heading).toBeInTheDocument();
+    expect(screen.getByText('IndexedDB unavailable')).toBeInTheDocument();
+  });
 });
