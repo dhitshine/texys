@@ -440,6 +440,20 @@ describe('FileTree', () => {
     expect(fileDelete).not.toHaveClass('hover:bg-secondary');
     expect(fileDelete).not.toHaveClass('hover:text-foreground');
   });
+
+  it('uses an h-10 header and triggers onCollapseSidebar from the Hide file tree button', async () => {
+    const user = userEvent.setup();
+    const onCollapseSidebar = vi.fn();
+    renderFileTree({ onCollapseSidebar });
+
+    const heading = screen.getByRole('heading', { name: 'Files' });
+    const header = heading.closest('div');
+    expect(header).toHaveClass('h-10');
+
+    const collapseBtn = screen.getByRole('button', { name: 'Hide file tree' });
+    await user.click(collapseBtn);
+    expect(onCollapseSidebar).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AssetPreview', () => {

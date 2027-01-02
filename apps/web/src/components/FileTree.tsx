@@ -11,6 +11,7 @@ import {
   FolderOpen,
   FolderPlus,
   PencilSimple,
+  SidebarSimple,
   Star,
   TextAa,
   Trash,
@@ -64,6 +65,7 @@ export interface FileTreeProps {
   onDeletePath: (path: string) => void | Promise<void>;
   onUploadFiles: (files: UploadedFileItem[]) => void | Promise<void>;
   onSetMainFile: (path: string) => void | Promise<void>;
+  onCollapseSidebar?: () => void;
 }
 
 interface FolderNode {
@@ -505,6 +507,7 @@ export function FileTree({
   onDeletePath,
   onUploadFiles,
   onSetMainFile,
+  onCollapseSidebar,
 }: FileTreeProps) {
   const [virtualFolders, setVirtualFolders] = useState<Set<string>>(() => new Set());
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
@@ -1125,7 +1128,7 @@ export function FileTree({
         isDragOver ? 'bg-ring/10 ring-2 ring-inset ring-ring' : ''
       }`}
     >
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border-subtle px-2.5">
+      <div className="flex h-10 shrink-0 items-center justify-between border-b border-border-subtle px-2.5">
         <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
           Files
         </h2>
@@ -1146,6 +1149,19 @@ export function FileTree({
           >
             <FolderPlus size={15} aria-hidden="true" />
           </button>
+          {onCollapseSidebar && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Hide file tree"
+              title="Hide file tree (Ctrl/Cmd+B)"
+              onClick={onCollapseSidebar}
+              className="h-6 w-6 shrink-0 rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <SidebarSimple size={15} aria-hidden="true" />
+            </Button>
+          )}
         </div>
       </div>
 

@@ -100,6 +100,25 @@ const BINARY_UPLOAD_EXTENSIONS = new Set([
 const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'texys-sidebar-collapsed';
+
+function readSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeSidebarCollapsed(collapsed: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
+  } catch {
+    // Storage may be disabled in private/sandboxed browsing modes.
+  }
+}
 
 function readLastProjectId(): string | null {
   if (typeof window === 'undefined') return null;
@@ -282,6 +301,8 @@ function EditorWorkspace({
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [isWorkspaceResizing, setIsWorkspaceResizing] = useState(false);
   const [highlightTarget, setHighlightTarget] = useState<SyncTexHighlightTarget | null>(null);
   const cursorLineRef = useRef(1);
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
@@ -304,6 +325,31 @@ function EditorWorkspace({
 
   activeProjectRef.current = activeProject;
   githubConfigRef.current = githubConfig;
+
+  useEffect(() => {
+    writeSidebarCollapsed(sidebarCollapsed);
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.repeat) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'b'
+      ) {
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+          return;
+        }
+        event.preventDefault();
+        setSidebarCollapsed((prev) => !prev);
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const hasPendingWrites = useCallback((projectId: string): boolean => {
     const prefix = `${projectId}:`;
@@ -1723,6 +1769,8 @@ function EditorWorkspace({
           onCursorLineChange={(line) => {
             cursorLineRef.current = line;
           }}
+          sidebarCollapsed={sidebarCollapsed}
+          onShowSidebar={() => setSidebarCollapsed(false)}
         />
       )}
 
@@ -1780,6 +1828,8 @@ function EditorWorkspace({
       />
 
       <SplitWorkspace
+        leftCollapsed={sidebarCollapsed}
+        onResizingChange={setIsWorkspaceResizing}
         leftPane={
           <FileTree
             key={activeProject.meta.id}
@@ -1795,6 +1845,7 @@ function EditorWorkspace({
             onSetMainFile={(mainFile) => {
               void updateProjectMeta((meta) => ({ ...meta, mainFile }), { forceCompile: true });
             }}
+            onCollapseSidebar={() => setSidebarCollapsed(true)}
           />
         }
         centerPane={centerPane}
@@ -1804,6 +1855,7 @@ function EditorWorkspace({
             syncTexDoc={syncTexDoc}
             highlightTarget={highlightTarget}
             isCompiling={isCompiling}
+            isResizing={isWorkspaceResizing}
             onInverseJump={jumpToSource}
             onDownloadPdf={handleDownloadPdf}
           />
@@ -1868,13 +1920,14 @@ function EditorWorkspace({
         onOpenGitHub={() => setGithubDialogOpen(true)}
         onOpenSync={() => setSyncDialogOpen(true)}
         onToggleDiagnostics={() => setDrawerOpen((open) => !open)}
+        onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
         onToggleTheme={onToggleTheme}
         onNavigate={(path) => {
           if (path === '/') onNavigateHome();
           else if (path === '/projects') {
             if (onOpenProjects) onOpenProjects();
             else navigate('/projects');
-          } else navigate('/guide');
+          } else navigate('/docs');
         }}
       />
     </div>

@@ -739,6 +739,116 @@ describe('SplitWorkspace', () => {
     fireEvent.doubleClick(leftHandle);
     expect(leftHandle).toHaveAttribute('aria-valuenow', '220');
   });
+
+  it('collapses left pane to 0px and hides left splitter when leftCollapsed is true', () => {
+    const { container } = render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        leftCollapsed={true}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    expect(screen.queryByRole('complementary', { name: 'Project files' })).toBeNull();
+    const leftPane = container.querySelector('aside[aria-label="Project files"]');
+    expect(leftPane).not.toBeNull();
+    expect(leftPane).toHaveAttribute('aria-hidden', 'true');
+    expect(leftPane).toHaveStyle({ width: '0px' });
+    expect(screen.queryByRole('separator', { name: 'Resize file tree pane' })).toBeNull();
+    expect(screen.getByRole('separator', { name: 'Resize preview pane' })).toBeInTheDocument();
+  });
+
+  it('fires onResizingChange(true) on pointerdown and onResizingChange(false) on pointerup', () => {
+    const onResizingChange = vi.fn();
+    render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        onResizingChange={onResizingChange}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    const dispatchPointer = (
+      target: Element,
+      type: 'pointerdown' | 'pointerup',
+      init: { button?: number; clientX: number; pointerId: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: init.button ?? 0,
+        clientX: init.clientX,
+      });
+      Object.defineProperty(event, 'pointerId', { value: init.pointerId });
+      fireEvent(target, event);
+    };
+
+    const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+    dispatchPointer(leftHandle, 'pointerdown', { button: 0, clientX: 220, pointerId: 1 });
+    expect(onResizingChange).toHaveBeenCalledWith(true);
+
+    dispatchPointer(leftHandle, 'pointerup', { clientX: 220, pointerId: 1 });
+    expect(onResizingChange).toHaveBeenLastCalledWith(false);
+    expect(onResizingChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-clamps pane widths via ResizeObserver when the container shrinks', () => {
+    let resizeCallback: (() => void) | null = null;
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCallback = () => cb([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+
+    try {
+      const { container } = render(
+        <SplitWorkspace
+          defaultLeftWidth={300}
+          minLeftWidth={160}
+          maxLeftWidth={420}
+          defaultRightWidth={600}
+          minRightWidth={260}
+          maxRightWidth={760}
+          minCenterWidth={320}
+          leftPane={<div>Files</div>}
+          centerPane={<div>Editor</div>}
+          rightPane={<div>Preview</div>}
+        />,
+      );
+
+      const wrapper = container.firstElementChild as HTMLDivElement;
+      Object.defineProperty(wrapper, 'clientWidth', { configurable: true, value: 900 });
+      act(() => {
+        resizeCallback?.();
+      });
+
+      const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+      const rightHandle = screen.getByRole('separator', { name: 'Resize preview pane' });
+      const leftVal = Number(leftHandle.getAttribute('aria-valuenow'));
+      const rightVal = Number(rightHandle.getAttribute('aria-valuenow'));
+      expect(leftVal + rightVal + 320 + 12).toBeLessThanOrEqual(900);
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+  });
 });
 
 function ToastHarness({ onUndo }: { onUndo: () => void }) {
@@ -1178,8 +1288,22 @@ describe('EditorCommandPalette', () => {
     await run('light theme', /Switch to light theme/i);
     expect(props.onToggleTheme).toHaveBeenCalledTimes(1);
 
-    await run('Collaboration guide', /Collaboration guide/i);
-    expect(props.onNavigate).toHaveBeenCalledWith('/guide');
+    await run('Documentation', /Documentation/i);
+    expect(props.onNavigate).toHaveBeenCalledWith('/docs');
+  });
+
+  it('invokes onToggleSidebar when selecting Toggle file tree', async () => {
+    const user = userEvent.setup();
+    const onToggleSidebar = vi.fn();
+    const { props } = renderCommandPalette({ onToggleSidebar });
+
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('combobox');
+    await user.type(input, 'Toggle file tree');
+    await user.click(await within(dialog).findByRole('option', { name: /Toggle file tree/i }));
+
+    expect(onToggleSidebar).toHaveBeenCalledTimes(1);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('handles Ctrl/Cmd+K toggle, ignores Ctrl/Cmd+J and Ctrl/Cmd +/-/0, and closes on Escape', async () => {

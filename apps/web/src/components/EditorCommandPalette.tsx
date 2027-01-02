@@ -10,6 +10,7 @@ import {
   House,
   Moon,
   Play,
+  SidebarSimple,
   SquaresFour,
   Sun,
   TerminalWindow,
@@ -54,7 +55,8 @@ export interface EditorCommandPaletteProps {
   onOpenSync: () => void;
   onToggleDiagnostics: () => void;
   onToggleTheme: () => void;
-  onNavigate: (path: '/' | '/projects' | '/guide') => void;
+  onNavigate: (path: '/' | '/projects' | '/docs') => void;
+  onToggleSidebar?: () => void;
 }
 
 export function EditorCommandPalette({
@@ -75,6 +77,7 @@ export function EditorCommandPalette({
   onToggleDiagnostics,
   onToggleTheme,
   onNavigate,
+  onToggleSidebar,
 }: EditorCommandPaletteProps): ReactElement {
   const sortedFiles = useMemo(() => [...files].sort((a, b) => a.localeCompare(b)), [files]);
 
@@ -162,6 +165,21 @@ export function EditorCommandPalette({
                 <TerminalWindow aria-hidden="true" />
                 <span>Toggle diagnostics</span>
               </CommandItem>
+              {onToggleSidebar && (
+                <CommandItem
+                  value="Toggle file tree sidebar"
+                  onSelect={() => runCommand(onToggleSidebar)}
+                >
+                  <SidebarSimple aria-hidden="true" />
+                  <span>Toggle file tree</span>
+                  <CommandShortcut>
+                    <KbdGroup>
+                      <Kbd>Ctrl</Kbd>
+                      <Kbd>B</Kbd>
+                    </KbdGroup>
+                  </CommandShortcut>
+                </CommandItem>
+              )}
               <CommandItem value="Open GitHub repository" onSelect={() => runCommand(onOpenGitHub)}>
                 <GitBranch aria-hidden="true" />
                 <span>GitHub repository</span>
@@ -248,11 +266,11 @@ export function EditorCommandPalette({
                 <span>Projects dashboard</span>
               </CommandItem>
               <CommandItem
-                value="Collaboration guide"
-                onSelect={() => runCommand(() => onNavigate('/guide'))}
+                value="Documentation docs guide"
+                onSelect={() => runCommand(() => onNavigate('/docs'))}
               >
                 <BookOpen aria-hidden="true" />
-                <span>Collaboration guide</span>
+                <span>Documentation</span>
               </CommandItem>
               <CommandItem value="Back to home" onSelect={() => runCommand(() => onNavigate('/'))}>
                 <House aria-hidden="true" />

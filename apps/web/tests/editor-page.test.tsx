@@ -310,13 +310,22 @@ vi.mock('../src/components/EditorPane', () => ({
     content,
     onChange,
     onCompileShortcut,
+    sidebarCollapsed,
+    onShowSidebar,
   }: {
     activePath: string | null;
     content: string;
     onChange: (path: string, text: string) => void;
     onCompileShortcut: () => void;
+    sidebarCollapsed?: boolean;
+    onShowSidebar?: () => void;
   }) => (
     <div data-testid="mock-editor">
+      {sidebarCollapsed && onShowSidebar && (
+        <button type="button" aria-label="Show file tree" onClick={onShowSidebar}>
+          Show
+        </button>
+      )}
       <span data-testid="active-path">{activePath ?? ''}</span>
       <textarea
         aria-label="Mock LaTeX editor"
@@ -1819,5 +1828,56 @@ describe('EditorPage regressions', () => {
     });
     expect(heading).toBeInTheDocument();
     expect(screen.getByText('IndexedDB unavailable')).toBeInTheDocument();
+  });
+
+  it('toggles sidebar collapse with Ctrl+B, restores via Show file tree, and persists texys-sidebar-collapsed', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
+    });
+
+    const leftPaneOpen = screen.getByRole('complementary', { name: 'Project files' });
+    expect(leftPaneOpen).not.toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
+
+    const ctrlB = new KeyboardEvent('keydown', {
+      key: 'b',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(ctrlB);
+    expect(ctrlB.defaultPrevented).toBe(true);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: 'Project files' })).toBeNull();
+      const leftPane = container.querySelector('aside[aria-label="Project files"]');
+      expect(leftPane).toHaveAttribute('aria-hidden', 'true');
+      expect(leftPane).toHaveStyle({ width: '0px' });
+      expect(window.localStorage.getItem('texys-sidebar-collapsed')).toBe('true');
+    });
+
+    const showBtn = screen.getByRole('button', { name: 'Show file tree' });
+    await user.click(showBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: 'Project files' })).not.toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+      expect(window.localStorage.getItem('texys-sidebar-collapsed')).toBe('false');
+    });
+    expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
   });
 });
