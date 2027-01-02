@@ -476,4 +476,74 @@ describe('Public shell static guards', () => {
       expect(source, `${relPath} must use m.* instead of motion.*`).not.toMatch(/\bmotion\./);
     }
   });
+
+  it('keeps Tailwind arbitrary motion utilities space-free and avoids unconditional animate-out on mount', () => {
+    const motionFiles = [
+      'src/components/DiagnosticsDrawer.tsx',
+      'src/components/ToastProvider.tsx',
+      'src/components/ui/alert-dialog.tsx',
+      'src/components/ui/combobox.tsx',
+      'src/components/ui/dialog.tsx',
+      'src/components/ui/dropdown-menu.tsx',
+      'src/components/ui/popup-motion.ts',
+      'src/components/ui/select.tsx',
+      'src/components/ui/sheet.tsx',
+      'src/components/ui/sidebar.tsx',
+      'src/components/ui/tooltip.tsx',
+    ];
+    const brokenArbitraryMotion = /(?:duration|ease|zoom-in|zoom-out|delay)-\[[^\]]*\s[^\]]*\]/;
+
+    for (const relPath of motionFiles) {
+      const source = readFileSync(resolve(process.cwd(), relPath), 'utf8');
+      expect(source, `${relPath} has whitespace inside arbitrary motion utility`).not.toMatch(
+        brokenArbitraryMotion,
+      );
+      expect(source, `${relPath} uses Radix delayed-open selector on Base UI`).not.toContain(
+        'data-[state=delayed-open]',
+      );
+      expect(source, `${relPath} uses duplicate --ease-smooth-out token`).not.toContain(
+        '--ease-smooth-out',
+      );
+    }
+
+    for (const relPath of [
+      'src/components/DiagnosticsDrawer.tsx',
+      'src/components/ToastProvider.tsx',
+    ]) {
+      const source = readFileSync(resolve(process.cwd(), relPath), 'utf8');
+      expect(
+        source,
+        `${relPath} must not combine animate-in with unconditional animate-out`,
+      ).not.toMatch(/\banimate-out\b/);
+    }
+  });
+
+  it('resets scroll to top instantaneously across route changes even when html uses smooth scroll', () => {
+    window.history.replaceState(null, '', '/docs');
+    document.documentElement.scrollTop = 420;
+    document.documentElement.style.scrollBehavior = 'smooth';
+
+    let behaviorDuringReset = '';
+    const originalDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    Object.defineProperty(document.documentElement, 'scrollTop', {
+      configurable: true,
+      get: () => 0,
+      set: () => {
+        behaviorDuringReset = document.documentElement.style.scrollBehavior;
+      },
+    });
+
+    try {
+      navigate('/');
+      expect(behaviorDuringReset).toBe('auto');
+      expect(document.documentElement.style.scrollBehavior).toBe('smooth');
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(document.documentElement, 'scrollTop', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(document.documentElement, 'scrollTop');
+      }
+      document.documentElement.style.scrollBehavior = '';
+    }
+  });
 });

@@ -90,8 +90,11 @@ export function navigate(path: AppRoutePath, state?: RouteState, options?: Navig
   }
 
   if (targetPath !== currentPath) {
+    const previousScrollBehavior = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    document.documentElement.style.scrollBehavior = previousScrollBehavior;
   }
 
   notifyListeners();

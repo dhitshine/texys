@@ -20,7 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { m } from 'motion/react';
-import { type ReactElement, useEffect, useState } from 'react';
+import type { ReactElement } from 'react';
 import { SiteNavbar } from '@/components/SiteNavbar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +29,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { CLASSIC_PAT_URL, FINE_GRAINED_PAT_URL, resolveTeXysLinks } from '@/config/links';
+import { useActiveSection } from '@/hooks/use-active-section';
 import { cn } from '@/lib/utils';
 import { Link } from '@/router';
 
@@ -158,54 +159,15 @@ const SELF_HOST_ENV_VARS = [
   },
 ] as const;
 
-function isDocsSectionId(value: string): value is DocsSectionId {
-  return DOCS_SECTIONS.some((section) => section.id === value);
-}
+const DOCS_SECTION_IDS: readonly DocsSectionId[] = DOCS_SECTIONS.map((section) => section.id);
 
 export function DocsPage({
   theme,
   onToggleTheme,
   onPrefetchProjects,
 }: DocsPageProps): ReactElement {
-  const [activeSection, setActiveSection] = useState<DocsSectionId>('get-started');
+  const [activeSection, setActiveSection] = useActiveSection(DOCS_SECTION_IDS, 'get-started');
   const { repoUrl, selfHostGuideUrl } = resolveTeXysLinks();
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-    const elements = DOCS_SECTIONS.map((section) => document.getElementById(section.id)).filter(
-      (el): el is HTMLElement => el !== null,
-    );
-    if (elements.length === 0) return;
-
-    const intersecting = new Set<DocsSectionId>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const id = entry.target.id;
-          if (!isDocsSectionId(id)) continue;
-          if (entry.isIntersecting) {
-            intersecting.add(id);
-          } else {
-            intersecting.delete(id);
-          }
-        }
-        const activeId = [...DOCS_SECTIONS]
-          .reverse()
-          .find((section) => intersecting.has(section.id))?.id;
-        if (activeId) {
-          setActiveSection(activeId);
-        }
-      },
-      { rootMargin: '-15% 0px -65% 0px', threshold: 0 },
-    );
-
-    for (const el of elements) {
-      observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <div className="min-h-dvh overflow-x-clip bg-background text-foreground">

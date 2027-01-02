@@ -9,6 +9,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '@/components/ui/input-group';
+import { POPUP_MOTION_CLASSES } from '@/components/ui/popup-motion';
 
 const Combobox = ComboboxPrimitive.Root;
 
@@ -101,7 +102,8 @@ function ComboboxContent({
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn(
-            'group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-3xl border border-transparent bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-[var(--duration-fast, 250ms)] ease-[cubic-bezier(0.22, 1, 0.36, 1)] data-closed:duration-[var(--duration-quick, 150ms)] data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input-border *:data-[slot=input-group]:bg-card *:data-[slot=input-group]:shadow-none dark:ring-foreground/10 dark:*:data-[slot=input-group]:bg-background/60 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[var(--scale-medium, 0.97)] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[var(--scale-tiny, 0.99)]',
+            'group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-3xl border border-transparent bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input-border *:data-[slot=input-group]:bg-card *:data-[slot=input-group]:shadow-none dark:ring-foreground/10 dark:*:data-[slot=input-group]:bg-background/60',
+            POPUP_MOTION_CLASSES,
             className,
           )}
           {...props}

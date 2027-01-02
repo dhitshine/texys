@@ -20,13 +20,14 @@ import { m } from 'motion/react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { AutoTypingStage } from '@/components/AutoTypingStage';
 import { BrandWordmark } from '@/components/BrandWordmark';
-import { type SiteNavActive, SiteNavbar } from '@/components/SiteNavbar';
+import { SiteNavbar } from '@/components/SiteNavbar';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { resolveTeXysLinks, type TeXysLinks } from '@/config/links';
+import { useActiveSection } from '@/hooks/use-active-section';
 import { cn } from '@/lib/utils';
 import { Link, navigate } from '@/router';
 
@@ -54,6 +55,7 @@ export function resolveLandingLinks(env?: Record<string, unknown>): LandingLinks
 }
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+const LANDING_NAV_SECTIONS = ['overview', 'speed', 'compare'] as const;
 
 const METRIC_HIGHLIGHTS = [
   {
@@ -234,7 +236,7 @@ export function LandingPage({
   const [isImporting, setIsImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [barsVisible, setBarsVisible] = useState(false);
-  const [activeNav, setActiveNav] = useState<SiteNavActive>('overview');
+  const [activeNav] = useActiveSection(LANDING_NAV_SECTIONS, 'overview');
   const { selfHostGuideUrl } = resolveLandingLinks();
 
   useEffect(() => {
@@ -253,42 +255,6 @@ export function LandingPage({
       { threshold: 0.2 },
     );
     observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-    const sectionIds: Array<'overview' | 'speed' | 'compare'> = ['overview', 'speed', 'compare'];
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
-
-    const intersecting = new Set<'overview' | 'speed' | 'compare'>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const id = entry.target.id;
-          if (id !== 'overview' && id !== 'speed' && id !== 'compare') continue;
-          if (entry.isIntersecting) {
-            intersecting.add(id);
-          } else {
-            intersecting.delete(id);
-          }
-        }
-        const activeId = [...sectionIds].reverse().find((id) => intersecting.has(id));
-        if (activeId) {
-          setActiveNav(activeId);
-        }
-      },
-      { rootMargin: '-15% 0px -65% 0px', threshold: 0 },
-    );
-
-    for (const el of elements) {
-      observer.observe(el);
-    }
     return () => observer.disconnect();
   }, []);
 

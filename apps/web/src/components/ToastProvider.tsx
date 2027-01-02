@@ -200,7 +200,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 resumeToast(toast.id, 'focus');
               }
             }}
-            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border-subtle bg-card px-3.5 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 animate-out fade-out-0 zoom-out-[var(--scale-medium, 0.97)] duration-[var(--duration-medium, 350ms)] data-closed:duration-[var(--duration-quick, 150ms)] ease-[var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))] data-closed:ease-[var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))]"
+            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border-subtle bg-card px-3.5 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-quick)] ease-[var(--ease-out-expo)]"
           >
             {renderVariantIcon(toast.variant)}
             <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>

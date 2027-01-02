@@ -2,6 +2,7 @@ import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { cn } from 'cn';
 import { Check, ChevronRight } from 'lucide-react';
 import type * as React from 'react';
+import { POPUP_MOTION_CLASSES } from '@/components/ui/popup-motion';
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -36,7 +37,8 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            'z-50 max-h-(--available-height) w-(--anchor-width) min-w-48 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl border border-transparent bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-[var(--duration-fast, 250ms)] ease-[cubic-bezier(0.22, 1, 0.36, 1)] data-closed:duration-[var(--duration-quick, 150ms)] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[var(--scale-medium, 0.97)] data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-[var(--scale-tiny, 0.99)]',
+            'z-50 max-h-(--available-height) w-(--anchor-width) min-w-48 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl border border-transparent bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-closed:overflow-hidden',
+            POPUP_MOTION_CLASSES,
             className,
           )}
           {...props}
@@ -130,7 +132,8 @@ function DropdownMenuSubContent({
     <DropdownMenuContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        'w-auto min-w-36 rounded-3xl border border-transparent bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 duration-[var(--duration-fast, 250ms)] ease-[cubic-bezier(0.22, 1, 0.36, 1)] data-closed:duration-[var(--duration-quick, 150ms)] data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[var(--scale-medium, 0.97)] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[var(--scale-tiny, 0.99)]',
+        'w-auto min-w-36 rounded-3xl border border-transparent bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10',
+        POPUP_MOTION_CLASSES,
         className,
       )}
       align={align}
