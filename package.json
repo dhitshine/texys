@@ -15,7 +15,8 @@
     "check": "biome check",
     "check:fix": "biome check --write",
     "test:run": "pnpm -r test:run",
-    "test:e2e": "pnpm --filter @texys/web test:e2e"
+    "test:e2e": "pnpm --filter @texys/web test:e2e",
+    "test:fuzz": "pnpm --filter @texys/web test:fuzz"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12"
