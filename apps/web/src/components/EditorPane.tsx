@@ -25,8 +25,10 @@ import { tags } from '@lezer/highlight';
 import {
   Crosshair,
   FileCode,
+  ListBullets,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
+  SidebarSimple,
   WarningCircle,
   X,
   XCircle,
@@ -42,9 +44,18 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import type { ProjectFileEntry } from '../store/project-db';
 import { createLatexCompletionSource } from './latex-completion';
 import { latexLanguage } from './latex-language';
+import { countLatexWords, extractLatexOutline } from './latex-outline';
 import type { ThemeMode } from './Toolbar';
 
 export interface EditorJumpTarget {
@@ -67,6 +78,8 @@ export interface EditorPaneProps {
   onCompileShortcut: () => void;
   onSyncTexForward: (file: string, line: number) => void;
   onCursorLineChange?: (line: number) => void;
+  sidebarCollapsed?: boolean;
+  onShowSidebar?: () => void;
 }
 
 const externalSyncAnnotation = Annotation.define<boolean>();
@@ -75,6 +88,7 @@ const DEFAULT_EDITOR_FONT_SIZE = 13;
 const MIN_EDITOR_FONT_SIZE = 10;
 const MAX_EDITOR_FONT_SIZE = 28;
 const EDITOR_FONT_SIZE_STORAGE_KEY = 'texys-editor-font-size';
+const EDITOR_WORD_WRAP_STORAGE_KEY = 'texys-editor-word-wrap';
 
 function clampEditorFontSize(size: number): number {
   if (!Number.isFinite(size)) return DEFAULT_EDITOR_FONT_SIZE;
@@ -90,6 +104,21 @@ function readStoredEditorFontSize(): number {
   } catch {
     return DEFAULT_EDITOR_FONT_SIZE;
   }
+}
+
+function readStoredWordWrap(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage?.getItem?.(EDITOR_WORD_WRAP_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function getCursorPos(state: EditorState): { line: number; col: number } {
+  const head = state.selection.main.head;
+  const lineObj = state.doc.lineAt(head);
+  return { line: lineObj.number, col: head - lineObj.from + 1 };
 }
 
 const focusRingClass =
@@ -181,7 +210,7 @@ function createEditorTheme(mode: ThemeMode) {
       },
       '.cm-scroller': {
         fontFamily: 'var(--font-mono)',
-        lineHeight: '1.6',
+        lineHeight: '1.65',
         overflow: 'auto',
       },
       '.cm-content': {
@@ -193,14 +222,14 @@ function createEditorTheme(mode: ThemeMode) {
         borderLeftWidth: '2px',
       },
       '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-        backgroundColor: 'var(--color-secondary)',
+        backgroundColor: 'var(--color-editor-selection)',
       },
       '.cm-selectionMatch': {
         backgroundColor: 'var(--color-muted)',
         outline: '1px solid var(--color-border-subtle)',
       },
       '.cm-activeLine': {
-        backgroundColor: 'var(--color-primary)',
+        backgroundColor: 'var(--color-editor-active-line)',
       },
       '.cm-gutters': {
         backgroundColor: 'var(--color-card)',
@@ -209,7 +238,7 @@ function createEditorTheme(mode: ThemeMode) {
         fontVariantNumeric: 'tabular-nums',
       },
       '.cm-activeLineGutter': {
-        backgroundColor: 'var(--color-primary)',
+        backgroundColor: 'var(--color-editor-active-line)',
         color: 'var(--color-foreground)',
       },
       '.cm-foldPlaceholder': {
@@ -462,20 +491,41 @@ export function EditorPane({
   onCompileShortcut,
   onSyncTexForward,
   onCursorLineChange,
+  sidebarCollapsed = false,
+  onShowSidebar,
 }: EditorPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
   const isPointerInsideRef = useRef(false);
   const viewRef = useRef<EditorView | null>(null);
   const themeCompartmentRef = useRef(new Compartment());
+  const wrapCompartmentRef = useRef(new Compartment());
   const tabButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [editorFontSize, setEditorFontSize] = useState<number>(() => readStoredEditorFontSize());
+  const [wordWrap, setWordWrap] = useState<boolean>(() => readStoredWordWrap());
+  const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
+
+  const updateCursorPos = useCallback((next: { line: number; col: number }) => {
+    setCursorPos((prev) => (prev.line === next.line && prev.col === next.col ? prev : next));
+  }, []);
 
   const updateFontSize = useCallback((updater: (prev: number) => number) => {
     setEditorFontSize((prev) => {
       const next = clampEditorFontSize(updater(prev));
       try {
         window.localStorage?.setItem?.(EDITOR_FONT_SIZE_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors in restricted environments.
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleWordWrap = useCallback(() => {
+    setWordWrap((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage?.setItem?.(EDITOR_WORD_WRAP_STORAGE_KEY, String(next));
       } catch {
         // Ignore storage errors in restricted environments.
       }
@@ -500,6 +550,7 @@ export function EditorPane({
   const projectFilesRef = useRef<Record<string, ProjectFileEntry>>(projectFiles ?? {});
   const diagnosticsRef = useRef<Diagnostic[]>(diagnostics);
   const themeRef = useRef<ThemeMode>(theme);
+  const wordWrapRef = useRef<boolean>(wordWrap);
   const lastMountedPathRef = useRef<string | null>(null);
   const lastHandledJumpNonceRef = useRef<number | null>(null);
 
@@ -513,6 +564,7 @@ export function EditorPane({
   projectFilesRef.current = projectFiles ?? {};
   diagnosticsRef.current = diagnostics;
   themeRef.current = theme;
+  wordWrapRef.current = wordWrap;
   onChangeRef.current = onChange;
   onCompileShortcutRef.current = onCompileShortcut;
   onSyncTexForwardRef.current = onSyncTexForward;
@@ -553,6 +605,16 @@ export function EditorPane({
     return map;
   }, [diagnostics]);
 
+  const outlineItems = useMemo(
+    () => (activePath ? extractLatexOutline(content) : []),
+    [activePath, content],
+  );
+
+  const wordCount = useMemo(
+    () => (activePath ? countLatexWords(content) : 0),
+    [activePath, content],
+  );
+
   const buildState = useCallback(
     (doc: string, mode: ThemeMode): EditorState => {
       return EditorState.create({
@@ -578,7 +640,7 @@ export function EditorPane({
             defaultKeymap: true,
             icons: false,
           }),
-          EditorView.lineWrapping,
+          wrapCompartmentRef.current.of(wordWrapRef.current ? EditorView.lineWrapping : []),
           latexLanguage,
           syntaxHighlighting(texHighlightStyle),
           themeCompartmentRef.current.of(createEditorTheme(mode)),
@@ -617,8 +679,9 @@ export function EditorPane({
           keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap, ...searchKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.selectionSet || update.docChanged) {
-              const line = update.state.doc.lineAt(update.state.selection.main.head).number;
-              onCursorLineChangeRef.current?.(line);
+              const nextPos = getCursorPos(update.state);
+              updateCursorPos(nextPos);
+              onCursorLineChangeRef.current?.(nextPos.line);
             }
             if (!update.docChanged) return;
             const isExternal = update.transactions.some((tr) =>
@@ -632,7 +695,7 @@ export function EditorPane({
         ],
       });
     },
-    [latexCompletionSource],
+    [latexCompletionSource, updateCursorPos],
   );
 
   const hasActiveFile = activePath !== null;
@@ -646,6 +709,7 @@ export function EditorPane({
         viewRef.current = null;
         lastMountedPathRef.current = null;
       }
+      updateCursorPos({ line: 1, col: 1 });
       return;
     }
 
@@ -656,7 +720,9 @@ export function EditorPane({
     });
     viewRef.current = view;
     lastMountedPathRef.current = activePathRef.current;
-    onCursorLineChangeRef.current?.(view.state.doc.lineAt(view.state.selection.main.head).number);
+    const initialPos = getCursorPos(view.state);
+    updateCursorPos(initialPos);
+    onCursorLineChangeRef.current?.(initialPos.line);
 
     const cmDiagnostics = toCodeMirrorDiagnostics(
       view.state,
@@ -673,7 +739,7 @@ export function EditorPane({
       viewRef.current = null;
       lastMountedPathRef.current = null;
     };
-  }, [buildState, hasActiveFile]);
+  }, [buildState, hasActiveFile, updateCursorPos]);
 
   // Sync tab switches (resetting undo stack per file) and external content updates
   useEffect(() => {
@@ -684,7 +750,9 @@ export function EditorPane({
       lastMountedPathRef.current = activePath;
       const nextState = buildState(content, themeRef.current);
       view.setState(nextState);
-      onCursorLineChangeRef.current?.(nextState.doc.lineAt(nextState.selection.main.head).number);
+      const nextPos = getCursorPos(nextState);
+      updateCursorPos(nextPos);
+      onCursorLineChangeRef.current?.(nextPos.line);
       const cmDiagnostics = toCodeMirrorDiagnostics(view.state, activePath, diagnosticsRef.current);
       view.dispatch({
         ...setDiagnostics(view.state, cmDiagnostics),
@@ -707,7 +775,7 @@ export function EditorPane({
         annotations: externalSyncAnnotation.of(true),
       });
     }
-  }, [activePath, buildState, content]);
+  }, [activePath, buildState, content, updateCursorPos]);
 
   // Sync diagnostics into @codemirror/lint for the active file only
   useEffect(() => {
@@ -729,6 +797,16 @@ export function EditorPane({
       annotations: externalSyncAnnotation.of(true),
     });
   }, [theme]);
+
+  // Reconfigure CodeMirror line wrapping when the status bar Wrap toggle changes
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: wrapCompartmentRef.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+      annotations: externalSyncAnnotation.of(true),
+    });
+  }, [wordWrap]);
 
   // Ask CodeMirror to re-measure line heights/gutters whenever font size changes
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure CodeMirror when editorFontSize changes
@@ -854,6 +932,20 @@ export function EditorPane({
     onSyncTexForward(activePath, line);
   }
 
+  function handleJumpToLine(line: number) {
+    const view = viewRef.current;
+    if (!view) return;
+    const targetLine = clampLine(line, view.state.doc.lines);
+    const lineObj = view.state.doc.line(targetLine);
+    view.focus();
+    view.dispatch({
+      selection: { anchor: lineObj.from },
+      effects: EditorView.scrollIntoView(lineObj.from, { y: 'center' }),
+      annotations: externalSyncAnnotation.of(true),
+    });
+    updateCursorPos(getCursorPos(view.state));
+  }
+
   return (
     <div
       ref={containerRef}
@@ -866,7 +958,21 @@ export function EditorPane({
       style={{ '--editor-font-size': `${editorFontSize}px` } as CSSProperties}
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-1.5">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2">
+        {sidebarCollapsed && onShowSidebar && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={onShowSidebar}
+            aria-label="Show file tree"
+            title="Show file tree (Ctrl/Cmd+B)"
+            className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
+            <SidebarSimple size={15} aria-hidden="true" />
+          </Button>
+        )}
+
         <div
           role="tablist"
           aria-label="Open files"
@@ -883,7 +989,7 @@ export function EditorPane({
               <div
                 key={tabPath}
                 role="presentation"
-                className={`group flex h-7 shrink-0 items-center rounded-md border transition-colors duration-150 ${
+                className={`group flex h-7 shrink-0 items-center rounded-md border transition-[background-color,border-color,color] duration-150 ${
                   isActive
                     ? 'border-border-subtle border-t-accent bg-background text-foreground'
                     : 'border-transparent bg-transparent text-muted-foreground hover:bg-primary hover:text-foreground'
@@ -935,7 +1041,11 @@ export function EditorPane({
                   type="button"
                   aria-label={`Close ${tabPath}`}
                   onClick={() => onCloseTab(tabPath)}
-                  className={`mr-1 inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`}
+                  className={`mr-1 inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-[opacity,background-color,color] duration-150 hover:bg-secondary hover:text-foreground ${
+                    isActive
+                      ? ''
+                      : '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
+                  } ${focusRingClass}`}
                 >
                   <X size={12} aria-hidden="true" />
                 </button>
@@ -944,53 +1054,57 @@ export function EditorPane({
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
-          <fieldset
-            aria-label="Editor zoom controls"
-            className="flex items-center gap-0.5 rounded-sm border border-border-subtle bg-primary/60 px-0.5"
-          >
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={editorFontSize <= MIN_EDITOR_FONT_SIZE}
-              aria-label="Zoom out editor"
-              title="Zoom out editor (Ctrl/Cmd -)"
-              className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={!activePath}
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 shrink-0 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:border-border-subtle dark:bg-primary dark:hover:bg-secondary"
+                />
+              }
             >
-              <MagnifyingGlassMinus size={12} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomReset}
-              data-testid="editor-font-size"
-              aria-label={`Reset editor font size (${editorFontSize}px)`}
-              title="Reset editor zoom (Ctrl/Cmd 0)"
-              className={`h-6 cursor-pointer rounded-sm px-1 font-mono text-[11px] text-muted-foreground tabular-nums transition-colors duration-150 hover:bg-secondary hover:text-foreground ${focusRingClass}`}
-            >
-              {editorFontSize}px
-            </button>
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={editorFontSize >= MAX_EDITOR_FONT_SIZE}
-              aria-label="Zoom in editor"
-              title="Zoom in editor (Ctrl/Cmd +)"
-              className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 ${focusRingClass}`}
-            >
-              <MagnifyingGlassPlus size={12} aria-hidden="true" />
-            </button>
-          </fieldset>
+              <ListBullets size={13} aria-hidden="true" />
+              <span>Outline</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-72 w-64 min-w-56 rounded-xl p-1">
+              {outlineItems.length === 0 ? (
+                <DropdownMenuItem disabled className="rounded-lg px-2.5 py-1.5 text-xs">
+                  No headings found
+                </DropdownMenuItem>
+              ) : (
+                outlineItems.map((item) => (
+                  <DropdownMenuItem
+                    key={`${item.line}-${item.command}-${item.title}`}
+                    onClick={() => handleJumpToLine(item.line)}
+                    style={{ paddingLeft: `${10 + Math.min(item.level, 4) * 10}px` }}
+                    className="justify-between gap-2 rounded-lg py-1.5 pr-2.5 text-xs"
+                  >
+                    <span className="truncate">{item.title}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                      {item.line}
+                    </span>
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             disabled={!activePath}
             onClick={handleJumpToPdf}
             title="Jump to PDF (Ctrl/Cmd+J)"
-            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 ${focusRingClass}`}
+            className="h-7 shrink-0 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:border-border-subtle dark:bg-primary dark:hover:bg-secondary"
           >
             <Crosshair size={13} aria-hidden="true" />
             <span>Jump to PDF</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -1007,6 +1121,76 @@ export function EditorPane({
           <p className="text-xs">Select or open a file from the explorer to start editing.</p>
         </div>
       )}
+
+      <section
+        aria-label="Editor status bar"
+        className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border-subtle bg-card px-2.5 text-[11px] text-muted-foreground"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span data-testid="editor-cursor-pos" className="shrink-0 font-mono tabular-nums">
+            {hasActiveFile ? `Ln ${cursorPos.line}, Col ${cursorPos.col}` : 'Ln —, Col —'}
+          </span>
+          <span className="shrink-0 font-mono tabular-nums">{`${wordCount} words`}</span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-pressed={wordWrap}
+            onClick={handleToggleWordWrap}
+            className={`h-5 rounded-sm px-2 text-[11px] font-medium ${
+              wordWrap
+                ? 'bg-secondary text-foreground hover:bg-secondary'
+                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+            }`}
+          >
+            Wrap
+          </Button>
+
+          <fieldset aria-label="Editor zoom controls" className="flex items-center">
+            <ButtonGroup className="items-center rounded-sm border border-border-subtle bg-primary/60 [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-sm!">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={handleZoomOut}
+                disabled={editorFontSize <= MIN_EDITOR_FONT_SIZE}
+                aria-label="Zoom out editor"
+                title="Zoom out editor (Ctrl/Cmd -)"
+                className="h-5 w-5 rounded-l-sm rounded-r-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <MagnifyingGlassMinus size={11} aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={handleZoomReset}
+                data-testid="editor-font-size"
+                aria-label={`Reset editor font size (${editorFontSize}px)`}
+                title="Reset editor zoom (Ctrl/Cmd 0)"
+                className="h-5 rounded-none px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums hover:bg-secondary hover:text-foreground"
+              >
+                {editorFontSize}px
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={handleZoomIn}
+                disabled={editorFontSize >= MAX_EDITOR_FONT_SIZE}
+                aria-label="Zoom in editor"
+                title="Zoom in editor (Ctrl/Cmd +)"
+                className="h-5 w-5 rounded-l-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
+                <MagnifyingGlassPlus size={11} aria-hidden="true" />
+              </Button>
+            </ButtonGroup>
+          </fieldset>
+        </div>
+      </section>
     </div>
   );
 }
