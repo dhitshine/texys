@@ -1,21 +1,21 @@
+import type { TexEngine } from '@texys/compiler-core';
 import {
-  ArrowClockwise,
   BookOpen,
-  CloudArrowUp,
+  CloudUpload,
   Cpu,
   Crosshair,
   FileCode,
   FolderOpen,
   GitBranch,
   House,
+  LayoutGrid,
   Moon,
+  PanelLeft,
   Play,
-  SidebarSimple,
-  SquaresFour,
+  RotateCw,
   Sun,
-  TerminalWindow,
-} from '@phosphor-icons/react';
-import type { TexEngine } from '@texys/compiler-core';
+  Terminal,
+} from 'lucide-react';
 import { type ReactElement, useEffect, useMemo } from 'react';
 import {
   Command,
@@ -132,7 +132,7 @@ export function EditorCommandPalette({
                 value="Compile document"
                 onSelect={() => runCommand(() => onCompile(false))}
               >
-                <Play weight="fill" aria-hidden="true" />
+                <Play className="fill-current" aria-hidden="true" />
                 <span>Compile document</span>
                 <CommandShortcut>
                   <KbdGroup>
@@ -145,7 +145,7 @@ export function EditorCommandPalette({
                 value="Force full rebuild"
                 onSelect={() => runCommand(() => onCompile(true))}
               >
-                <ArrowClockwise aria-hidden="true" />
+                <RotateCw aria-hidden="true" />
                 <span>Force full rebuild</span>
               </CommandItem>
               <CommandItem value="Jump to PDF SyncTeX" onSelect={() => runCommand(onJumpToPdf)}>
@@ -162,7 +162,7 @@ export function EditorCommandPalette({
                 value="Toggle diagnostics drawer logs"
                 onSelect={() => runCommand(onToggleDiagnostics)}
               >
-                <TerminalWindow aria-hidden="true" />
+                <Terminal aria-hidden="true" />
                 <span>Show or hide diagnostics</span>
               </CommandItem>
               {onToggleSidebar && (
@@ -170,7 +170,7 @@ export function EditorCommandPalette({
                   value="Toggle file tree sidebar"
                   onSelect={() => runCommand(onToggleSidebar)}
                 >
-                  <SidebarSimple aria-hidden="true" />
+                  <PanelLeft aria-hidden="true" />
                   <span>Show or hide file tree</span>
                   <CommandShortcut>
                     <KbdGroup>
@@ -185,7 +185,7 @@ export function EditorCommandPalette({
                 <span>GitHub repository</span>
               </CommandItem>
               <CommandItem value="Open WebDAV cloud sync" onSelect={() => runCommand(onOpenSync)}>
-                <CloudArrowUp aria-hidden="true" />
+                <CloudUpload aria-hidden="true" />
                 <span>WebDAV sync</span>
               </CommandItem>
               <CommandItem
@@ -262,7 +262,7 @@ export function EditorCommandPalette({
                 value="Projects dashboard"
                 onSelect={() => runCommand(() => onNavigate('/projects'))}
               >
-                <SquaresFour aria-hidden="true" />
+                <LayoutGrid aria-hidden="true" />
                 <span>Open projects</span>
               </CommandItem>
               <CommandItem

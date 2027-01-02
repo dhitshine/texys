@@ -1,4 +1,4 @@
-import { ArrowLeft, SpinnerGap } from '@phosphor-icons/react';
+import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { domMax, LazyMotion, MotionConfig } from 'motion/react';
 import {
   Component,
@@ -112,7 +112,7 @@ function EditorLoadingSkeleton() {
           <Skeleton className="h-4 w-full max-w-lg rounded-sm" />
           <Skeleton className="h-4 w-full max-w-md rounded-sm" />
           <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
-            <SpinnerGap className="size-3.5 animate-spin" aria-hidden="true" />
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
             <span>Loading editor…</span>
           </p>
         </div>

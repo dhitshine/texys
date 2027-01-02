@@ -1,4 +1,4 @@
-import { FileCode, Pause, Play } from '@phosphor-icons/react';
+import { FileCode, Pause, Play } from 'lucide-react';
 import { m } from 'motion/react';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -457,9 +457,9 @@ export function AutoTypingStage(): ReactElement {
                   className="inline-flex size-6 items-center justify-center rounded-full border border-border-subtle bg-primary text-muted-foreground transition-[color,background-color] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
                 >
                   {userPausedCycle ? (
-                    <Play size={12} weight="fill" aria-hidden="true" />
+                    <Play size={12} className="fill-current" aria-hidden="true" />
                   ) : (
-                    <Pause size={12} weight="fill" aria-hidden="true" />
+                    <Pause size={12} className="fill-current" aria-hidden="true" />
                   )}
                 </button>
               )}
@@ -539,7 +539,7 @@ export function AutoTypingStage(): ReactElement {
               </div>
             </div>
 
-            {/* White STIX Two Text typeset preview sheet */}
+            {/* White Literata typeset preview sheet */}
             <div className="flex min-h-[268px] flex-col bg-pdf-backdrop p-3">
               <div className="flex flex-1 flex-col justify-between gap-3 rounded-[4px] bg-pdf-page p-4 font-display text-pdf-ink shadow-sm ring-1 ring-black/10">
                 <div className="flex flex-col gap-2.5">

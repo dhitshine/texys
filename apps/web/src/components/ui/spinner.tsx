@@ -1,9 +1,9 @@
-import { SpinnerIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
+import { LoaderCircle } from 'lucide-react';
 
 function Spinner({ className, ...props }: React.ComponentProps<'svg'>) {
   return (
-    <SpinnerIcon
+    <LoaderCircle
       data-slot="spinner"
       role="status"
       aria-label="Loading"

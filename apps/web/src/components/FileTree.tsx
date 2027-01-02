@@ -1,24 +1,24 @@
 import {
-  CaretDown,
-  CaretRight,
   Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
   FileCode,
   File as FileIcon,
   FileImage,
-  FilePdf,
   FilePlus,
+  FileText,
   Folder,
   FolderOpen,
   FolderPlus,
-  PencilSimple,
-  SidebarSimple,
+  PanelLeft,
+  Pencil,
   Star,
-  TextAa,
-  Trash,
-  UploadSimple,
-  WarningCircle,
+  Trash2,
+  Type,
+  Upload,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import {
   type ChangeEvent,
   type DragEvent,
@@ -447,11 +447,11 @@ function renderFileIcon(path: string) {
   }
   if (ext === '.pdf') {
     return (
-      <FilePdf size={15} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
+      <FileText size={15} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
     );
   }
   if (FONT_EXTENSIONS.has(ext)) {
-    return <TextAa size={15} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
+    return <Type size={15} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
   }
   return <FileIcon size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
@@ -933,7 +933,7 @@ export function FileTree({
               aria-label="Confirm"
               className="size-7 rounded-sm"
             >
-              <Check weight="bold" aria-hidden="true" />
+              <Check aria-hidden="true" />
             </Button>
             <Button
               type="button"
@@ -952,12 +952,7 @@ export function FileTree({
               role="alert"
               className="flex items-start gap-1 text-[11px] leading-snug text-destructive-foreground"
             >
-              <WarningCircle
-                size={12}
-                weight="fill"
-                className="mt-0.5 shrink-0"
-                aria-hidden="true"
-              />
+              <CircleAlert size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
               <span>{inlineForm.error}</span>
             </FieldError>
           )}
@@ -987,16 +982,14 @@ export function FileTree({
                 className={`flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs font-medium text-foreground ${focusRingClass}`}
               >
                 {isExpanded ? (
-                  <CaretDown
+                  <ChevronDown
                     size={11}
-                    weight="bold"
                     className="shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
                 ) : (
-                  <CaretRight
+                  <ChevronRight
                     size={11}
-                    weight="bold"
                     className="shrink-0 text-muted-foreground"
                     aria-hidden="true"
                   />
@@ -1027,7 +1020,7 @@ export function FileTree({
                   onClick={() => openRename(node.path, 'folder')}
                   className={rowActionDefaultClass}
                 >
-                  <PencilSimple size={13} aria-hidden="true" />
+                  <Pencil size={13} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1035,7 +1028,7 @@ export function FileTree({
                   onClick={() => requestDelete(node.path, 'folder')}
                   className={rowActionDestructiveClass}
                 >
-                  <Trash size={13} aria-hidden="true" />
+                  <Trash2 size={13} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -1082,7 +1075,7 @@ export function FileTree({
                   variant="outline"
                   className="ml-auto h-4 shrink-0 gap-0.5 rounded-sm border-accent/40 bg-primary px-1 py-0 text-[10px] font-semibold uppercase tracking-wide text-accent-foreground"
                 >
-                  <Star weight="fill" aria-hidden="true" />
+                  <Star className="fill-current" aria-hidden="true" />
                   <span>Main</span>
                 </Badge>
               )}
@@ -1104,7 +1097,7 @@ export function FileTree({
                 onClick={() => openRename(node.path, 'file')}
                 className={rowActionDefaultClass}
               >
-                <PencilSimple size={13} aria-hidden="true" />
+                <Pencil size={13} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -1112,7 +1105,7 @@ export function FileTree({
                 onClick={() => requestDelete(node.path, 'file')}
                 className={rowActionDestructiveClass}
               >
-                <Trash size={13} aria-hidden="true" />
+                <Trash2 size={13} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -1168,7 +1161,7 @@ export function FileTree({
               onClick={onCollapseSidebar}
               className="h-6 w-6 shrink-0 rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
-              <SidebarSimple size={15} aria-hidden="true" />
+              <PanelLeft size={15} aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -1181,7 +1174,7 @@ export function FileTree({
       {uploadWarning && (
         <Alert className="flex items-start justify-between gap-2 rounded-none border-x-0 border-t-0 border-b border-warning/30 bg-primary px-2.5 py-1.5 text-[11px] text-warning-foreground">
           <AlertDescription className="flex items-start gap-1.5 text-[11px] text-warning-foreground">
-            <WarningCircle size={13} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+            <CircleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{uploadWarning}</span>
           </AlertDescription>
           <Button
@@ -1216,7 +1209,7 @@ export function FileTree({
 
       {isDragOver && (
         <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 bg-card/85 px-4 text-center">
-          <UploadSimple size={24} className="text-accent-foreground" aria-hidden="true" />
+          <Upload size={24} className="text-accent-foreground" aria-hidden="true" />
           <span className="text-xs font-semibold text-foreground">
             Drop files or folders to upload
           </span>
@@ -1231,7 +1224,7 @@ export function FileTree({
           onClick={() => fileInputRef.current?.click()}
           className="w-full rounded-md border-dashed border-border bg-primary text-xs hover:border-ring hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
         >
-          <UploadSimple data-icon="inline-start" aria-hidden="true" />
+          <Upload data-icon="inline-start" aria-hidden="true" />
           <span>Upload files</span>
         </Button>
         <p className="mt-1 text-center text-[10px] text-muted-foreground">or drop files here</p>
@@ -1268,7 +1261,7 @@ export function FileTree({
                   : 'bg-destructive/10 text-destructive-foreground',
               )}
             >
-              <WarningCircle weight="fill" aria-hidden="true" />
+              <CircleAlert aria-hidden="true" />
             </AlertDialogMedia>
             <AlertDialogTitle>
               {deleteDialog?.isSoleTex
@@ -1323,7 +1316,7 @@ export function FileTree({
                   onClick={confirmDelete}
                   className="bg-destructive text-on-destructive hover:bg-destructive/90"
                 >
-                  <Trash data-icon="inline-start" aria-hidden="true" />
+                  <Trash2 data-icon="inline-start" aria-hidden="true" />
                   <span>Delete {deleteDialog?.type === 'folder' ? 'folder' : 'file'}</span>
                 </AlertDialogAction>
               </>

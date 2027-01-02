@@ -1,21 +1,21 @@
 import {
   ArrowRight,
-  ArrowSquareOut,
-  ArrowsClockwise,
   BookOpen,
-  CheckCircle,
+  CircleAlert,
+  CircleCheck,
   Clock,
   Crosshair,
+  ExternalLink,
   GitBranch,
-  Key,
-  Lightning,
+  KeyRound,
+  LoaderCircle,
   Minus,
+  RefreshCw,
   ShieldCheck,
-  SpinnerGap,
-  TextAa,
-  UploadSimple,
-  WarningCircle,
-} from '@phosphor-icons/react';
+  Type,
+  Upload,
+  Zap,
+} from 'lucide-react';
 import { m } from 'motion/react';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import { AutoTypingStage } from '@/components/AutoTypingStage';
@@ -153,7 +153,7 @@ const ARCHITECTURE_PILLARS = [
 
 const STUDIO_HIGHLIGHTS = [
   {
-    icon: TextAa,
+    icon: Type,
     title: 'Custom fonts and languages',
     body: 'Switch between pdfLaTeX and XeLaTeX for any project. Upload your own font files and get clear fixes when one is missing.',
   },
@@ -163,7 +163,7 @@ const STUDIO_HIGHLIGHTS = [
     body: 'Click citations and links inside the PDF preview. Double-click any line to jump back to your source, or press Ctrl/Cmd+J to go forward.',
   },
   {
-    icon: UploadSimple,
+    icon: Upload,
     title: 'Your files, anywhere you want',
     body: 'Import or export .zip files anytime. Back up drafts to WebDAV, or collaborate with co-authors on GitHub.',
   },
@@ -171,7 +171,7 @@ const STUDIO_HIGHLIGHTS = [
 
 const COLLAB_WORKFLOW_STEPS = [
   {
-    icon: Key,
+    icon: KeyRound,
     title: 'Sign in with a token, or open a public repo',
     body: 'Use a GitHub access token to push changes or open private repos. Public repositories open read-only with no token.',
   },
@@ -181,7 +181,7 @@ const COLLAB_WORKFLOW_STEPS = [
     body: 'Keep one paper per repo, edit a paper/ folder beside your code, or store a CV and cover letter in the same repo.',
   },
   {
-    icon: ArrowsClockwise,
+    icon: RefreshCw,
     title: 'Save clean updates and open pull requests',
     body: 'Review changed files before you push one clean update. Create a branch anytime without losing your edits.',
   },
@@ -194,14 +194,7 @@ const COLLAB_WORKFLOW_STEPS = [
 
 function renderToneIcon(tone: CellTone) {
   if (tone === 'good') {
-    return (
-      <CheckCircle
-        size={15}
-        weight="fill"
-        className="mt-0.5 shrink-0 text-success"
-        aria-hidden="true"
-      />
-    );
+    return <CircleCheck size={15} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />;
   }
   if (tone === 'limited') {
     return (
@@ -410,13 +403,13 @@ export function LandingPage({
                     className="h-11 w-full bg-card px-6 text-sm font-semibold sm:w-auto dark:bg-card"
                   >
                     {isImporting ? (
-                      <SpinnerGap
+                      <LoaderCircle
                         data-icon="inline-start"
                         className="animate-spin"
                         aria-hidden="true"
                       />
                     ) : (
-                      <UploadSimple data-icon="inline-start" aria-hidden="true" />
+                      <Upload data-icon="inline-start" aria-hidden="true" />
                     )}
                     <span>{isImporting ? 'Importing .zip…' : 'Import .zip'}</span>
                   </Button>
@@ -434,7 +427,7 @@ export function LandingPage({
 
                 {importError && (
                   <Alert variant="destructive" className="mt-4 max-w-xl">
-                    <WarningCircle weight="fill" aria-hidden="true" />
+                    <CircleAlert aria-hidden="true" />
                     <AlertDescription className="text-xs text-destructive-foreground">
                       {importError}
                     </AlertDescription>
@@ -608,7 +601,7 @@ export function LandingPage({
                       className="w-1/4 border-x border-accent/25 border-t-2 border-t-accent bg-card px-4 py-3.5 font-mono text-xs font-semibold text-accent-foreground"
                     >
                       <span className="inline-flex items-center gap-1.5">
-                        <Lightning size={14} weight="fill" aria-hidden="true" />
+                        <Zap size={14} className="fill-current" aria-hidden="true" />
                         <span>TeXys</span>
                       </span>
                     </th>
@@ -800,7 +793,7 @@ export function LandingPage({
                   >
                     <BookOpen data-icon="inline-start" aria-hidden="true" />
                     <span>Read self-hosting guide</span>
-                    <ArrowSquareOut data-icon="inline-end" aria-hidden="true" />
+                    <ExternalLink data-icon="inline-end" aria-hidden="true" />
                   </a>
                 ) : (
                   <span className="inline-flex h-10 items-center justify-center gap-2 rounded-4xl border border-border-subtle bg-card px-4 text-xs text-muted-foreground">

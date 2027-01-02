@@ -22,18 +22,18 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import type { Diagnostic } from '@texys/compiler-core';
 import {
+  CircleAlert,
+  CircleX,
   Crosshair,
   FileCode,
-  ListBullets,
-  MagnifyingGlassMinus,
-  MagnifyingGlassPlus,
-  SidebarSimple,
-  WarningCircle,
+  List,
+  PanelLeft,
   X,
-  XCircle,
-} from '@phosphor-icons/react';
-import type { Diagnostic } from '@texys/compiler-core';
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -981,7 +981,7 @@ export function EditorPane({
             title="Show file tree, Ctrl/Cmd+B"
             className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
-            <SidebarSimple size={15} aria-hidden="true" />
+            <PanelLeft size={15} aria-hidden="true" />
           </Button>
         )}
 
@@ -1027,16 +1027,14 @@ export function EditorPane({
                   className={`flex h-full cursor-pointer items-center gap-1.5 rounded-l-sm pl-2.5 pr-1 text-xs font-medium ${focusRingClass}`}
                 >
                   {severity === 'error' ? (
-                    <XCircle
+                    <CircleX
                       size={12}
-                      weight="fill"
                       className="shrink-0 text-destructive-foreground"
                       aria-hidden="true"
                     />
                   ) : severity === 'warning' ? (
-                    <WarningCircle
+                    <CircleAlert
                       size={12}
-                      weight="fill"
                       className="shrink-0 text-warning-foreground"
                       aria-hidden="true"
                     />
@@ -1079,7 +1077,7 @@ export function EditorPane({
                 />
               }
             >
-              <ListBullets size={13} aria-hidden="true" />
+              <List size={13} aria-hidden="true" />
               <span>Outline</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -1183,7 +1181,7 @@ export function EditorPane({
                 title="Zoom out editor (Ctrl/Cmd -)"
                 className="h-6 w-6 rounded-l-sm rounded-r-none text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
-                <MagnifyingGlassMinus size={12} aria-hidden="true" />
+                <ZoomOut size={12} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
@@ -1207,7 +1205,7 @@ export function EditorPane({
                 title="Zoom in editor (Ctrl/Cmd +)"
                 className="h-6 w-6 rounded-l-none text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
-                <MagnifyingGlassPlus size={12} aria-hidden="true" />
+                <ZoomIn size={12} aria-hidden="true" />
               </Button>
             </ButtonGroup>
           </fieldset>

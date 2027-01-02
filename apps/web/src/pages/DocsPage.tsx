@@ -1,24 +1,24 @@
 import {
   ArrowLeft,
-  ArrowSquareOut,
-  ArrowsClockwise,
-  CheckCircle,
+  CircleAlert,
+  CircleCheck,
   CloudCheck,
   Cpu,
   Database,
-  FolderSimple,
+  ExternalLink,
+  Folder,
   GitBranch,
-  HardDrives,
-  Key,
+  HardDrive,
   Keyboard,
-  Lightning,
-  RocketLaunch,
+  KeyRound,
+  Layers,
+  RefreshCw,
+  Rocket,
   ShieldCheck,
-  Stack,
-  TextAa,
-  UsersThree,
-  WarningCircle,
-} from '@phosphor-icons/react';
+  Type,
+  Users,
+  Zap,
+} from 'lucide-react';
 import { m } from 'motion/react';
 import { type ReactElement, useEffect, useState } from 'react';
 import { SiteNavbar } from '@/components/SiteNavbar';
@@ -72,7 +72,7 @@ const HOW_IT_WORKS_CARDS = [
     ],
   },
   {
-    icon: Lightning,
+    icon: Zap,
     title: 'Fast repeat compiles',
     body: [
       'TeXys sends only changed files to the worker with SHA-256 deltas.',
@@ -81,7 +81,7 @@ const HOW_IT_WORKS_CARDS = [
     ],
   },
   {
-    icon: Stack,
+    icon: Layers,
     title: 'Smart passes and caching',
     body: [
       'TeXys caches up to 8 compiled PDFs by project hash so unchanged compiles finish in under 50 ms.',
@@ -102,7 +102,7 @@ const HOW_IT_WORKS_CARDS = [
 
 const TEAM_STEPS = [
   {
-    icon: ArrowsClockwise,
+    icon: RefreshCw,
     title: 'Check for updates and pull first',
     body: 'When you open a linked project, TeXys checks for new edits on GitHub. If TeXys shows Updates available, select Pull before you edit.',
   },
@@ -112,12 +112,12 @@ const TEAM_STEPS = [
     body: 'Create a branch in the GitHub panel before you edit. If you edited files on main, TeXys moves those edits to the new branch.',
   },
   {
-    icon: CheckCircle,
+    icon: CircleCheck,
     title: 'Review changes and push one update',
     body: 'TeXys sends changes to GitHub only when you select Push. Review the changed files. Enter a short commit message. Select Push.',
   },
   {
-    icon: UsersThree,
+    icon: Users,
     title: 'Merge changes with a pull request',
     body: 'Open a pull request on GitHub so teammates can review and merge your branch into main. Before TeXys switches branches, it checks for unsaved edits and conflict copies.',
   },
@@ -305,7 +305,7 @@ export function DocsPage({
             <section id="get-started" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <RocketLaunch size={18} aria-hidden="true" />
+                  <Rocket size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Get started
@@ -411,7 +411,7 @@ export function DocsPage({
                   className={externalLinkClass}
                 >
                   <span>TeXam</span>
-                  <ArrowSquareOut size={12} aria-hidden="true" />
+                  <ExternalLink size={12} aria-hidden="true" />
                 </a>
                 , a split WebAssembly runtime. No compile server processes your files.
               </p>
@@ -491,7 +491,7 @@ export function DocsPage({
             <section id="engines-fonts" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <TextAa size={18} aria-hidden="true" />
+                  <Type size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Engines and custom fonts
@@ -703,7 +703,7 @@ export function DocsPage({
             <section id="setup-pat" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <Key size={18} aria-hidden="true" />
+                  <KeyRound size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Create and connect a GitHub PAT
@@ -751,7 +751,7 @@ export function DocsPage({
                           className={externalLinkClass}
                         >
                           <span>GitHub Fine-grained tokens</span>
-                          <ArrowSquareOut size={12} aria-hidden="true" />
+                          <ExternalLink size={12} aria-hidden="true" />
                         </a>
                         .
                       </li>
@@ -817,7 +817,7 @@ export function DocsPage({
                           className={externalLinkClass}
                         >
                           <span>GitHub Classic tokens</span>
-                          <ArrowSquareOut size={12} aria-hidden="true" />
+                          <ExternalLink size={12} aria-hidden="true" />
                         </a>
                         . This link sets the description to{' '}
                         <code className="font-mono text-foreground">TeXys</code> and selects the{' '}
@@ -845,7 +845,7 @@ export function DocsPage({
             <section id="import-link" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <UsersThree size={18} aria-hidden="true" />
+                  <Users size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Import or link a repository
@@ -876,7 +876,7 @@ export function DocsPage({
                           className={externalLinkClass}
                         >
                           <span>github.com/new</span>
-                          <ArrowSquareOut size={12} aria-hidden="true" />
+                          <ExternalLink size={12} aria-hidden="true" />
                         </a>
                         .
                       </li>
@@ -995,7 +995,7 @@ export function DocsPage({
             <section id="base-path" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <FolderSimple size={18} aria-hidden="true" />
+                  <Folder size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Subfolders
@@ -1091,7 +1091,7 @@ export function DocsPage({
             <section id="conflicts" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-warning-foreground">
-                  <WarningCircle size={18} aria-hidden="true" />
+                  <CircleAlert size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Conflict copies
@@ -1133,7 +1133,7 @@ export function DocsPage({
               </Card>
 
               <Alert variant="destructive" className="mt-4 rounded-2xl">
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
                 <AlertTitle>Push guard and review tip</AlertTitle>
                 <AlertDescription className="text-sm">
                   TeXys blocks Push while any conflict copy remains in the project. Press{' '}
@@ -1224,7 +1224,7 @@ export function DocsPage({
             <section id="self-host" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
-                  <HardDrives size={18} aria-hidden="true" />
+                  <HardDrive size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
                   Self-hosting
@@ -1287,7 +1287,7 @@ export function DocsPage({
                     className={cn(externalLinkClass, 'min-h-6 py-0.5')}
                   >
                     <span>Self-Hosting Guide</span>
-                    <ArrowSquareOut size={12} aria-hidden="true" />
+                    <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 ) : (
                   <span className="text-muted-foreground">
@@ -1304,7 +1304,7 @@ export function DocsPage({
                     className={cn(externalLinkClass, 'min-h-6 py-0.5')}
                   >
                     <span>GitHub repository</span>
-                    <ArrowSquareOut size={12} aria-hidden="true" />
+                    <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 )}
               </div>

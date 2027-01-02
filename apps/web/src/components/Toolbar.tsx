@@ -1,28 +1,27 @@
+import type { CompileStats, TexEngine } from '@texys/compiler-core';
 import {
-  ArrowClockwise,
-  CaretDown,
   Check,
-  CheckCircle,
-  CloudArrowUp,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  CloudUpload,
   Command as CommandIcon,
-  DotsThreeVertical,
-  Export,
-  FileZip,
+  Download,
+  FileArchive,
   GitBranch,
-  GithubLogo,
+  LayoutGrid,
+  LoaderCircle,
   Moon,
-  PencilSimple,
+  MoreVertical,
+  Pencil,
   Play,
   Plus,
-  SpinnerGap,
-  SquaresFour,
-  Stop,
+  RotateCw,
+  Square,
   Sun,
-  Trash,
-  WarningCircle,
+  Trash2,
   X,
-} from '@phosphor-icons/react';
-import type { CompileStats, TexEngine } from '@texys/compiler-core';
+} from 'lucide-react';
 import {
   type ChangeEvent,
   type FormEvent,
@@ -33,6 +32,7 @@ import {
   useState,
 } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
+import { GitHubIcon } from '@/components/GitHubIcon';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -439,7 +439,7 @@ export function Toolbar({
                   />
                 }
               >
-                <SquaresFour aria-hidden="true" />
+                <LayoutGrid aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>Project dashboard</TooltipContent>
             </Tooltip>
@@ -501,7 +501,7 @@ export function Toolbar({
                   />
                 }
               >
-                <DotsThreeVertical weight="bold" aria-hidden="true" />
+                <MoreVertical aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuGroup>
@@ -510,7 +510,7 @@ export function Toolbar({
                     <span>Create project</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={handleOpenRename} className="text-xs">
-                    <PencilSimple aria-hidden="true" />
+                    <Pencil aria-hidden="true" />
                     <span>Rename project</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
@@ -520,11 +520,11 @@ export function Toolbar({
                     onClick={() => fileInputRef.current?.click()}
                     className="text-xs"
                   >
-                    <FileZip aria-hidden="true" />
+                    <FileArchive aria-hidden="true" />
                     <span>Import .zip</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={onExportZip} className="text-xs">
-                    <Export aria-hidden="true" />
+                    <Download aria-hidden="true" />
                     <span>Export .zip</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
@@ -536,7 +536,7 @@ export function Toolbar({
                     onClick={() => setDeleteDialogOpen(true)}
                     className="text-xs"
                   >
-                    <Trash aria-hidden="true" />
+                    <Trash2 aria-hidden="true" />
                     <span>Delete project</span>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
@@ -644,21 +644,16 @@ export function Toolbar({
             )}
           >
             {telemetry.tone === 'active' && (
-              <SpinnerGap
+              <LoaderCircle
                 className="size-3.5 shrink-0 animate-spin text-accent-foreground"
                 aria-hidden="true"
               />
             )}
             {telemetry.tone === 'success' && (
-              <CheckCircle
-                weight="fill"
-                className="size-3.5 shrink-0 text-success"
-                aria-hidden="true"
-              />
+              <CircleCheck className="size-3.5 shrink-0 text-success" aria-hidden="true" />
             )}
             {telemetry.tone === 'error' && (
-              <WarningCircle
-                weight="fill"
+              <CircleAlert
                 className="size-3.5 shrink-0 text-destructive-foreground"
                 aria-hidden="true"
               />
@@ -691,7 +686,7 @@ export function Toolbar({
               onClick={onCancel}
               className="shrink-0 rounded-md bg-destructive text-on-destructive hover:bg-destructive/90"
             >
-              <Stop weight="fill" data-icon="inline-start" aria-hidden="true" />
+              <Square className="fill-current" data-icon="inline-start" aria-hidden="true" />
               Cancel
             </Button>
           ) : (
@@ -703,7 +698,7 @@ export function Toolbar({
                 onClick={() => onCompile(false)}
                 className="rounded-l-md"
               >
-                <Play weight="fill" data-icon="inline-start" aria-hidden="true" />
+                <Play className="fill-current" data-icon="inline-start" aria-hidden="true" />
                 Compile
               </Button>
               <ButtonGroupSeparator className="bg-on-accent/25" />
@@ -719,7 +714,7 @@ export function Toolbar({
                     />
                   }
                 >
-                  <CaretDown weight="bold" aria-hidden="true" />
+                  <ChevronDown aria-hidden="true" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuGroup>
@@ -728,7 +723,7 @@ export function Toolbar({
                       <span>Compile</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onCompile(true)} className="text-xs">
-                      <ArrowClockwise aria-hidden="true" />
+                      <RotateCw aria-hidden="true" />
                       <span>Force full rebuild</span>
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
@@ -773,7 +768,7 @@ export function Toolbar({
                   />
                 }
               >
-                <GithubLogo aria-hidden="true" />
+                <GitHubIcon aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>View TeXys source on GitHub</TooltipContent>
             </Tooltip>
@@ -822,7 +817,7 @@ export function Toolbar({
                   />
                 }
               >
-                <CloudArrowUp aria-hidden="true" />
+                <CloudUpload aria-hidden="true" />
               </TooltipTrigger>
               <TooltipContent>{syncTitle}</TooltipContent>
             </Tooltip>
@@ -908,7 +903,7 @@ export function Toolbar({
                   Cancel
                 </Button>
                 <Button type="submit" variant="default" size="sm">
-                  <Check weight="bold" data-icon="inline-start" aria-hidden="true" />
+                  <Check data-icon="inline-start" aria-hidden="true" />
                   Save
                 </Button>
               </DialogFooter>
@@ -928,7 +923,7 @@ export function Toolbar({
           >
             <AlertDialogHeader>
               <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
               </AlertDialogMedia>
               <AlertDialogTitle>Delete &quot;{activeProject.name}&quot;?</AlertDialogTitle>
               <AlertDialogDescription>
@@ -951,7 +946,7 @@ export function Toolbar({
                 onClick={confirmDeleteProject}
                 className="bg-destructive text-on-destructive hover:bg-destructive/90 focus-visible:ring-2"
               >
-                <Trash data-icon="inline-start" aria-hidden="true" />
+                <Trash2 data-icon="inline-start" aria-hidden="true" />
                 Delete project
               </AlertDialogAction>
             </AlertDialogFooter>

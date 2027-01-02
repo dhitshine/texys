@@ -1,35 +1,35 @@
+import type { TexEngine } from '@texys/compiler-core';
 import {
-  ArrowClockwise,
   ArrowRight,
   BookOpen,
   Check,
-  CloudArrowUp,
+  CircleAlert,
+  CircleUser,
+  CircleX,
   CloudCheck,
-  CloudSlash,
+  CloudOff,
+  CloudUpload,
   Copy,
-  Desktop,
-  DotsThree,
-  Export,
-  FileZip,
+  Download,
+  Ellipsis,
+  FileArchive,
   FolderOpen,
-  GearSix,
   GitBranch,
   House,
-  ListBullets,
-  MagnifyingGlass,
+  LayoutGrid,
+  List,
+  LoaderCircle,
+  Monitor,
   Moon,
-  PencilSimple,
+  Pencil,
   Plus,
-  SpinnerGap,
-  SquaresFour,
+  RotateCw,
+  Search,
+  Settings,
   Sun,
-  Trash,
-  UserCircle,
-  WarningCircle,
+  Trash2,
   X,
-  XCircle,
-} from '@phosphor-icons/react';
-import type { TexEngine } from '@texys/compiler-core';
+} from 'lucide-react';
 import {
   type ChangeEvent,
   type FormEvent,
@@ -329,15 +329,15 @@ function formatGitHubTargetLabel(binding: GitHubRepositoryBinding): string {
 function SyncBadgeIcon({ state }: { state: ProjectSyncBadgeState }) {
   switch (state) {
     case 'synced':
-      return <CloudCheck weight="fill" aria-hidden="true" />;
+      return <CloudCheck aria-hidden="true" />;
     case 'unsynced':
-      return <CloudArrowUp aria-hidden="true" />;
+      return <CloudUpload aria-hidden="true" />;
     case 'conflict':
-      return <WarningCircle weight="fill" aria-hidden="true" />;
+      return <CircleAlert aria-hidden="true" />;
     case 'error':
-      return <XCircle weight="fill" aria-hidden="true" />;
+      return <CircleX aria-hidden="true" />;
     case 'local-only':
-      return <Desktop aria-hidden="true" />;
+      return <Monitor aria-hidden="true" />;
   }
 }
 
@@ -1103,7 +1103,7 @@ function ProjectsDashboard({
             />
           }
         >
-          <DotsThree weight="bold" aria-hidden="true" />
+          <Ellipsis aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuGroup>
@@ -1119,7 +1119,7 @@ function ProjectsDashboard({
                 setRenameError(null);
               }}
             >
-              <PencilSimple aria-hidden="true" />
+              <Pencil aria-hidden="true" />
               Rename
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void handleDuplicateProject(item.meta.id)}>
@@ -1127,7 +1127,7 @@ function ProjectsDashboard({
               Duplicate
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void handleExportProject(item.meta.id)}>
-              <Export aria-hidden="true" />
+              <Download aria-hidden="true" />
               Export .zip
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -1141,7 +1141,7 @@ function ProjectsDashboard({
                 setDeleteTarget(item);
               }}
             >
-              <Trash aria-hidden="true" />
+              <Trash2 aria-hidden="true" />
               Delete
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -1182,7 +1182,7 @@ function ProjectsDashboard({
             className="h-8 min-w-0 flex-1 text-base font-medium sm:text-xs"
           />
           <Button type="submit" variant="default" size="icon-sm" aria-label="Save project name">
-            <Check weight="bold" aria-hidden="true" />
+            <Check aria-hidden="true" />
           </Button>
           <Button
             type="button"
@@ -1272,7 +1272,7 @@ function ProjectsDashboard({
                 onClick={openCreateDialog}
                 className="w-full justify-start"
               >
-                <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                <Plus aria-hidden="true" data-icon="inline-start" />
                 Create project
               </Button>
               <Button
@@ -1282,7 +1282,7 @@ function ProjectsDashboard({
                 onClick={() => zipInputRef.current?.click()}
                 className="w-full justify-start bg-card dark:bg-card"
               >
-                <FileZip aria-hidden="true" data-icon="inline-start" />
+                <FileArchive aria-hidden="true" data-icon="inline-start" />
                 Import .zip
               </Button>
               <Button
@@ -1331,15 +1331,15 @@ function ProjectsDashboard({
                             {btn.id === 'github' ? (
                               <GitBranch aria-hidden="true" />
                             ) : btn.id === 'conflict' ? (
-                              <WarningCircle aria-hidden="true" />
+                              <CircleAlert aria-hidden="true" />
                             ) : btn.id === 'error' ? (
-                              <XCircle aria-hidden="true" />
+                              <CircleX aria-hidden="true" />
                             ) : btn.id === 'synced' ? (
                               <CloudCheck aria-hidden="true" />
                             ) : btn.id === 'unsynced' ? (
-                              <CloudArrowUp aria-hidden="true" />
+                              <CloudUpload aria-hidden="true" />
                             ) : btn.id === 'local-only' ? (
-                              <Desktop aria-hidden="true" />
+                              <Monitor aria-hidden="true" />
                             ) : (
                               <FolderOpen aria-hidden="true" />
                             )}
@@ -1427,16 +1427,12 @@ function ProjectsDashboard({
             <div className="flex flex-col gap-1.5 rounded-xl border border-border-subtle bg-primary/60 p-2.5">
               <div className="flex items-center gap-2">
                 {account ? (
-                  <UserCircle
-                    weight="fill"
+                  <CircleUser
                     className="size-4 shrink-0 text-accent-foreground"
                     aria-hidden="true"
                   />
                 ) : (
-                  <CloudSlash
-                    className="size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
+                  <CloudOff className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-medium text-foreground">
@@ -1456,7 +1452,7 @@ function ProjectsDashboard({
                   onClick={() => setSyncDialogOpen(true)}
                   className="flex-1 bg-card dark:bg-card"
                 >
-                  <GearSix aria-hidden="true" data-icon="inline-start" />
+                  <Settings aria-hidden="true" data-icon="inline-start" />
                   {account ? 'WebDAV settings' : 'Connect WebDAV'}
                 </Button>
                 {account && (
@@ -1469,7 +1465,7 @@ function ProjectsDashboard({
                     aria-label="Sync all projects"
                     className="bg-card dark:bg-card"
                   >
-                    <ArrowClockwise
+                    <RotateCw
                       className={isSyncing ? 'animate-spin text-accent-foreground' : undefined}
                       aria-hidden="true"
                     />
@@ -1530,7 +1526,7 @@ function ProjectsDashboard({
             <div className="flex flex-wrap items-center gap-2">
               <InputGroup className="h-8 w-44 sm:w-60">
                 <InputGroupAddon>
-                  <MagnifyingGlass aria-hidden="true" />
+                  <Search aria-hidden="true" />
                 </InputGroupAddon>
                 <InputGroupInput
                   ref={searchInputRef}
@@ -1600,14 +1596,14 @@ function ProjectsDashboard({
                   aria-label="Grid view"
                   className="aria-pressed:bg-secondary aria-pressed:text-foreground"
                 >
-                  <SquaresFour aria-hidden="true" />
+                  <LayoutGrid aria-hidden="true" />
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   value="list"
                   aria-label="List view"
                   className="aria-pressed:bg-secondary aria-pressed:text-foreground"
                 >
-                  <ListBullets aria-hidden="true" />
+                  <List aria-hidden="true" />
                 </ToggleGroupItem>
               </ToggleGroup>
 
@@ -1631,7 +1627,7 @@ function ProjectsDashboard({
                     onClick={openCreateDialog}
                     className="hidden sm:inline-flex"
                   >
-                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                    <Plus aria-hidden="true" data-icon="inline-start" />
                     Create project
                   </Button>
                 ) : (
@@ -1699,7 +1695,7 @@ function ProjectsDashboard({
                     : 'border-warning-foreground/40 bg-card text-warning-foreground'
                 }
               >
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
                 <AlertTitle>Attention needed</AlertTitle>
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="tabular-nums">
@@ -1752,7 +1748,7 @@ function ProjectsDashboard({
               </div>
             ) : loadError ? (
               <Alert variant="destructive" className="mx-auto max-w-lg">
-                <XCircle weight="fill" aria-hidden="true" />
+                <CircleX aria-hidden="true" />
                 <AlertTitle>Failed to load projects</AlertTitle>
                 <AlertDescription className="flex flex-col items-start gap-3 text-xs">
                   <span>{loadError}</span>
@@ -1782,7 +1778,7 @@ function ProjectsDashboard({
                 </EmptyHeader>
                 <EmptyContent className="max-w-lg flex-row flex-wrap justify-center gap-2">
                   <Button type="button" variant="default" size="sm" onClick={openCreateDialog}>
-                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                    <Plus aria-hidden="true" data-icon="inline-start" />
                     Create project
                   </Button>
                   <Button
@@ -1792,7 +1788,7 @@ function ProjectsDashboard({
                     onClick={() => zipInputRef.current?.click()}
                     className="bg-card dark:bg-card"
                   >
-                    <FileZip aria-hidden="true" data-icon="inline-start" />
+                    <FileArchive aria-hidden="true" data-icon="inline-start" />
                     Import .zip
                   </Button>
                   <Button
@@ -1814,7 +1810,7 @@ function ProjectsDashboard({
                       disabled={isSyncing}
                       className="bg-card dark:bg-card"
                     >
-                      <ArrowClockwise aria-hidden="true" data-icon="inline-start" />
+                      <RotateCw aria-hidden="true" data-icon="inline-start" />
                       Sync now
                     </Button>
                   )}
@@ -1824,7 +1820,7 @@ function ProjectsDashboard({
               <Empty className="border border-border-subtle bg-card">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <MagnifyingGlass aria-hidden="true" />
+                    <Search aria-hidden="true" />
                   </EmptyMedia>
                   <EmptyTitle>
                     <h2>No matching projects</h2>
@@ -1950,7 +1946,7 @@ function ProjectsDashboard({
                             className="bg-card dark:bg-card"
                           >
                             Open
-                            <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
+                            <ArrowRight aria-hidden="true" data-icon="inline-end" />
                           </Button>
                         </CardFooter>
                       </Card>
@@ -2061,7 +2057,7 @@ function ProjectsDashboard({
                             className="bg-card dark:bg-card"
                           >
                             Open
-                            <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
+                            <ArrowRight aria-hidden="true" data-icon="inline-end" />
                           </Button>
                           {renderProjectActionsMenu(item)}
                         </ItemActions>
@@ -2165,13 +2161,13 @@ function ProjectsDashboard({
                 </Button>
                 <Button type="submit" variant="default" size="sm" disabled={creating}>
                   {creating ? (
-                    <SpinnerGap
+                    <LoaderCircle
                       className="animate-spin"
                       aria-hidden="true"
                       data-icon="inline-start"
                     />
                   ) : (
-                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                    <Plus aria-hidden="true" data-icon="inline-start" />
                   )}
                   Create project
                 </Button>
@@ -2195,7 +2191,7 @@ function ProjectsDashboard({
           >
             <AlertDialogHeader>
               <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
               </AlertDialogMedia>
               <AlertDialogTitle>
                 {deleteTarget ? `Delete "${deleteTarget.meta.name}"?` : 'Delete project?'}
@@ -2229,7 +2225,7 @@ function ProjectsDashboard({
                 onClick={() => void handleConfirmDelete()}
                 className="bg-destructive text-on-destructive hover:bg-destructive/90"
               >
-                <Trash aria-hidden="true" data-icon="inline-start" />
+                <Trash2 aria-hidden="true" data-icon="inline-start" />
                 Delete project
               </AlertDialogAction>
             </AlertDialogFooter>

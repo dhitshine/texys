@@ -1,4 +1,4 @@
-import { CheckCircle, Info, WarningCircle, X } from '@phosphor-icons/react';
+import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
 import {
   createContext,
   type ReactNode,
@@ -52,36 +52,21 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 function renderVariantIcon(variant: ToastVariant) {
   switch (variant) {
     case 'success':
-      return (
-        <CheckCircle size={16} weight="fill" className="shrink-0 text-success" aria-hidden="true" />
-      );
+      return <CircleCheck size={16} className="shrink-0 text-success" aria-hidden="true" />;
     case 'warning':
       return (
-        <WarningCircle
-          size={16}
-          weight="fill"
-          className="shrink-0 text-warning-foreground"
-          aria-hidden="true"
-        />
+        <CircleAlert size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />
       );
     case 'error':
       return (
-        <WarningCircle
+        <CircleAlert
           size={16}
-          weight="fill"
           className="shrink-0 text-destructive-foreground"
           aria-hidden="true"
         />
       );
     case 'info':
-      return (
-        <Info
-          size={16}
-          weight="fill"
-          className="shrink-0 text-info-foreground"
-          aria-hidden="true"
-        />
-      );
+      return <Info size={16} className="shrink-0 text-info-foreground" aria-hidden="true" />;
   }
 }
 

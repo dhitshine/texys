@@ -1,4 +1,3 @@
-import { ArrowClockwise, ArrowLeft, Desktop, SpinnerGap } from '@phosphor-icons/react';
 import {
   type CacheStats,
   type CompileResult,
@@ -8,6 +7,7 @@ import {
   type TexEngine,
 } from '@texys/compiler-core';
 import { WasmCompilerAdapter } from '@texys/engine-wasm';
+import { ArrowLeft, LoaderCircle, Monitor, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
 import { Button } from '@/components/ui/button';
@@ -1761,7 +1761,7 @@ function EditorWorkspace({
                     setLoadAttempt((attempt) => attempt + 1);
                   }}
                 >
-                  <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+                  <RotateCw data-icon="inline-start" aria-hidden="true" />
                   <span>Retry</span>
                 </Button>
                 <Button
@@ -1791,7 +1791,7 @@ function EditorWorkspace({
       >
         <BrandWordmark variant="navbar" className="text-lg" />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <SpinnerGap
+          <LoaderCircle
             size={15}
             className="animate-spin text-accent-foreground"
             aria-hidden="true"
@@ -2037,7 +2037,7 @@ export function EditorPage(props: EditorPageProps) {
                   variant="icon"
                   className="size-12 rounded-2xl border border-border-subtle bg-primary text-accent-foreground"
                 >
-                  <Desktop weight="duotone" className="size-6" aria-hidden="true" />
+                  <Monitor className="size-6" aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
                   <h1>Use a wider screen</h1>

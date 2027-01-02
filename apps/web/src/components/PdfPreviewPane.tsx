@@ -1,16 +1,16 @@
-import {
-  ArrowClockwise,
-  ArrowsHorizontal,
-  CaretDown,
-  Check,
-  DownloadSimple,
-  FilePdf,
-  MagnifyingGlassMinus,
-  MagnifyingGlassPlus,
-  SpinnerGap,
-  WarningCircle,
-} from '@phosphor-icons/react';
 import { type SyncTexBox, type SyncTexDocument, syncTexInverse } from '@texys/compiler-core';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Download,
+  FileText,
+  LoaderCircle,
+  MoveHorizontal,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   GlobalWorkerOptions,
   getDocument,
@@ -1431,7 +1431,7 @@ export function PdfPreviewPane({
               title="Zoom out (Ctrl/Cmd -)"
               className="h-7 w-7 rounded-l-md rounded-r-none text-foreground hover:bg-secondary"
             >
-              <MagnifyingGlassMinus aria-hidden="true" />
+              <ZoomOut aria-hidden="true" />
             </Button>
 
             <DropdownMenu>
@@ -1451,7 +1451,7 @@ export function PdfPreviewPane({
                 }
               >
                 <span>{Math.round(effectiveScale * 100)}%</span>
-                <CaretDown
+                <ChevronDown
                   size={11}
                   className="shrink-0 text-muted-foreground"
                   aria-hidden="true"
@@ -1503,7 +1503,7 @@ export function PdfPreviewPane({
               title="Zoom in (Ctrl/Cmd +)"
               className="h-7 w-7 rounded-l-none text-foreground hover:bg-secondary"
             >
-              <MagnifyingGlassPlus aria-hidden="true" />
+              <ZoomIn aria-hidden="true" />
             </Button>
           </ButtonGroup>
 
@@ -1522,7 +1522,7 @@ export function PdfPreviewPane({
                 : 'border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground dark:bg-transparent dark:hover:bg-secondary'
             }`}
           >
-            <ArrowsHorizontal data-icon="inline-start" aria-hidden="true" />
+            <MoveHorizontal data-icon="inline-start" aria-hidden="true" />
             <span>Fit</span>
           </Button>
         </fieldset>
@@ -1533,7 +1533,7 @@ export function PdfPreviewPane({
               data-testid="pdf-compiling-badge"
               className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2 py-0.5 text-xs font-medium text-foreground"
             >
-              <SpinnerGap
+              <LoaderCircle
                 size={12}
                 className="animate-spin text-accent-foreground"
                 aria-hidden="true"
@@ -1551,7 +1551,7 @@ export function PdfPreviewPane({
             aria-label="Download PDF"
             className="h-7 w-7 rounded-md text-foreground hover:bg-secondary"
           >
-            <DownloadSimple aria-hidden="true" />
+            <Download aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -1562,7 +1562,7 @@ export function PdfPreviewPane({
           className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 py-2 text-xs text-warning-foreground"
         >
           <div className="flex min-w-0 items-center gap-2">
-            <WarningCircle size={15} weight="fill" className="shrink-0" aria-hidden="true" />
+            <CircleAlert size={15} className="shrink-0" aria-hidden="true" />
             <span>{loadError} Try compiling again or open Diagnostics to check for errors.</span>
           </div>
           {onRetryCompile && (
@@ -1573,7 +1573,7 @@ export function PdfPreviewPane({
               onClick={onRetryCompile}
               className="shrink-0 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
             >
-              <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+              <RotateCw data-icon="inline-start" aria-hidden="true" />
               <span>Retry compile</span>
             </Button>
           )}
@@ -1591,12 +1591,7 @@ export function PdfPreviewPane({
               role="alert"
               className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center"
             >
-              <WarningCircle
-                size={36}
-                weight="duotone"
-                className="text-destructive-foreground"
-                aria-hidden="true"
-              />
+              <CircleAlert size={36} className="text-destructive-foreground" aria-hidden="true" />
               <p className="text-sm font-medium text-foreground">{loadError}</p>
               <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
                 Try compiling again or open Diagnostics to check for errors.
@@ -1609,19 +1604,14 @@ export function PdfPreviewPane({
                   onClick={onRetryCompile}
                   className="mt-1 bg-card dark:bg-card"
                 >
-                  <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+                  <RotateCw data-icon="inline-start" aria-hidden="true" />
                   <span>Retry compile</span>
                 </Button>
               )}
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-              <FilePdf
-                size={42}
-                weight="duotone"
-                className="text-muted-foreground"
-                aria-hidden="true"
-              />
+              <FileText size={42} className="text-muted-foreground" aria-hidden="true" />
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium text-foreground">No PDF rendered yet</p>
                 <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
@@ -1637,7 +1627,7 @@ export function PdfPreviewPane({
               </div>
               {isCompiling && (
                 <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2.5 py-1 text-xs text-muted-foreground">
-                  <SpinnerGap
+                  <LoaderCircle
                     size={13}
                     className="animate-spin text-accent-foreground"
                     aria-hidden="true"

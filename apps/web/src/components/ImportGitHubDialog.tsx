@@ -1,14 +1,14 @@
 import {
-  ArrowSquareOut,
-  ArrowsClockwise,
-  CloudArrowUp,
+  CircleAlert,
+  CloudUpload,
+  ExternalLink,
   GitBranch,
-  Key,
-  MagnifyingGlass,
-  SpinnerGap,
-  WarningCircle,
+  KeyRound,
+  LoaderCircle,
+  RefreshCw,
+  Search,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -541,7 +541,7 @@ export function ImportGitHubDialog({
               Import repository
             </TabsTrigger>
             <TabsTrigger value="connection" className="flex-none text-xs">
-              <Key className="size-3.5" aria-hidden="true" />
+              <KeyRound className="size-3.5" aria-hidden="true" />
               GitHub account
             </TabsTrigger>
           </TabsList>
@@ -584,7 +584,7 @@ export function ImportGitHubDialog({
                 className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
               >
                 <span>Create new repo on GitHub</span>
-                <ArrowSquareOut className="size-3" aria-hidden="true" />
+                <ExternalLink className="size-3" aria-hidden="true" />
               </a>
             </div>
 
@@ -619,7 +619,7 @@ export function ImportGitHubDialog({
                       onClick={handleRefreshRepos}
                       disabled={loadingRepos || importing}
                     >
-                      <ArrowsClockwise
+                      <RefreshCw
                         className={loadingRepos ? 'animate-spin' : undefined}
                         aria-hidden="true"
                       />
@@ -627,7 +627,7 @@ export function ImportGitHubDialog({
                   </div>
                   <InputGroup className="h-8">
                     <InputGroupAddon>
-                      <MagnifyingGlass aria-hidden="true" />
+                      <Search aria-hidden="true" />
                     </InputGroupAddon>
                     <InputGroupInput
                       id={searchId}
@@ -744,7 +744,7 @@ export function ImportGitHubDialog({
                       }}
                       disabled={loadingBranches || importing || !owner.trim() || !repo.trim()}
                     >
-                      <ArrowsClockwise
+                      <RefreshCw
                         className={loadingBranches ? 'animate-spin' : undefined}
                         aria-hidden="true"
                       />
@@ -873,7 +873,7 @@ export function ImportGitHubDialog({
                         className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span>Manage PAT repositories on GitHub</span>
-                        <ArrowSquareOut className="size-3" aria-hidden="true" />
+                        <ExternalLink className="size-3" aria-hidden="true" />
                       </a>
                       .
                     </span>
@@ -887,7 +887,7 @@ export function ImportGitHubDialog({
                 role="status"
                 className="border-warning-foreground/30 bg-primary py-2.5 text-warning-foreground"
               >
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
                 <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                   <p className="font-medium">
                     Skipped{' '}
@@ -941,13 +941,13 @@ export function ImportGitHubDialog({
                 disabled={importing}
               >
                 {importing ? (
-                  <SpinnerGap
+                  <LoaderCircle
                     className="animate-spin"
                     aria-hidden="true"
                     data-icon="inline-start"
                   />
                 ) : (
-                  <CloudArrowUp aria-hidden="true" data-icon="inline-start" />
+                  <CloudUpload aria-hidden="true" data-icon="inline-start" />
                 )}
                 {importing ? 'Importing…' : 'Import repository'}
               </Button>

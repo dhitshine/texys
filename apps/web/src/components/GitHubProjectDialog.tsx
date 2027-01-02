@@ -1,18 +1,18 @@
 import {
   ArrowDown,
-  ArrowSquareOut,
-  ArrowsClockwise,
   ArrowUp,
+  CircleAlert,
+  ExternalLink,
   GitBranch,
-  Key,
-  LinkBreak,
-  LinkSimple,
-  MagnifyingGlass,
+  KeyRound,
+  Link2,
+  LoaderCircle,
   Plus,
-  SpinnerGap,
-  WarningCircle,
+  RefreshCw,
+  Search,
+  Unlink,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -834,7 +834,7 @@ export function GitHubProjectDialog({
               Repository
             </TabsTrigger>
             <TabsTrigger value="connection" className="flex-none text-xs">
-              <Key className="size-3.5" aria-hidden="true" />
+              <KeyRound className="size-3.5" aria-hidden="true" />
               GitHub account
             </TabsTrigger>
           </TabsList>
@@ -881,7 +881,7 @@ export function GitHubProjectDialog({
                     className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
                   >
                     <span>Create new repo on GitHub</span>
-                    <ArrowSquareOut className="size-3" aria-hidden="true" />
+                    <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                 </div>
 
@@ -916,7 +916,7 @@ export function GitHubProjectDialog({
                           onClick={handleRefreshRepos}
                           disabled={loadingRepos || busy}
                         >
-                          <ArrowsClockwise
+                          <RefreshCw
                             className={loadingRepos ? 'animate-spin' : undefined}
                             aria-hidden="true"
                           />
@@ -924,7 +924,7 @@ export function GitHubProjectDialog({
                       </div>
                       <InputGroup className="h-8">
                         <InputGroupAddon>
-                          <MagnifyingGlass aria-hidden="true" />
+                          <Search aria-hidden="true" />
                         </InputGroupAddon>
                         <InputGroupInput
                           id={searchId}
@@ -1043,7 +1043,7 @@ export function GitHubProjectDialog({
                           }}
                           disabled={loadingBranches || busy || !owner.trim() || !repo.trim()}
                         >
-                          <ArrowsClockwise
+                          <RefreshCw
                             className={loadingBranches ? 'animate-spin' : undefined}
                             aria-hidden="true"
                           />
@@ -1122,7 +1122,7 @@ export function GitHubProjectDialog({
 
                 {alert && (
                   <Alert variant="destructive" className="py-2.5">
-                    <WarningCircle className="size-4" aria-hidden="true" />
+                    <CircleAlert className="size-4" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
                       <p>{alert}</p>
                       {conflictProjectId && onOpenExistingProject && (
@@ -1146,7 +1146,7 @@ export function GitHubProjectDialog({
                             className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span>Manage PAT repositories on GitHub</span>
-                            <ArrowSquareOut className="size-3" aria-hidden="true" />
+                            <ExternalLink className="size-3" aria-hidden="true" />
                           </a>
                           .
                         </p>
@@ -1177,13 +1177,13 @@ export function GitHubProjectDialog({
                   </Button>
                   <Button type="button" size="sm" onClick={handleLink} disabled={busy}>
                     {pending === 'link' ? (
-                      <SpinnerGap
+                      <LoaderCircle
                         data-icon="inline-start"
                         className="animate-spin"
                         aria-hidden="true"
                       />
                     ) : (
-                      <LinkSimple data-icon="inline-start" aria-hidden="true" />
+                      <Link2 data-icon="inline-start" aria-hidden="true" />
                     )}
                     <span>{pending === 'link' ? 'Linking…' : 'Link repository'}</span>
                   </Button>
@@ -1212,7 +1212,7 @@ export function GitHubProjectDialog({
                         disabled={busy}
                         className="h-7 rounded-md border-border-subtle bg-card px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:bg-card dark:hover:bg-secondary"
                       >
-                        <ArrowsClockwise
+                        <RefreshCw
                           data-icon="inline-start"
                           className={pending === 'refresh' ? 'animate-spin' : undefined}
                           aria-hidden="true"
@@ -1228,7 +1228,7 @@ export function GitHubProjectDialog({
                         disabled={busy}
                         className="h-7 rounded-md border-border-subtle bg-card px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive/10 dark:bg-card dark:hover:bg-destructive/10"
                       >
-                        <LinkBreak data-icon="inline-start" aria-hidden="true" />
+                        <Unlink data-icon="inline-start" aria-hidden="true" />
                         <span>Unlink</span>
                       </Button>
                     </div>
@@ -1246,7 +1246,7 @@ export function GitHubProjectDialog({
                     role="status"
                     className="border-warning-foreground/30 bg-primary py-2 text-warning-foreground"
                   >
-                    <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                    <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
                     <AlertDescription className="text-xs text-warning-foreground">
                       New edits are on GitHub. Pull before you push.
                     </AlertDescription>
@@ -1270,7 +1270,7 @@ export function GitHubProjectDialog({
                     className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
                     {pending === 'pull' ? (
-                      <SpinnerGap
+                      <LoaderCircle
                         data-icon="inline-start"
                         className="animate-spin"
                         aria-hidden="true"
@@ -1298,7 +1298,7 @@ export function GitHubProjectDialog({
 
                   {hasConflictCopies && localDiff && (
                     <Alert variant="destructive" className="py-2">
-                      <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
                       <AlertDescription className="flex flex-col gap-1 text-xs text-destructive-foreground">
                         <p>Merge and remove these conflict copies before you push:</p>
                         <ul className="list-inside list-disc font-mono text-[11px]">
@@ -1335,7 +1335,7 @@ export function GitHubProjectDialog({
                       role="status"
                       className="border-warning-foreground/30 bg-primary py-2 text-warning-foreground"
                     >
-                      <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
                       <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                         <p className="font-medium">
                           Skipped{' '}
@@ -1432,7 +1432,7 @@ export function GitHubProjectDialog({
                       />
                       <Button type="button" size="sm" onClick={handlePush} disabled={pushDisabled}>
                         {pending === 'push' ? (
-                          <SpinnerGap
+                          <LoaderCircle
                             data-icon="inline-start"
                             className="animate-spin"
                             aria-hidden="true"
@@ -1462,7 +1462,7 @@ export function GitHubProjectDialog({
                       }
                       disabled={loadingBranches || busy}
                     >
-                      <ArrowsClockwise
+                      <RefreshCw
                         className={loadingBranches ? 'animate-spin' : undefined}
                         aria-hidden="true"
                       />
@@ -1562,7 +1562,7 @@ export function GitHubProjectDialog({
                 {/* Shared feedback area */}
                 {alert && (
                   <Alert id={boundAlertId} variant="destructive" className="py-2.5">
-                    <WarningCircle className="size-4" aria-hidden="true" />
+                    <CircleAlert className="size-4" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
                       <p>{alert}</p>
                       {conflictProjectId && onOpenExistingProject && (
@@ -1586,7 +1586,7 @@ export function GitHubProjectDialog({
                             className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <span>Manage PAT repositories on GitHub</span>
-                            <ArrowSquareOut className="size-3" aria-hidden="true" />
+                            <ExternalLink className="size-3" aria-hidden="true" />
                           </a>
                           .
                         </p>
@@ -1600,7 +1600,7 @@ export function GitHubProjectDialog({
                     role="status"
                     className="border-warning-foreground/30 bg-primary py-2.5 text-warning-foreground"
                   >
-                    <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
+                    <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                       <p className="font-medium">
                         Skipped {pluralizeCount(skippedWarnings.length, 'file', 'files')} (LFS
@@ -1727,7 +1727,7 @@ export function GitHubProjectDialog({
                 Cancel
               </AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={handleConfirmUnlink}>
-                <LinkBreak data-icon="inline-start" aria-hidden="true" />
+                <Unlink data-icon="inline-start" aria-hidden="true" />
                 <span>Unlink repository</span>
               </AlertDialogAction>
             </AlertDialogFooter>

@@ -23,4 +23,4 @@
 
 ## Other Open-Source Components
 
-Additional npm dependencies (including React, Vite, Tailwind CSS, CodeMirror 6, PDF.js, `@phosphor-icons/react`, `idb`, and `fflate`) and TeX Live runtime assets are distributed under their respective upstream open-source licenses.
+Additional npm dependencies (including React, Vite, Tailwind CSS, CodeMirror 6, PDF.js, `lucide-react`, `idb`, and `fflate`) and TeX Live runtime assets are distributed under their respective upstream open-source licenses.

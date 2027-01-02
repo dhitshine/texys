@@ -1,6 +1,6 @@
 import { Dialog as SheetPrimitive } from '@base-ui/react/dialog';
-import { XIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
+import { X } from 'lucide-react';
 import type * as React from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -67,7 +67,7 @@ function SheetContent({
               />
             }
           >
-            <XIcon />
+            <X />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}

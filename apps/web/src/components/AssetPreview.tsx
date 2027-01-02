@@ -1,14 +1,14 @@
 import {
   Check,
+  CircleAlert,
   Copy,
-  DownloadSimple,
+  Download,
   File,
   FileImage,
-  FilePdf,
-  SidebarSimple,
-  TextAa,
-  WarningCircle,
-} from '@phosphor-icons/react';
+  FileText,
+  PanelLeft,
+  Type,
+} from 'lucide-react';
 import { type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -82,10 +82,10 @@ function renderKindIcon(kind: AssetKind) {
       return <FileImage size={16} className="shrink-0 text-info-foreground" aria-hidden="true" />;
     case 'pdf':
       return (
-        <FilePdf size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
+        <FileText size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
       );
     case 'font':
-      return <TextAa size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
+      return <Type size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
     case 'binary':
       return <File size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   }
@@ -236,7 +236,7 @@ export function AssetPreview({
               title="Show file tree, Ctrl/Cmd+B"
               className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
-              <SidebarSimple size={15} aria-hidden="true" />
+              <PanelLeft size={15} aria-hidden="true" />
             </Button>
           )}
           {renderKindIcon(kind)}
@@ -263,7 +263,7 @@ export function AssetPreview({
                   'h-7 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary',
               })}
             >
-              <DownloadSimple data-icon="inline-start" aria-hidden="true" />
+              <Download data-icon="inline-start" aria-hidden="true" />
               <span>Download</span>
             </a>
           )}
@@ -297,7 +297,7 @@ export function AssetPreview({
                 className="h-full min-h-[360px] w-full flex-1 rounded-lg border border-border-subtle bg-card"
               >
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                  <FilePdf size={32} className="text-destructive-foreground" aria-hidden="true" />
+                  <FileText size={32} className="text-destructive-foreground" aria-hidden="true" />
                   <p className="text-xs text-muted-foreground">
                     Inline PDF preview is unavailable in this browser.
                   </p>
@@ -309,7 +309,7 @@ export function AssetPreview({
                       className: 'h-8 rounded-md px-3 text-xs font-semibold',
                     })}
                   >
-                    <DownloadSimple data-icon="inline-start" aria-hidden="true" />
+                    <Download data-icon="inline-start" aria-hidden="true" />
                     <span>Download PDF</span>
                   </a>
                 </div>
@@ -338,7 +338,6 @@ export function AssetPreview({
                     <>
                       <Check
                         data-icon="inline-start"
-                        weight="bold"
                         className="text-accent-foreground"
                         aria-hidden="true"
                       />
@@ -368,12 +367,7 @@ export function AssetPreview({
 
               {(fontState.status === 'unavailable' || fontState.status === 'error') && (
                 <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-primary px-3 py-2.5 text-xs text-warning-foreground">
-                  <WarningCircle
-                    size={15}
-                    weight="fill"
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{fontState.reason}</span>
                 </div>
               )}

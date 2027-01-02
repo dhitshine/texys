@@ -1,11 +1,4 @@
-import {
-  ArrowClockwise,
-  Check,
-  CloudArrowUp,
-  SpinnerGap,
-  WarningCircle,
-  X,
-} from '@phosphor-icons/react';
+import { Check, CircleAlert, CloudUpload, LoaderCircle, RotateCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -180,7 +173,7 @@ export function SyncDialog({
       >
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <CloudArrowUp className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
+            <CloudUpload className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
             <DialogTitle>WebDAV sync</DialogTitle>
           </div>
           <DialogDescription className="sr-only">
@@ -192,7 +185,7 @@ export function SyncDialog({
           role="note"
           className="border-warning-foreground/30 bg-primary text-warning-foreground"
         >
-          <WarningCircle weight="fill" aria-hidden="true" />
+          <CircleAlert aria-hidden="true" />
           <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
             Use a WebDAV app password, not your main account password.
           </AlertDescription>
@@ -331,15 +324,15 @@ export function SyncDialog({
             className="bg-card dark:bg-card"
           >
             {pending === 'test' && (
-              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+              <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
             )}
             Test connection
           </Button>
           <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={busy}>
             {pending === 'save' ? (
-              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+              <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
             ) : (
-              <Check weight="bold" aria-hidden="true" data-icon="inline-start" />
+              <Check aria-hidden="true" data-icon="inline-start" />
             )}
             Save
           </Button>
@@ -352,9 +345,9 @@ export function SyncDialog({
             className="bg-card dark:bg-card"
           >
             {pending === 'sync' ? (
-              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+              <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
             ) : (
-              <ArrowClockwise aria-hidden="true" data-icon="inline-start" />
+              <RotateCw aria-hidden="true" data-icon="inline-start" />
             )}
             Sync now
           </Button>
@@ -367,7 +360,7 @@ export function SyncDialog({
             disabled={busy}
           >
             {pending === 'disconnect' && (
-              <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+              <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
             )}
             Disconnect
           </Button>

@@ -1227,13 +1227,17 @@ describe('Design tokens WCAG AA contrast', () => {
 });
 
 describe('Foundation typography, selection tokens, and Button transitions', () => {
-  it('loads Cascadia Code, defines translucent editor selection tokens, and avoids transition-all on Button', () => {
+  it('loads Literata, Inter, and Cascadia Code, defines translucent editor selection tokens, and avoids transition-all on Button', () => {
     const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
     const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
     const buttonSrc = readFileSync(resolve(process.cwd(), 'src/components/ui/button.tsx'), 'utf8');
 
+    expect(indexHtml).toContain('Literata');
+    expect(indexHtml).toContain('Inter');
     expect(indexHtml).toContain('Cascadia+Code');
     expect(indexHtml).not.toContain('JetBrains+Mono');
+    expect(tokensCss).toMatch(/--font-display:\s*'Literata'/);
+    expect(tokensCss).toMatch(/--font-sans:\s*'Inter'/);
     expect(tokensCss).toMatch(/--font-mono:\s*'Cascadia Code'/);
     expect(tokensCss).toContain('--color-editor-active-line: rgba(21, 21, 19, 0.045);');
     expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.14);');

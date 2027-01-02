@@ -1,7 +1,8 @@
-import { ArrowRight, GithubLogo, List, Moon, Sun } from '@phosphor-icons/react';
+import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
 import { m } from 'motion/react';
 import { type MouseEvent, type ReactElement, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
+import { GitHubIcon } from '@/components/GitHubIcon';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Sheet,
@@ -211,7 +212,7 @@ export function SiteNavbar({
               title="View TeXys on GitHub"
               className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
             >
-              <GithubLogo size={18} aria-hidden="true" />
+              <GitHubIcon size={18} aria-hidden="true" />
             </a>
           )}
 
@@ -246,7 +247,7 @@ export function SiteNavbar({
                   <Button variant="outline" size="icon-sm" aria-label="Open navigation menu" />
                 }
               >
-                <List size={18} aria-hidden="true" />
+                <Menu size={18} aria-hidden="true" />
               </SheetTrigger>
               <SheetContent
                 side="right"
@@ -282,7 +283,7 @@ export function SiteNavbar({
                       onClick={() => setMobileOpen(false)}
                       className={cn(buttonVariants({ variant: 'outline' }), 'w-full')}
                     >
-                      <GithubLogo data-icon="inline-start" aria-hidden="true" />
+                      <GitHubIcon data-icon="inline-start" aria-hidden="true" />
                       <span>GitHub</span>
                     </a>
                   )}

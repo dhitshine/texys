@@ -1,13 +1,13 @@
 import {
-  ArrowSquareOut,
   BookOpen,
-  CaretDown,
-  CaretRight,
   Check,
-  Key,
-  SpinnerGap,
-  WarningCircle,
-} from '@phosphor-icons/react';
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  ExternalLink,
+  KeyRound,
+  LoaderCircle,
+} from 'lucide-react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -138,7 +138,7 @@ export function GitHubConnectionForm({
         role="note"
         className="border-warning-foreground/30 bg-primary text-warning-foreground"
       >
-        <WarningCircle weight="fill" aria-hidden="true" />
+        <CircleAlert aria-hidden="true" />
         <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
           <p>
             Your token stays only in this browser. Pick a{' '}
@@ -153,7 +153,7 @@ export function GitHubConnectionForm({
 
       {config && (
         <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-primary px-3 py-2 text-xs text-foreground">
-          <Key className="size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
+          <KeyRound className="size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
           <span>
             Connected as <span className="font-mono font-medium">@{config.username}</span>
           </span>
@@ -170,9 +170,9 @@ export function GitHubConnectionForm({
         >
           <span>How to create and connect a PAT</span>
           {guideOpen ? (
-            <CaretDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           ) : (
-            <CaretRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           )}
         </button>
 
@@ -195,7 +195,7 @@ export function GitHubConnectionForm({
                     className={externalLinkClass}
                   >
                     <span>GitHub Fine-grained tokens</span>
-                    <ArrowSquareOut className="size-3" aria-hidden="true" />
+                    <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                   .
                 </li>
@@ -236,7 +236,7 @@ export function GitHubConnectionForm({
                   className={externalLinkClass}
                 >
                   <span>GitHub Classic tokens</span>
-                  <ArrowSquareOut className="size-3" aria-hidden="true" />
+                  <ExternalLink className="size-3" aria-hidden="true" />
                 </a>{' '}
                 (pre-selects the <span className="font-mono text-foreground">repo</span> scope),
                 generate the <span className="font-mono text-foreground">ghp_...</span> token, paste
@@ -304,15 +304,15 @@ export function GitHubConnectionForm({
           className="bg-card dark:bg-card"
         >
           {pending === 'test' && (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           )}
           Test token
         </Button>
         <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={busy}>
           {pending === 'save' ? (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           ) : (
-            <Check weight="bold" aria-hidden="true" data-icon="inline-start" />
+            <Check aria-hidden="true" data-icon="inline-start" />
           )}
           Save
         </Button>
@@ -325,7 +325,7 @@ export function GitHubConnectionForm({
           disabled={busy || !config}
         >
           {pending === 'disconnect' && (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           )}
           Disconnect
         </Button>
