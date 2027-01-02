@@ -35,6 +35,7 @@ export interface LandingPageProps {
   onToggleTheme: () => void;
   onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
+  onPrefetchDocs?: () => void;
   onPrefetchGuide?: () => void;
 }
 
@@ -58,15 +59,15 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 const METRIC_HIGHLIGHTS = [
   {
     value: '0.6 s',
-    label: 'Warm .fmt body edit (21.6× faster than cold)',
+    label: 'Repeat body edits via cached .fmt (21.6× faster)',
   },
   {
     value: '2× crisp',
-    label: 'Supersampled PDF with isolated pane zoom',
+    label: 'Sharp supersampled PDFs with clickable links and pane zoom',
   },
   {
     value: '0 timeouts',
-    label: 'Local WebAssembly engine, no cloud paywall',
+    label: 'Private local WebAssembly builds with no cloud paywall',
   },
 ] as const;
 
@@ -137,17 +138,17 @@ const ARCHITECTURE_PILLARS = [
   {
     metric: 'L1 RAM (2) / L2 OPFS (250 MB)',
     title: 'Multi-File .fmt Caching',
-    body: 'Hashes preamble.tex, \\input chains, and local .cls or .sty files into reusable pdfLaTeX format snapshots. Stripped preamble lines are replaced with comment newlines so diagnostics and SyncTeX keep 1-to-1 line numbers.',
+    body: 'Skip redundant preamble work across preamble.tex, \\input chains, and local .cls or .sty files. Stripped lines stay padded with comment newlines so diagnostics and SyncTeX match your editor line-for-line.',
   },
   {
     metric: 'SHA-256 deltas / Max 3 passes',
     title: 'Warm VFS & Smart Passes',
-    body: 'Sends only changed file hashes to the worker and keeps .aux and .bbl state warm. Skips BibTeX when citations did not change, skips xdvipdfmx before the final pass, and reuses cached PDFs when nothing changed.',
+    body: 'Keep .aux and .bbl state warm and send only changed file hashes to the worker. BibTeX and xdvipdfmx skip unnecessary passes, and unchanged projects reopen from cached PDFs.',
   },
   {
     metric: 'Zero SharedArrayBuffer lock-in',
     title: 'Lazy TeX Live 2026 Offline Cache',
-    body: 'Loads TeX Live 2026 bundles and CTAN packages on demand from a configurable CDN. Cached bundles and formats stay in worker storage for offline rebuilds, with no COOP or COEP headers.',
+    body: 'Download TeX Live 2026 bundles and CTAN packages only when your paper needs them. Cached bundles remain in browser storage for offline rebuilds with no COOP or COEP headers.',
   },
 ] as const;
 
@@ -155,17 +156,17 @@ const STUDIO_HIGHLIGHTS = [
   {
     icon: TextAa,
     title: 'pdfLaTeX and XeLaTeX',
-    body: 'Switch engines per project. Upload .ttf, .otf, .ttc, or .pfb fonts and get a hint when a font is missing.',
+    body: 'Switch engines per project with one click. Upload .ttf, .otf, .ttc, or .pfb fonts and get actionable hints whenever a font is missing.',
   },
   {
     icon: Crosshair,
-    title: 'Zoom and Bidirectional SyncTeX',
-    body: 'Renders PDFs at 2× or higher. Zoom the editor and PDF preview separately with Ctrl/Cmd + scroll. Press Ctrl/Cmd+J or double-click to jump between source and PDF.',
+    title: 'Crisp PDFs, Links & SyncTeX',
+    body: 'Read at 2× sharpness with clickable references, zoom presets, and isolated pane zoom. Press Ctrl/Cmd+J or double-click to jump straight between source and PDF.',
   },
   {
     icon: UploadSimple,
     title: 'ZIP, WebDAV & GitHub Sync',
-    body: 'Import .zip archives into IndexedDB, mirror personal projects via optional WebDAV, or bind papers directly to GitHub repos and subfolders with zero server lock-in.',
+    body: 'Import .zip archives into IndexedDB, mirror personal drafts via optional WebDAV, or collaborate through GitHub repos and subfolders with zero server lock-in.',
   },
 ] as const;
 
@@ -232,8 +233,9 @@ async function readFileBytes(file: File): Promise<Uint8Array> {
 export function LandingPage({
   theme,
   onToggleTheme,
-  onPrefetchEditor,
+  onPrefetchEditor: _onPrefetchEditor,
   onPrefetchProjects,
+  onPrefetchDocs,
   onPrefetchGuide,
 }: LandingPageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -294,8 +296,12 @@ export function LandingPage({
     return () => observer.disconnect();
   }, []);
 
-  function triggerPrefetch() {
-    onPrefetchEditor?.();
+  function triggerPrefetchProjects() {
+    onPrefetchProjects?.();
+  }
+
+  function triggerPrefetchDocs() {
+    (onPrefetchDocs ?? onPrefetchGuide)?.();
   }
 
   async function handleZipSelected(event: ChangeEvent<HTMLInputElement>) {
@@ -350,9 +356,8 @@ export function LandingPage({
         active={activeNav}
         theme={theme}
         onToggleTheme={onToggleTheme}
-        onPrefetchEditor={onPrefetchEditor}
         onPrefetchProjects={onPrefetchProjects}
-        onPrefetchGuide={onPrefetchGuide}
+        onPrefetchDocs={onPrefetchDocs ?? onPrefetchGuide}
       />
 
       <main>
@@ -369,25 +374,26 @@ export function LandingPage({
                 </Badge>
 
                 <h1 className="mt-5 font-display text-4xl leading-[1.04] font-normal tracking-[-0.025em] text-foreground sm:text-5xl xl:text-[3.75rem]">
-                  <BrandWordmark variant="hero" /> typeset fast, right in your browser.
+                  <BrandWordmark variant="hero" /> — fast LaTeX typesetting in your browser.
                 </h1>
 
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                  Write multi-file pdfLaTeX and XeLaTeX projects. TeXys compiles them with TeX Live
-                  2026 in WebAssembly inside a Web Worker and saves projects in your browser.
+                  Write multi-file pdfLaTeX and XeLaTeX projects with zero installs or compile
+                  timeouts. Everything compiles locally with TeX Live 2026 and stays saved in your
+                  browser.
                 </p>
 
                 <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <Link
-                    to="/editor"
-                    onPointerEnter={triggerPrefetch}
-                    onFocus={triggerPrefetch}
+                    to="/projects"
+                    onPointerEnter={triggerPrefetchProjects}
+                    onFocus={triggerPrefetchProjects}
                     className={cn(
                       buttonVariants({ size: 'lg' }),
                       'h-11 w-full px-6 text-sm font-semibold sm:w-auto',
                     )}
                   >
-                    <span>Start Writing</span>
+                    <span>Open Projects</span>
                     <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
 
@@ -473,8 +479,8 @@ export function LandingPage({
                 Repeat compiles skip the preamble.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Most browser TeX runners re-parse the preamble on every save. TeXys caches it in a
-                .fmt snapshot and sends only changed files to the worker.
+                Stop waiting for packages to reload on every save. TeXys snapshots your preamble
+                into a reusable .fmt cache and sends only edited files to the worker.
               </p>
 
               <Card
@@ -576,8 +582,8 @@ export function LandingPage({
                 How TeXys compares.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-                TeXys runs in the browser with no install. The table lists where it differs from
-                Overleaf and a local TeX Live setup.
+                No install, no timeout paywall, and your files stay yours. Compare TeXys side by
+                side with Overleaf Free and a local TeX Live installation.
               </p>
             </div>
 
@@ -686,27 +692,27 @@ export function LandingPage({
                 Collaborate via GitHub, without a compile server.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Bind each paper to a standard GitHub repository or subfolder. Co-authors work on
-                branches, review Pull Requests on GitHub, and compile locally in WebAssembly — with
-                no proprietary files added to your repo.
+                Work with co-authors on standard branches and Pull Requests while compiling locally
+                in WebAssembly. Bind a full repository or a subfolder with no proprietary files
+                added to your repo.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
-                  to="/guide"
-                  onPointerEnter={() => onPrefetchGuide?.()}
-                  onFocus={() => onPrefetchGuide?.()}
+                  to="/docs"
+                  onPointerEnter={triggerPrefetchDocs}
+                  onFocus={triggerPrefetchDocs}
                   className={cn(buttonVariants({ size: 'lg' }), 'px-5 text-xs font-semibold')}
                 >
                   <BookOpen data-icon="inline-start" aria-hidden="true" />
-                  <span>Read Collaboration Guide</span>
+                  <span>Read Docs</span>
                   <ArrowRight data-icon="inline-end" aria-hidden="true" />
                 </Link>
 
                 <Link
                   to="/projects"
-                  onPointerEnter={() => onPrefetchProjects?.()}
-                  onFocus={() => onPrefetchProjects?.()}
+                  onPointerEnter={triggerPrefetchProjects}
+                  onFocus={triggerPrefetchProjects}
                   className={cn(
                     buttonVariants({ variant: 'outline', size: 'lg' }),
                     'bg-card px-5 text-xs font-medium dark:bg-card',
@@ -756,11 +762,12 @@ export function LandingPage({
             <CardContent className="flex flex-col justify-between gap-6 p-6 sm:p-10 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">
-                  MIT licensed and self-hostable.
+                  Open-source, MIT licensed, and self-hostable.
                 </h2>
                 <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                  Deploy <code className="font-mono text-foreground">apps/web/dist</code> to any
-                  static host. No COOP or COEP headers are required. Set{' '}
+                  Keep full control over your writing stack. Deploy{' '}
+                  <code className="font-mono text-foreground">apps/web/dist</code> to any static
+                  host with no COOP or COEP headers, and use{' '}
                   <code className="font-mono text-foreground">VITE_TEXYS_*</code> variables to point
                   at your own bundles, WASM binaries, and CTAN proxy.
                 </p>
@@ -768,12 +775,12 @@ export function LandingPage({
 
               <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
                 <Link
-                  to="/editor"
-                  onPointerEnter={triggerPrefetch}
-                  onFocus={triggerPrefetch}
+                  to="/projects"
+                  onPointerEnter={triggerPrefetchProjects}
+                  onFocus={triggerPrefetchProjects}
                   className={cn(buttonVariants({ size: 'lg' }), 'px-5 text-sm font-semibold')}
                 >
-                  Launch Editor
+                  Open Projects
                 </Link>
 
                 {selfHostGuideUrl ? (

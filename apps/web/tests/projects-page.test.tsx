@@ -27,6 +27,8 @@ const storeState = vi.hoisted(() => ({
   projects: new Map<string, ProjectData>(),
   syncStates: new Map<string, ProjectSyncState>(),
   githubBindings: new Map<string, GitHubRepositoryBinding>(),
+  listProjectsSpy: vi.fn(),
+  ensureSeededSpy: vi.fn(),
 }));
 
 const githubMocks = vi.hoisted(() => ({
@@ -55,6 +57,7 @@ const syncMocks = vi.hoisted(() => ({
 vi.mock('../src/store/project-db', () => ({
   createProjectStore: (): ProjectStore => ({
     async listProjects(): Promise<ProjectMeta[]> {
+      storeState.listProjectsSpy();
       return Array.from(storeState.projects.values())
         .map((p) => ({ ...p.meta }))
         .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -95,6 +98,7 @@ vi.mock('../src/store/project-db', () => ({
       storeState.projects.delete(id);
     },
     async ensureSeeded(): Promise<ProjectMeta[]> {
+      storeState.ensureSeededSpy();
       return Array.from(storeState.projects.values())
         .map((p) => ({ ...p.meta }))
         .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1309,5 +1313,85 @@ describe('ProjectsPage', () => {
     // Slash shortcut focuses search input
     await user.keyboard('/');
     expect(screen.getByLabelText('Search projects')).toHaveFocus();
+  });
+
+  it('renders empty-first onboarding without auto-seeding, shows Docs link, and creates a project from the empty state', async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+    storeState.projects.clear();
+    storeState.syncStates.clear();
+    storeState.githubBindings.clear();
+    storeState.listProjectsSpy.mockClear();
+    storeState.ensureSeededSpy.mockClear();
+
+    render(
+      <ProjectsPage
+        theme="light"
+        onToggleTheme={vi.fn()}
+        onOpenProject={onOpenProject}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'No projects yet' }),
+      ).toBeInTheDocument();
+    });
+
+    expect(storeState.listProjectsSpy).toHaveBeenCalled();
+    expect(storeState.ensureSeededSpy).not.toHaveBeenCalled();
+
+    const emptyState = document.querySelector('[data-slot="empty"]') as HTMLElement;
+    expect(emptyState).not.toBeNull();
+    const emptyNewProjectBtn = within(emptyState).getByRole('button', { name: /new project/i });
+    expect(within(emptyState).getByRole('button', { name: /import \.zip/i })).toBeInTheDocument();
+    expect(
+      within(emptyState).getByRole('button', { name: /import from github/i }),
+    ).toBeInTheDocument();
+
+    // Sticky header shows New project instead of Open Editor when there are no projects
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('button', { name: /new project/i })).toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'Open Editor' })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Open Editor' })).not.toBeInTheDocument();
+
+    // Sidebar navigation link reads Docs and points to /docs
+    const docsLink = screen.getByRole('link', { name: 'Docs' });
+    expect(docsLink).toHaveAttribute('href', '/docs');
+
+    // Create & Open from the empty state persists the project and opens it by its new ID
+    await user.click(emptyNewProjectBtn);
+    await user.type(screen.getByLabelText('Project name'), 'First Paper');
+    await user.click(screen.getByRole('button', { name: /create & open/i }));
+
+    await waitFor(() => {
+      expect(onOpenProject).toHaveBeenCalledTimes(1);
+    });
+    const createdId = onOpenProject.mock.calls[0]![0] as string;
+    expect(storeState.projects.get(createdId)?.meta.name).toBe('First Paper');
+  });
+
+  it('shows Open Editor in the sticky header for populated workspaces and opens the most recent project', async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+
+    render(
+      <ProjectsPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onOpenProject={onOpenProject}
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Synced Paper')).toBeInTheDocument();
+    });
+
+    const header = screen.getByRole('banner');
+    const openEditorBtn = within(header).getByRole('button', { name: 'Open Editor' });
+    await user.click(openEditorBtn);
+    expect(onOpenProject).toHaveBeenCalledWith('proj-synced');
   });
 });

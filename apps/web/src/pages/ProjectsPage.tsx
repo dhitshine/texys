@@ -61,7 +61,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardAction,
@@ -139,7 +139,6 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { GitHubConnectionForm } from '../components/GitHubConnectionForm';
 import { type GitHubTargetInput, ImportGitHubDialog } from '../components/ImportGitHubDialog';
@@ -539,8 +538,14 @@ function ProjectsDashboard({
   }, []);
 
   useEffect(() => {
-    void refreshWorkspace(true);
+    void refreshWorkspace(false);
   }, [refreshWorkspace]);
+
+  const openCreateDialog = useCallback(() => {
+    setNewProjectName('');
+    setNewProjectEngine('pdflatex');
+    setCreateDialogOpen(true);
+  }, []);
 
   const scheduleAutoSyncIfEnabled = useCallback(() => {
     if (syncConfig?.autoSync && syncSchedulerRef.current) {
@@ -1235,11 +1240,7 @@ function ProjectsDashboard({
                 type="button"
                 variant="default"
                 size="sm"
-                onClick={() => {
-                  setNewProjectName('');
-                  setNewProjectEngine('pdflatex');
-                  setCreateDialogOpen(true);
-                }}
+                onClick={openCreateDialog}
                 className="w-full justify-start"
               >
                 <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
@@ -1370,13 +1371,9 @@ function ProjectsDashboard({
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton
-                      size="sm"
-                      tooltip="Collaboration Guide"
-                      render={<Link to="/guide" />}
-                    >
+                    <SidebarMenuButton size="sm" tooltip="Docs" render={<Link to="/docs" />}>
                       <BookOpen aria-hidden="true" />
-                      <span>Collaboration Guide</span>
+                      <span>Docs</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
@@ -1596,15 +1593,31 @@ function ProjectsDashboard({
                 {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
               </Button>
 
-              <Link
-                to="/editor"
-                className={cn(
-                  buttonVariants({ variant: 'default', size: 'sm' }),
-                  'hidden sm:inline-flex',
-                )}
-              >
-                Open Editor
-              </Link>
+              {projects.length === 0 ? (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={openCreateDialog}
+                  className="hidden sm:inline-flex"
+                >
+                  <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                  New project
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={() => {
+                    const latest = projects[0];
+                    if (latest) onOpenProject(latest.meta.id);
+                  }}
+                  className="hidden sm:inline-flex"
+                >
+                  Open Editor
+                </Button>
+              )}
             </div>
           </header>
 
@@ -1713,7 +1726,7 @@ function ProjectsDashboard({
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => void refreshWorkspace(true)}
+                    onClick={() => void refreshWorkspace(false)}
                     className="bg-card text-foreground dark:bg-card"
                   >
                     Retry
@@ -1734,19 +1747,30 @@ function ProjectsDashboard({
                     get started.
                   </EmptyDescription>
                 </EmptyHeader>
-                <EmptyContent className="flex-row flex-wrap justify-center gap-2">
-                  <Button
-                    type="button"
-                    variant="default"
-                    size="sm"
-                    onClick={() => {
-                      setNewProjectName('');
-                      setNewProjectEngine('pdflatex');
-                      setCreateDialogOpen(true);
-                    }}
-                  >
+                <EmptyContent className="max-w-lg flex-row flex-wrap justify-center gap-2">
+                  <Button type="button" variant="default" size="sm" onClick={openCreateDialog}>
                     <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
                     New project
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => zipInputRef.current?.click()}
+                    className="bg-card dark:bg-card"
+                  >
+                    <FileZip aria-hidden="true" data-icon="inline-start" />
+                    Import .zip
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImportGitHubDialogOpen(true)}
+                    className="bg-card dark:bg-card"
+                  >
+                    <GitBranch aria-hidden="true" data-icon="inline-start" />
+                    Import from GitHub
                   </Button>
                   {account && (
                     <Button
