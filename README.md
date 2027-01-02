@@ -47,12 +47,17 @@ Run these commands from the repository root.
 ```bash
 pnpm check       # Biome lint, format, and import checks
 pnpm typecheck   # TypeScript check across all workspaces
-pnpm test:run    # Vitest unit and component suites
+pnpm test:run    # Vitest unit, component, and fast-check property-based suites
 pnpm build       # Static production build in apps/web/dist
 pnpm test:e2e    # Playwright Chromium E2E and real WASM compile benchmarks
+pnpm test:fuzz   # Bombadil autonomous Chromium UI property-based fuzzing
 ```
 
+`pnpm test:run` runs `fast-check` property-based suites alongside unit and component tests across `compiler-core` (hashing, preamble line parity, log and SyncTeX parsers), `engine-wasm` (pass planner, stateful `.fmt` cache, VFS paths), and `web` (three-way sync convergence, GitHub Ignore-and-Preserve, ZIP round-trips).
+
 `pnpm test:e2e` needs Playwright Chromium. Install it once with `pnpm --filter @texys/web exec playwright install chromium`. The suite also needs outbound access to the runtime endpoint, which defaults to `https://packages.siglum.org`.
+
+`pnpm test:fuzz` serves the built app with `vite preview` and runs `@antithesishq/bombadil` against `apps/web/fuzz/texys.spec.ts`, automatically using system Chrome or Playwright's Chromium binary (override with `CHROME=/path/to/chrome`). Pass flags after `--` to customize runs—for example `pnpm test:fuzz -- --fuzz --time-limit=60s --route=/editor`—and inspect recorded traces under `apps/web/fuzz-results/` with `pnpm --filter @texys/web exec bombadil trace <trace.bin>`. A scheduled GitHub Actions workflow (`.github/workflows/fuzz.yml`) also runs this suite nightly and on manual dispatch.
 
 ## Deploy
 
