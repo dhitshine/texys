@@ -28,6 +28,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { resolveTeXysLinks, type TeXysLinks } from '@/config/links';
 import { useActiveSection } from '@/hooks/use-active-section';
+import { MOTION_EASE_OUT } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Link, navigate } from '@/router';
 
@@ -54,7 +55,6 @@ export function resolveLandingLinks(env?: Record<string, unknown>): LandingLinks
   return resolveTeXysLinks(env);
 }
 
-const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 const LANDING_NAV_SECTIONS = ['overview', 'speed', 'compare'] as const;
 
 const METRIC_HIGHLIGHTS = [
@@ -462,7 +462,7 @@ export function LandingPage({
                       <m.div
                         initial={false}
                         animate={{ scaleX: barsVisible ? 1 : 0 }}
-                        transition={{ duration: 0.72, ease: EASE_OUT }}
+                        transition={{ duration: 0.72, ease: MOTION_EASE_OUT }}
                         className="h-full w-full origin-left rounded-full bg-border rtl:origin-right"
                       />
                     </div>
@@ -481,7 +481,7 @@ export function LandingPage({
                       <m.div
                         initial={false}
                         animate={{ scaleX: barsVisible ? 0.06 : 0 }}
-                        transition={{ duration: 0.72, delay: 0.08, ease: EASE_OUT }}
+                        transition={{ duration: 0.72, delay: 0.08, ease: MOTION_EASE_OUT }}
                         className="h-full w-full origin-left rounded-full bg-accent rtl:origin-right"
                       />
                     </div>
@@ -498,7 +498,7 @@ export function LandingPage({
                       <m.div
                         initial={false}
                         animate={{ scaleX: barsVisible ? 0.025 : 0 }}
-                        transition={{ duration: 0.72, delay: 0.16, ease: EASE_OUT }}
+                        transition={{ duration: 0.72, delay: 0.16, ease: MOTION_EASE_OUT }}
                         className="h-full w-full origin-left rounded-full bg-success rtl:origin-right"
                       />
                     </div>

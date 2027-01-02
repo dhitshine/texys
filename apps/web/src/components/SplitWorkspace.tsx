@@ -319,10 +319,10 @@ export function SplitWorkspace({
           />
           <span
             aria-hidden="true"
-            className={`relative z-10 w-0.5 rounded-full transition-[height,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
+            className={`relative z-10 h-14 w-0.5 rounded-full transition-[scale,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
               draggingSide === 'left'
-                ? 'h-14 bg-accent'
-                : 'h-8 bg-border group-hover:h-14 group-hover:bg-accent group-focus-visible:h-14 group-focus-visible:bg-accent'
+                ? 'scale-y-100 bg-accent'
+                : 'scale-y-[0.57] bg-border [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-y-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-accent group-focus-visible:scale-y-100 group-focus-visible:bg-accent'
             }`}
           />
         </div>
@@ -364,10 +364,10 @@ export function SplitWorkspace({
         />
         <span
           aria-hidden="true"
-          className={`relative z-10 w-0.5 rounded-full transition-[height,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
+          className={`relative z-10 h-14 w-0.5 rounded-full transition-[scale,background-color] duration-150 ease-[var(--ease-out-expo)] motion-reduce:transition-none ${
             draggingSide === 'right'
-              ? 'h-14 bg-accent'
-              : 'h-8 bg-border group-hover:h-14 group-hover:bg-accent group-focus-visible:h-14 group-focus-visible:bg-accent'
+              ? 'scale-y-100 bg-accent'
+              : 'scale-y-[0.57] bg-border [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-y-100 [@media(hover:hover)_and_(pointer:fine)]:group-hover:bg-accent group-focus-visible:scale-y-100 group-focus-visible:bg-accent'
           }`}
         />
       </div>

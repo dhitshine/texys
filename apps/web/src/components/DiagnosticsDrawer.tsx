@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Item, ItemGroup } from '@/components/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { MOTION_SPRING } from '@/lib/motion';
 import { pluralize } from '@/lib/pluralize';
 
 export interface DiagnosticsDrawerProps {
@@ -47,7 +48,6 @@ export interface DiagnosticsDrawerProps {
 type DrawerTabId = 'problems' | 'logs' | 'cache';
 
 const MAX_LOG_LINES = 5000;
-const TAB_SPRING = { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.7 };
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -335,7 +335,7 @@ export function DiagnosticsDrawer({
                 {activeTab === 'problems' && (
                   <m.span
                     layoutId="diag-tab-indicator"
-                    transition={TAB_SPRING}
+                    transition={MOTION_SPRING}
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
                   />
@@ -351,7 +351,7 @@ export function DiagnosticsDrawer({
                 {activeTab === 'logs' && (
                   <m.span
                     layoutId="diag-tab-indicator"
-                    transition={TAB_SPRING}
+                    transition={MOTION_SPRING}
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
                   />
@@ -367,7 +367,7 @@ export function DiagnosticsDrawer({
                 {activeTab === 'cache' && (
                   <m.span
                     layoutId="diag-tab-indicator"
-                    transition={TAB_SPRING}
+                    transition={MOTION_SPRING}
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-1.5 -bottom-1 h-0.5 rounded-full bg-accent"
                   />
@@ -380,7 +380,7 @@ export function DiagnosticsDrawer({
         {isOpen && (
           <div
             id={panelId}
-            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-[var(--duration-slow)] ease-[var(--ease-out-expo)]"
+            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-[var(--duration-quick)] ease-[var(--ease-out-expo)]"
           >
             <TabsContent value="problems" className="p-2">
               {diagnostics.length === 0 ? (

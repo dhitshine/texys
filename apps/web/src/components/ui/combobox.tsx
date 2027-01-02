@@ -102,7 +102,7 @@ function ComboboxContent({
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn(
-            'group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-3xl border border-transparent bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input-border *:data-[slot=input-group]:bg-card *:data-[slot=input-group]:shadow-none dark:ring-foreground/10 dark:*:data-[slot=input-group]:bg-background/60',
+            'group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-3xl border border-transparent bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/5 data-[chips=true]:min-w-(--anchor-width) *:data-[slot=input-group]:m-1.5 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input-border *:data-[slot=input-group]:bg-card *:data-[slot=input-group]:shadow-none dark:ring-foreground/10 dark:*:data-[slot=input-group]:bg-background/60',
             POPUP_MOTION_CLASSES,
             className,
           )}

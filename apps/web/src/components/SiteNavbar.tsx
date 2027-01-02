@@ -13,6 +13,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { resolveTeXysLinks } from '@/config/links';
+import { MOTION_EASE_OUT, MOTION_SPRING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { type AppRoutePath, Link } from '@/router';
 
@@ -34,9 +35,6 @@ interface NavItemConfig {
   href?: string;
   prefetch?: () => void;
 }
-
-const NAV_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 } as const;
-const ITEM_EASE = [0.22, 1, 0.36, 1] as const;
 
 export function SiteNavbar({
   active,
@@ -86,7 +84,7 @@ export function SiteNavbar({
   const renderDesktopItem = (item: NavItemConfig) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'relative inline-flex items-center rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      'relative inline-flex items-center rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] duration-150 ease-[var(--ease-out-expo)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     );
     const inner = (
@@ -95,7 +93,7 @@ export function SiteNavbar({
           <m.span
             layoutId="texys-nav-pill"
             aria-hidden="true"
-            transition={NAV_SPRING}
+            transition={MOTION_SPRING}
             className="absolute inset-0 rounded-full bg-secondary"
           />
         )}
@@ -135,7 +133,7 @@ export function SiteNavbar({
   const renderMobileItem = (item: NavItemConfig, index: number) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-[color,background-color] duration-150 ease-[var(--ease-out-expo)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       isActive
         ? 'bg-secondary text-foreground'
         : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
@@ -148,7 +146,7 @@ export function SiteNavbar({
         key={item.id}
         initial={{ opacity: 0, x: 8 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.25, delay: index * 0.04, ease: ITEM_EASE }}
+        transition={{ duration: 0.25, delay: index * 0.04, ease: MOTION_EASE_OUT }}
       >
         {item.to ? (
           <Link

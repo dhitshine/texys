@@ -1,4 +1,5 @@
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   createContext,
   type ReactNode,
@@ -10,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { Button } from '@/components/ui/button';
+import { MOTION_EASE_OUT } from '@/lib/motion';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
@@ -46,6 +48,8 @@ interface ToastTimerEntry {
 }
 
 const DEFAULT_TOAST_DURATION_MS = 4000;
+const TOAST_ENTER = { duration: 0.25, ease: MOTION_EASE_OUT };
+const TOAST_EXIT = { duration: 0.15, ease: MOTION_EASE_OUT };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
@@ -187,49 +191,55 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-relevant="additions text"
         className="pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto flex w-auto max-w-sm flex-col gap-2 sm:right-4 sm:left-auto sm:mx-0 sm:w-full"
       >
-        {toasts.map((toast) => (
-          // biome-ignore lint/a11y/noStaticElementInteractions: hover/focus pause keeps notifications readable (WCAG 2.2.1)
-          <div
-            key={toast.id}
-            data-slot="toast"
-            onMouseEnter={() => pauseToast(toast.id, 'hover')}
-            onMouseLeave={() => resumeToast(toast.id, 'hover')}
-            onFocus={() => pauseToast(toast.id, 'focus')}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                resumeToast(toast.id, 'focus');
-              }
-            }}
-            className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border-subtle bg-card px-3.5 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-[var(--duration-quick)] ease-[var(--ease-out-expo)]"
-          >
-            {renderVariantIcon(toast.variant)}
-            <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
-            {toast.action && (
+        <AnimatePresence initial={false} mode="popLayout">
+          {toasts.map((toast) => (
+            <m.div
+              key={toast.id}
+              layout="position"
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 4, scale: 0.98, transition: TOAST_EXIT }}
+              transition={TOAST_ENTER}
+              data-slot="toast"
+              onMouseEnter={() => pauseToast(toast.id, 'hover')}
+              onMouseLeave={() => resumeToast(toast.id, 'hover')}
+              onFocus={() => pauseToast(toast.id, 'focus')}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  resumeToast(toast.id, 'focus');
+                }
+              }}
+              className="pointer-events-auto flex items-center gap-3 rounded-xl border border-border-subtle bg-card px-3.5 py-2.5 text-xs text-foreground shadow-[var(--shadow-lg)]"
+            >
+              {renderVariantIcon(toast.variant)}
+              <span className="min-w-0 flex-1 leading-snug">{toast.message}</span>
+              {toast.action && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    toast.action?.onClick();
+                    dismissToast(toast.id);
+                  }}
+                  className="shrink-0 rounded-md border-border-subtle bg-primary text-accent-foreground hover:bg-secondary hover:text-accent-foreground dark:bg-primary dark:hover:bg-secondary"
+                >
+                  {toast.action.label}
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => {
-                  toast.action?.onClick();
-                  dismissToast(toast.id);
-                }}
-                className="shrink-0 rounded-md border-border-subtle bg-primary text-accent-foreground hover:bg-secondary hover:text-accent-foreground dark:bg-primary dark:hover:bg-secondary"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Dismiss message"
+                onClick={() => dismissToast(toast.id)}
+                className="shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
-                {toast.action.label}
+                <X aria-hidden="true" />
               </Button>
-            )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Dismiss message"
-              onClick={() => dismissToast(toast.id)}
-              className="shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
-        ))}
+            </m.div>
+          ))}
+        </AnimatePresence>
       </section>
     </ToastContext.Provider>
   );

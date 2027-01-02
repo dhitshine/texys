@@ -23,7 +23,7 @@ function AlertDialogOverlay({ className, ...props }: AlertDialogPrimitive.Backdr
     <AlertDialogPrimitive.Backdrop
       data-slot="alert-dialog-overlay"
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/30 duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] data-closed:duration-[var(--duration-quick)] supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/30 supports-backdrop-filter:backdrop-blur-sm transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] data-starting-style:opacity-0 data-ending-style:duration-[var(--duration-quick)] data-ending-style:opacity-0',
         className,
       )}
       {...props}
@@ -46,7 +46,7 @@ function AlertDialogContent({
         data-size={size}
         aria-modal="true"
         className={cn(
-          'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-6 overscroll-contain rounded-4xl border border-transparent bg-popover p-6 text-popover-foreground shadow-xl ring-1 ring-foreground/5 duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] data-closed:duration-[var(--duration-quick)] outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-md dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[var(--scale-modal-open)] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[var(--scale-modal-close)]',
+          'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-6 overscroll-contain rounded-4xl border border-transparent bg-popover p-6 text-popover-foreground shadow-xl ring-1 ring-foreground/5 transition-[opacity,scale] duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-md dark:ring-foreground/10 data-starting-style:opacity-0 data-starting-style:scale-[var(--scale-modal-open)] data-ending-style:duration-[var(--duration-quick)] data-ending-style:opacity-0 data-ending-style:scale-[var(--scale-modal-close)]',
           className,
         )}
         {...props}

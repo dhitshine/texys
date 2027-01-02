@@ -1864,7 +1864,7 @@ function ProjectsDashboard({
                     <article key={item.meta.id} className="h-full">
                       <Card
                         size="sm"
-                        className="h-full justify-between transition-shadow duration-150 hover:shadow-lg"
+                        className="h-full justify-between transition-shadow duration-150 ease-[var(--ease-out-expo)] [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-lg"
                       >
                         <CardHeader>
                           <div className="min-w-0">

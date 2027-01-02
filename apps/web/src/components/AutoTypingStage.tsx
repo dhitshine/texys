@@ -2,6 +2,7 @@ import { FileCode, Pause, Play } from 'lucide-react';
 import { m } from 'motion/react';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { MOTION_EASE_OUT } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 type StageScenarioId = 'pdflatex' | 'xelatex' | 'synctex';
@@ -206,7 +207,6 @@ const SCENARIOS: readonly StageScenario[] = [
   },
 ];
 
-const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 const CHAR_STEP = 4;
 const TYPE_INTERVAL_MS = 45;
 const COMPILE_SETTLE_MS = 120;
@@ -480,7 +480,7 @@ export function AutoTypingStage(): ReactElement {
                   aria-hidden="true"
                   initial={{ scaleX: 0, opacity: 1 }}
                   animate={{ scaleX: 1, opacity: [1, 1, 0.25] }}
-                  transition={{ duration: COMPILE_DURATION_MS / 1000, ease: EASE_OUT }}
+                  transition={{ duration: COMPILE_DURATION_MS / 1000, ease: MOTION_EASE_OUT }}
                   className="h-full w-full origin-left bg-accent rtl:origin-right"
                 />
               )}
@@ -585,7 +585,7 @@ export function AutoTypingStage(): ReactElement {
                               <m.div
                                 initial={{ scaleX: 0 }}
                                 animate={{ scaleX: 1 }}
-                                transition={{ duration: 0.55, ease: EASE_OUT }}
+                                transition={{ duration: 0.55, ease: MOTION_EASE_OUT }}
                                 className="h-full w-[8%] origin-left rounded-full bg-accent rtl:origin-right"
                               />
                             )}
@@ -648,7 +648,7 @@ function BlockReveal({ show, reducedMotion, children }: BlockRevealProps): React
     <m.div
       initial={false}
       animate={show ? { opacity: 1, y: 0 } : { opacity: 0.14, y: 4 }}
-      transition={{ duration: 0.24, ease: EASE_OUT }}
+      transition={{ duration: 0.24, ease: MOTION_EASE_OUT }}
     >
       {children}
     </m.div>

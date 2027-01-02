@@ -30,6 +30,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { CLASSIC_PAT_URL, FINE_GRAINED_PAT_URL, resolveTeXysLinks } from '@/config/links';
 import { useActiveSection } from '@/hooks/use-active-section';
+import { MOTION_SPRING } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Link } from '@/router';
 
@@ -41,8 +42,6 @@ export interface DocsPageProps {
 
 const NEW_REPO_URL = 'https://github.com/new';
 const TEXAM_REPO_URL = 'https://github.com/dhitshine/texam';
-
-const TOC_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 } as const;
 
 const externalLinkClass =
   'inline-flex items-center gap-1 font-medium text-accent-foreground underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
@@ -252,7 +251,7 @@ export function DocsPage({
                       <m.span
                         layoutId="docs-toc-indicator"
                         aria-hidden="true"
-                        transition={TOC_SPRING}
+                        transition={MOTION_SPRING}
                         className="absolute inset-0 rounded-xl bg-secondary"
                       />
                     )}

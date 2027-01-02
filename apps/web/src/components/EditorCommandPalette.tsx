@@ -112,6 +112,7 @@ export function EditorCommandPalette({
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => onOpenChange(nextOpen)}>
       <DialogContent
+        animated={false}
         aria-modal="true"
         showCloseButton={false}
         className="top-1/4 translate-y-0 overflow-hidden rounded-3xl p-0 sm:max-w-lg"
