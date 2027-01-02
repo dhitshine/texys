@@ -7,6 +7,7 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+fuzz-results/
 .vite/
 coverage/
 .env.local
