@@ -171,7 +171,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 ### 6.2 Documentation & Collaboration Guide (`/docs`, `/guide` redirect) — [`DocsPage.tsx`](../apps/web/src/pages/DocsPage.tsx)
 
 - Shares `SiteNavbar` (active pill on `Docs`). Legacy `/guide` and `/guide/` paths transparently `history.replaceState` to `/docs` in `router.tsx` (with `GuidePage.tsx` retained as a thin compatibility wrapper).
-- 2-column desktop layout with sticky section rail (`1. Quick Start` through `10. Self-Hosting`) and `max-w-[72ch]` prose column styled with `Card`, `Alert`, `Badge`, `Kbd`, `Separator`, and `Button`, covering quick start, engines & fonts, editor shortcuts, GitHub PAT setup, repo workflows, Base Path, conflict copies, WebDAV coexistence, and `VITE_TEXYS_*` self-hosting configuration.
+- 2-column desktop layout with sticky section rail (`1. Get started` through `11. Self-hosting`) and `max-w-[72ch]` prose column styled with `Card`, `Alert`, `Badge`, `Kbd`, `Separator`, and `Button`, covering onboarding requirements and first project setup, how the local WebAssembly worker and caching pipeline work, engines & fonts, editor shortcuts, GitHub PAT setup, repo workflows, Base Path, conflict copies, WebDAV coexistence, and `VITE_TEXYS_*` self-hosting configuration.
 
 ### 6.3 Projects Dashboard (`/projects`) — [`ProjectsPage.tsx`](../apps/web/src/pages/ProjectsPage.tsx)
 

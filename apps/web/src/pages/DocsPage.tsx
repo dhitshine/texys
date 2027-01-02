@@ -4,13 +4,17 @@ import {
   ArrowsClockwise,
   CheckCircle,
   CloudCheck,
+  Cpu,
+  Database,
   FolderSimple,
   GitBranch,
   HardDrives,
   Key,
   Keyboard,
+  Lightning,
   RocketLaunch,
   ShieldCheck,
+  Stack,
   TextAa,
   UsersThree,
   WarningCircle,
@@ -36,6 +40,7 @@ export interface DocsPageProps {
 }
 
 const NEW_REPO_URL = 'https://github.com/new';
+const TEXAM_REPO_URL = 'https://github.com/dhitshine/texam';
 
 const TOC_SPRING = { type: 'spring', stiffness: 420, damping: 34, mass: 0.7 } as const;
 
@@ -43,75 +48,114 @@ const externalLinkClass =
   'inline-flex items-center gap-1 font-medium text-accent-foreground underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 const DOCS_SECTIONS = [
-  { id: 'quick-start', label: '1. Quick start' },
-  { id: 'engines-fonts', label: '2. Engines and fonts' },
-  { id: 'editor-shortcuts', label: '3. Editor and shortcuts' },
-  { id: 'setup-pat', label: '4. GitHub access token' },
-  { id: 'import-link', label: '5. Import or link a repo' },
-  { id: 'team-workflow', label: '6. Working with branches' },
-  { id: 'base-path', label: '7. Subfolders' },
-  { id: 'conflicts', label: '8. Handling conflicts' },
-  { id: 'safety', label: '9. File safety and WebDAV' },
-  { id: 'self-host', label: '10. Self-hosting' },
+  { id: 'get-started', label: '1. Get started' },
+  { id: 'how-it-works', label: '2. How it works' },
+  { id: 'engines-fonts', label: '3. Engines and fonts' },
+  { id: 'editor-shortcuts', label: '4. Editor and shortcuts' },
+  { id: 'setup-pat', label: '5. GitHub access token' },
+  { id: 'import-link', label: '6. Import or link' },
+  { id: 'team-workflow', label: '7. Branches and pull requests' },
+  { id: 'base-path', label: '8. Subfolders' },
+  { id: 'conflicts', label: '9. Conflict copies' },
+  { id: 'safety', label: '10. File safety and WebDAV' },
+  { id: 'self-host', label: '11. Self-hosting' },
 ] as const;
 
 type DocsSectionId = (typeof DOCS_SECTIONS)[number]['id'];
+
+const HOW_IT_WORKS_CARDS = [
+  {
+    icon: Cpu,
+    title: 'TeXam WebAssembly engines',
+    body: [
+      'TeXam splits TeX Live 2026 into four WebAssembly modules (pdftex, xetex, xdvipdfmx, and bibtex8) plus base .fmt files.',
+      'TeXys runs each module in a standard Web Worker with --no-shell-escape and needs no COOP, COEP, or SharedArrayBuffer headers.',
+    ],
+  },
+  {
+    icon: Lightning,
+    title: 'Fast repeat compiles',
+    body: [
+      'TeXys sends only changed files to the worker with SHA-256 deltas.',
+      'For pdfLaTeX, TeXys caches your preamble as a .fmt file in RAM and browser storage.',
+      'TeXys pads stripped preamble lines with % comments so error lines and SyncTeX stay exact.',
+    ],
+  },
+  {
+    icon: Stack,
+    title: 'Smart passes and caching',
+    body: [
+      'TeXys caches up to 8 compiled PDFs by project hash so unchanged compiles finish in under 50 ms.',
+      'The pass planner runs up to 3 TeX passes and skips BibTeX when citations do not change.',
+      'For XeLaTeX, TeXys reuses warm .aux files and the fontconfig cache, then runs xdvipdfmx on the final pass.',
+    ],
+  },
+  {
+    icon: Database,
+    title: 'On-demand bundles and storage',
+    body: [
+      'TeXys pairs TeXam with Siglum bundles for TeX Live 2026. TeXys downloads a bundle only when your document uses a package.',
+      'Your browser stores projects in IndexedDB and caches bundles and .fmt files in OPFS (up to 250 MB each).',
+      'A service worker caches the app and TeXam modules so you can reload and compile offline.',
+    ],
+  },
+] as const;
 
 const TEAM_STEPS = [
   {
     icon: ArrowsClockwise,
     title: 'Check for updates and pull first',
-    body: 'When you open a linked project, TeXys checks if teammates pushed new edits. If you see Updates available, select Pull before writing.',
+    body: 'When you open a linked project, TeXys checks for new edits on GitHub. If TeXys shows Updates available, select Pull before you edit.',
   },
   {
     icon: GitBranch,
     title: 'Create a branch for your edits',
-    body: 'Create a branch for your edits in the GitHub panel. If you already made changes on main, they move to the new branch with you.',
+    body: 'Create a branch in the GitHub panel before you edit. If you edited files on main, TeXys moves those edits to the new branch.',
   },
   {
     icon: CheckCircle,
-    title: 'Review changes and push one clean update',
-    body: 'TeXys only saves to GitHub when you press Push. Review changed files, write a short note, and send one clean update.',
+    title: 'Review changes and push one update',
+    body: 'TeXys sends changes to GitHub only when you select Push. Review the changed files. Enter a short commit message. Select Push.',
   },
   {
     icon: UsersThree,
-    title: 'Review and merge with a pull request',
-    body: 'Open a pull request on GitHub so teammates can review changes and merge into main. Switching branches checks for unsaved edits and conflict copies first.',
+    title: 'Merge changes with a pull request',
+    body: 'Open a pull request on GitHub so teammates can review and merge your branch into main. Before TeXys switches branches, it checks for unsaved edits and conflict copies.',
   },
 ] as const;
 
 const SELF_HOST_ENV_VARS = [
   {
     name: 'VITE_TEXYS_TEXAM_URL',
-    detail: 'Base URL for TeXam manifest.json, split WASM engines, and base .fmt files.',
+    detail: 'Sets the base URL for TeXam manifest.json, WebAssembly engines, and base .fmt files.',
   },
   {
     name: 'VITE_TEXYS_RUNTIME_URL',
-    detail: 'Siglum runtime discovery endpoint (defaults to packages.siglum.org).',
+    detail: 'Sets the endpoint for Siglum runtime discovery (default: packages.siglum.org).',
   },
   {
     name: 'VITE_TEXYS_BUNDLES_URL',
-    detail: 'Overrides the lazy TeX Live 2026 bundle base URL.',
+    detail: 'Sets a custom base URL for TeX Live 2026 bundles.',
   },
   {
     name: 'VITE_TEXYS_CTAN_PROXY_URL',
-    detail: 'Overrides the on-demand CTAN package proxy endpoint.',
+    detail: 'Sets a custom endpoint for the CTAN package proxy.',
   },
   {
     name: 'VITE_TEXYS_XZWASM_URL',
-    detail: 'Overrides the xz WASM decompressor URL for CTAN extraction.',
+    detail: 'Sets a custom URL for the xz WebAssembly decompressor.',
   },
   {
     name: 'VITE_TEXYS_DISABLE_CTAN',
-    detail: 'Set to true or 1 for static-only or air-gapped deployments.',
+    detail: 'Set to true or 1 to disable CTAN requests in air-gapped deployments.',
   },
   {
     name: 'VITE_TEXYS_REPO_URL',
-    detail: 'Repository link URL, or none to hide GitHub links in private deployments.',
+    detail: 'Sets the repository URL, or set to none to hide GitHub links.',
   },
   {
     name: 'VITE_TEXYS_SELF_HOST_URL',
-    detail: 'Optional custom URL for Self-Hosting Guide links.',
+    detail: 'Sets a custom URL for the Self-Hosting Guide link.',
   },
 ] as const;
 
@@ -125,7 +169,7 @@ export function DocsPage({
   onPrefetchEditor,
   onPrefetchProjects,
 }: DocsPageProps): ReactElement {
-  const [activeSection, setActiveSection] = useState<DocsSectionId>('quick-start');
+  const [activeSection, setActiveSection] = useState<DocsSectionId>('get-started');
   const { repoUrl, selfHostGuideUrl } = resolveTeXysLinks();
 
   useEffect(() => {
@@ -190,8 +234,8 @@ export function DocsPage({
             TeXys docs
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted-foreground">
-            Learn how to start a project, pick an engine, add fonts, collaborate on GitHub, and host
-            TeXys yourself.
+            Learn how to start a project, how TeXys compiles LaTeX, and how to sync files or host
+            TeXys.
           </p>
         </header>
 
@@ -252,45 +296,184 @@ export function DocsPage({
           </aside>
 
           <div className="flex min-w-0 max-w-[72ch] flex-col gap-12">
-            <section id="quick-start" className="scroll-mt-24">
+            <section id="get-started" className="scroll-mt-24">
               <div className="flex items-center gap-3">
                 <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
                   <RocketLaunch size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Quick start
+                  Get started
                 </h2>
               </div>
 
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                TeXys compiles LaTeX on your device and saves your work in your browser. You do not
-                need an account or an install.
+                TeXys compiles LaTeX on your device and stores your projects in your browser. You do
+                not need an account or a local install.
               </p>
+
+              <div className="mt-5 flex flex-col gap-4">
+                <Card
+                  size="sm"
+                  className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
+                >
+                  <CardHeader>
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
+                      Requirements
+                    </h3>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="flex list-disc flex-col gap-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+                      <li>
+                        Use Chrome 112+, Firefox 121+, Edge 112+, or Safari 18.2+ with WebAssembly
+                        tail-call support.
+                      </li>
+                      <li>Use a screen at least 1024 px wide for the three-pane editor.</li>
+                      <li>
+                        Connect to the internet for your first compile so TeXys can download needed
+                        packages.
+                      </li>
+                    </ul>
+                  </CardContent>
+                </Card>
+
+                <Card
+                  size="sm"
+                  className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
+                >
+                  <CardHeader>
+                    <h3
+                      data-slot="card-title"
+                      className="font-heading text-sm font-semibold text-foreground"
+                    >
+                      Create and compile your first project
+                    </h3>
+                  </CardHeader>
+                  <CardContent>
+                    <ol className="texys-ordered-list flex flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground">
+                      <li>
+                        Open <code className="font-mono text-foreground">/projects</code>.
+                      </li>
+                      <li>
+                        Select{' '}
+                        <strong className="font-semibold text-foreground">Create project</strong>,{' '}
+                        <strong className="font-semibold text-foreground">Import .zip</strong>, or{' '}
+                        <strong className="font-semibold text-foreground">
+                          Import from GitHub
+                        </strong>
+                        .
+                      </li>
+                      <li>
+                        Edit your <code className="font-mono text-foreground">.tex</code> files in
+                        the editor. TeXys saves your changes to the browser before each compile.
+                      </li>
+                      <li>
+                        View the PDF preview on the right. Open{' '}
+                        <strong className="font-semibold text-foreground">Diagnostics</strong> at
+                        the bottom to read TeX errors and logs.
+                      </li>
+                      <li>
+                        Export a <code className="font-mono text-foreground">.zip</code> file at any
+                        time. You can also enable WebDAV sync or link a GitHub repository.
+                      </li>
+                    </ol>
+                  </CardContent>
+                </Card>
+              </div>
+            </section>
+
+            <Separator className="bg-border-subtle" />
+
+            <section id="how-it-works" className="scroll-mt-24">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-card text-accent-foreground">
+                  <Cpu size={18} aria-hidden="true" />
+                </span>
+                <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
+                  How it works
+                </h2>
+              </div>
+
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                TeXys runs TeX Live 2026 in your browser with{' '}
+                <a
+                  href={TEXAM_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={externalLinkClass}
+                >
+                  <span>TeXam</span>
+                  <ArrowSquareOut size={12} aria-hidden="true" />
+                </a>
+                , a split WebAssembly runtime. No compile server processes your files.
+              </p>
+
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                {HOW_IT_WORKS_CARDS.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <Card
+                      key={card.title}
+                      size="sm"
+                      className="rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
+                    >
+                      <CardHeader>
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            size={16}
+                            className="shrink-0 text-accent-foreground"
+                            aria-hidden="true"
+                          />
+                          <h3
+                            data-slot="card-title"
+                            className="font-heading text-sm font-semibold text-foreground"
+                          >
+                            {card.title}
+                          </h3>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="text-sm leading-relaxed text-muted-foreground">
+                          {card.body.join(' ')}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
 
               <Card
                 size="sm"
-                className="mt-5 rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
+                className="mt-4 rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
               >
+                <CardHeader>
+                  <h3
+                    data-slot="card-title"
+                    className="font-heading text-sm font-semibold text-foreground"
+                  >
+                    Compile flow
+                  </h3>
+                </CardHeader>
                 <CardContent>
                   <ol className="texys-ordered-list flex flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground">
                     <li>
-                      Go to <code className="font-mono text-foreground">/projects</code>. Select{' '}
-                      <strong className="font-semibold text-foreground">Create project</strong>,{' '}
-                      <strong className="font-semibold text-foreground">Import .zip</strong>, or{' '}
-                      <strong className="font-semibold text-foreground">Import from GitHub</strong>.
+                      You edit a file. The scheduler waits 350 ms and merges rapid keystrokes into
+                      one compile request.
                     </li>
                     <li>
-                      Edit your files. TeXys saves your latest edits before every compile so the PDF
-                      always matches your code.
+                      TeXys writes your files to IndexedDB and sends only the changed file delta to
+                      the Web Worker.
                     </li>
                     <li>
-                      After the first build, edits in{' '}
-                      <code className="font-mono text-foreground">pdfLaTeX</code> rebuild fast
-                      because TeXys remembers your preamble setup.
+                      The worker checks the PDF cache, loads cached{' '}
+                      <code className="font-mono text-foreground">.fmt</code> or bundle data, and
+                      runs TeXam in memory.
                     </li>
                     <li>
-                      Export a <code className="font-mono text-foreground">.zip</code> backup
-                      anytime, turn on WebDAV sync, or link a GitHub repository.
+                      The preview renders each PDF page offscreen with PDF.js and swaps the canvas
+                      with no white flash.
                     </li>
                   </ol>
                 </CardContent>
@@ -325,13 +508,14 @@ export function DocsPage({
                       <Badge variant="default">Fast rebuilds</Badge>
                     </div>
                     <CardDescription className="text-sm leading-relaxed">
-                      Default engine for standard papers and templates.
+                      Use pdfLaTeX as the default engine for standard documents and templates.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      Best for most papers and templates. TeXys saves your preamble after the first
-                      build so later text edits finish quickly, while keeping line numbers exact.
+                      After the first compile, TeXys caches your preamble as a{' '}
+                      <code className="font-mono text-foreground">.fmt</code> file. Later body edits
+                      compile faster while line numbers stay exact.
                     </p>
                   </CardContent>
                 </Card>
@@ -351,18 +535,18 @@ export function DocsPage({
                       <Badge variant="secondary">Custom fonts</Badge>
                     </div>
                     <CardDescription className="text-sm leading-relaxed">
-                      Full Unicode support with <code className="font-mono">fontspec</code> and your
-                      own font files.
+                      Use XeLaTeX for Unicode text, <code className="font-mono">fontspec</code>, and
+                      custom font files.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      Best for custom fonts and non-Latin scripts. Upload{' '}
-                      <code className="font-mono text-foreground">.ttf</code>,{' '}
+                      Upload <code className="font-mono text-foreground">.ttf</code>,{' '}
                       <code className="font-mono text-foreground">.otf</code>,{' '}
                       <code className="font-mono text-foreground">.ttc</code>, or{' '}
                       <code className="font-mono text-foreground">.pfb</code> font files to your
-                      project folder and reference them with{' '}
+                      project folder. Load those fonts in your{' '}
+                      <code className="font-mono text-foreground">.tex</code> file with{' '}
                       <code className="font-mono text-foreground">fontspec</code>.
                     </p>
                   </CardContent>
@@ -370,11 +554,12 @@ export function DocsPage({
               </div>
 
               <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                Packages download only when your paper uses them, then stay saved on your device for
-                offline use. Pin an engine in any shared repository with{' '}
+                TeXys downloads packages only when your document uses them, then stores them on your
+                device for offline use. Add{' '}
                 <code className="font-mono text-foreground">% !TEX program = xelatex</code> or{' '}
                 <code className="font-mono text-foreground">% !TEX program = pdflatex</code> at the
-                top of your main <code className="font-mono">.tex</code> file.
+                top of your main <code className="font-mono text-foreground">.tex</code> file. This
+                comment sets the engine for every co-author in a shared repository.
               </p>
             </section>
 
@@ -391,8 +576,8 @@ export function DocsPage({
               </div>
 
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                The editor shows line and column numbers, word count, line wrap, and zoom controls
-                in the status bar. Use these shortcuts while writing.
+                The editor status bar shows line and column numbers, word count, line wrap, and font
+                size. Use these keyboard shortcuts in the editor.
               </p>
 
               <Card
@@ -401,7 +586,7 @@ export function DocsPage({
               >
                 <div className="flex flex-col divide-y divide-border-subtle text-sm">
                   <div className="flex flex-col gap-1.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <span className="font-medium text-foreground">Command palette</span>
+                    <span className="font-medium text-foreground">Open the command palette</span>
                     <KbdGroup>
                       <Kbd>Ctrl</Kbd>
                       <span>/</span>
@@ -411,7 +596,7 @@ export function DocsPage({
                     </KbdGroup>
                   </div>
                   <div className="flex flex-col gap-1.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <span className="font-medium text-foreground">Show or hide file tree</span>
+                    <span className="font-medium text-foreground">Show or hide the file tree</span>
                     <KbdGroup>
                       <Kbd>Ctrl</Kbd>
                       <span>/</span>
@@ -463,15 +648,14 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Document Outline
+                      Document outline
                     </h3>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       Open <strong className="font-semibold text-foreground">Outline</strong> in the
-                      editor bar to jump directly to{' '}
-                      <code className="font-mono text-foreground">\part</code>,{' '}
-                      <code className="font-mono text-foreground">\chapter</code>,{' '}
+                      editor bar to jump to <code className="font-mono text-foreground">\part</code>
+                      , <code className="font-mono text-foreground">\chapter</code>,{' '}
                       <code className="font-mono text-foreground">\section</code>,{' '}
                       <code className="font-mono text-foreground">\subsection</code>, and{' '}
                       <code className="font-mono text-foreground">\subsubsection</code> headings in
@@ -489,19 +673,19 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      PDF Hyperlinks &amp; Zoom Presets
+                      PDF hyperlinks and zoom presets
                     </h3>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      Click internal <code className="font-mono text-foreground">\ref</code>,{' '}
+                      Select internal <code className="font-mono text-foreground">\ref</code>,{' '}
                       <code className="font-mono text-foreground">\cite</code>, and
-                      table-of-contents links to jump directly to the destination, or open safe
-                      external <code className="font-mono text-foreground">\href</code> links in a
-                      new tab. Use the PDF zoom menu for{' '}
-                      <strong className="font-semibold">Fit width</strong>,{' '}
-                      <strong className="font-semibold">Fit page</strong>, or presets from 50% to
-                      200%.
+                      table-of-contents links to jump to the target page. Select external{' '}
+                      <code className="font-mono text-foreground">\href</code> links to open safe
+                      URLs in a new tab. Open the PDF zoom menu to select{' '}
+                      <strong className="font-semibold text-foreground">Fit width</strong>,{' '}
+                      <strong className="font-semibold text-foreground">Fit page</strong>, or a
+                      preset from 50% to 200%.
                     </p>
                   </CardContent>
                 </Card>
@@ -522,10 +706,11 @@ export function DocsPage({
 
               <Alert className="mt-5 rounded-2xl border-border-subtle bg-card">
                 <ShieldCheck aria-hidden="true" />
-                <AlertTitle>Token stays in this browser</AlertTitle>
+                <AlertTitle>Your token stays in this browser</AlertTitle>
                 <AlertDescription>
-                  Your GitHub access token stays only in this browser. You only need a token for
-                  private repos or pushing changes. Public repos open read-only without one.
+                  TeXys stores your GitHub Personal Access Token (PAT) only in this browser. You
+                  need a token only for private repositories or to push changes. Public repositories
+                  open read-only without a token.
                 </AlertDescription>
               </Alert>
 
@@ -545,7 +730,7 @@ export function DocsPage({
                       <Badge variant="default">Recommended</Badge>
                     </div>
                     <CardDescription className="text-sm leading-relaxed">
-                      Limit access to the repos you pick. Covers one personal account or one
+                      Limit access to specific repositories in one personal account or one
                       organization.
                     </CardDescription>
                   </CardHeader>
@@ -566,26 +751,30 @@ export function DocsPage({
                       </li>
                       <li>
                         Select your{' '}
-                        <strong className="font-semibold text-foreground">Resource owner</strong>{' '}
-                        and choose{' '}
+                        <strong className="font-semibold text-foreground">Resource owner</strong>.
+                        Select{' '}
                         <code className="font-mono text-foreground">Only select repositories</code>.
                       </li>
                       <li>
-                        Under{' '}
+                        Open{' '}
                         <strong className="font-semibold text-foreground">
                           Repository permissions
                         </strong>
-                        , set <code className="font-mono text-foreground">Contents</code> to{' '}
-                        <code className="font-mono text-foreground">Read and write</code> (Metadata
-                        stays Read-only).
+                        . Set <code className="font-mono text-foreground">Contents</code> to{' '}
+                        <code className="font-mono text-foreground">Read and write</code>. Leave{' '}
+                        <code className="font-mono text-foreground">Metadata</code> as Read-only.
                       </li>
                       <li>
-                        Click{' '}
-                        <strong className="font-semibold text-foreground">Generate token</strong>,
-                        open <strong className="font-semibold text-foreground">GitHub</strong> in{' '}
+                        Select{' '}
+                        <strong className="font-semibold text-foreground">Generate token</strong>.
+                        Copy the <code className="font-mono text-foreground">github_pat_...</code>{' '}
+                        value.
+                      </li>
+                      <li>
+                        Open <strong className="font-semibold text-foreground">GitHub</strong> in{' '}
                         <code className="font-mono text-foreground">/projects</code> or the{' '}
-                        <code className="font-mono text-foreground">/editor</code> toolbar, paste{' '}
-                        <code className="font-mono text-foreground">github_pat_...</code>, and click{' '}
+                        <code className="font-mono text-foreground">/editor</code> toolbar. Paste
+                        the token. Select{' '}
                         <strong className="font-semibold text-foreground">Save</strong>.
                       </li>
                     </ol>
@@ -607,8 +796,8 @@ export function DocsPage({
                       <Badge variant="secondary">Multi-org</Badge>
                     </div>
                     <CardDescription className="text-sm leading-relaxed">
-                      Use this if you collaborate across both personal repositories and multiple
-                      GitHub Organizations from the same browser.
+                      Use a classic token if you edit repositories across personal accounts and
+                      multiple GitHub organizations.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
@@ -623,17 +812,20 @@ export function DocsPage({
                         >
                           <span>GitHub Classic tokens</span>
                           <ArrowSquareOut size={12} aria-hidden="true" />
-                        </a>{' '}
-                        (pre-fills description{' '}
+                        </a>
+                        . This link sets the description to{' '}
                         <code className="font-mono text-foreground">TeXys</code> and selects the{' '}
-                        <code className="font-mono text-foreground">repo</code> scope).
+                        <code className="font-mono text-foreground">repo</code> scope.
                       </li>
-                      <li>Set an expiration window and generate the token.</li>
                       <li>
-                        Paste the <code className="font-mono text-foreground">ghp_...</code> token
-                        in the{' '}
+                        Select an expiration date. Select{' '}
+                        <strong className="font-semibold text-foreground">Generate token</strong>.
+                      </li>
+                      <li>
+                        Open the{' '}
                         <strong className="font-semibold text-foreground">GitHub Connection</strong>{' '}
-                        panel and click{' '}
+                        panel. Paste the <code className="font-mono text-foreground">ghp_...</code>{' '}
+                        token. Select{' '}
                         <strong className="font-semibold text-foreground">Save</strong>.
                       </li>
                     </ol>
@@ -664,7 +856,7 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Lead author: create repo &amp; link project
+                      Lead author: create and link a repository
                     </h3>
                   </CardHeader>
                   <CardContent>
@@ -679,26 +871,29 @@ export function DocsPage({
                         >
                           <span>github.com/new</span>
                           <ArrowSquareOut size={12} aria-hidden="true" />
-                        </a>{' '}
-                        (personal or Organization).
+                        </a>
+                        .
                       </li>
                       <li>
                         Add co-authors on GitHub under{' '}
                         <strong className="font-semibold text-foreground">
                           Settings → Collaborators
                         </strong>{' '}
-                        (or via an Organization team).
+                        or through an organization team.
                       </li>
                       <li>
                         Open your project in{' '}
-                        <code className="font-mono text-foreground">/editor</code>, click the{' '}
+                        <code className="font-mono text-foreground">/editor</code>. Select the{' '}
                         <strong className="font-semibold text-foreground">GitHub repository</strong>{' '}
-                        toolbar button, choose your repository, and click{' '}
+                        button in the toolbar.
+                      </li>
+                      <li>
+                        Select your repository from the list. Select{' '}
                         <strong className="font-semibold text-foreground">Link</strong>.
                       </li>
                       <li>
-                        Click <strong className="font-semibold text-foreground">Push</strong>. TeXys
-                        creates the first commit in an empty repository.
+                        Select <strong className="font-semibold text-foreground">Push</strong>.
+                        TeXys creates the first commit in the empty repository.
                       </li>
                     </ol>
                   </CardContent>
@@ -713,33 +908,33 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Co-author: import existing repository
+                      Co-author: import a repository
                     </h3>
                   </CardHeader>
                   <CardContent>
                     <ol className="texys-ordered-list flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li>
-                        Accept the GitHub repository invitation and connect your PAT in TeXys.
+                        Accept the invitation to the GitHub repository. Connect your PAT in TeXys.
                       </li>
                       <li>
-                        Open <code className="font-mono text-foreground">/projects</code> and click{' '}
+                        Open <code className="font-mono text-foreground">/projects</code>. Select{' '}
                         <strong className="font-semibold text-foreground">
                           Import from GitHub
                         </strong>
                         .
                       </li>
                       <li>
-                        Paste a GitHub URL (for example{' '}
+                        Paste a GitHub URL such as{' '}
                         <code className="break-all font-mono text-foreground">
                           https://github.com/lab-ai/icml-2026/tree/main/paper
                         </code>
-                        ) or select the repository and branch from the dropdown pickers.
+                        , or select the repository and branch from the menus.
                       </li>
                       <li>
-                        Click <strong className="font-semibold text-foreground">Import</strong>.
-                        TeXys auto-detects the main file and engine from{' '}
-                        <code className="font-mono text-foreground">% !TEX</code> magic comments or
-                        document heuristics.
+                        Select <strong className="font-semibold text-foreground">Import</strong>.
+                        TeXys detects the main file and engine from{' '}
+                        <code className="font-mono text-foreground">% !TEX</code> comments or
+                        document commands.
                       </li>
                     </ol>
                   </CardContent>
@@ -755,7 +950,7 @@ export function DocsPage({
                   <GitBranch size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Branch &amp; PR workflow
+                  Branches and pull requests
                 </h2>
               </div>
 
@@ -797,15 +992,15 @@ export function DocsPage({
                   <FolderSimple size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Working inside a subfolder
+                  Subfolders
                 </h2>
               </div>
 
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                 Leave <strong className="font-semibold text-foreground">Subfolder</strong> empty to
-                sync a full repo, or enter a folder like{' '}
+                sync a full repository. Enter a folder name such as{' '}
                 <code className="font-mono text-foreground">paper</code> to sync only that folder.
-                Files outside it stay untouched.
+                TeXys never changes files outside that folder.
               </p>
 
               <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -818,20 +1013,21 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Code and paper repo, subfolder <code className="font-mono">paper</code>
+                      Code and document repository with subfolder{' '}
+                      <code className="font-mono">paper</code>
                     </h3>
                   </CardHeader>
                   <CardContent>
                     <section
                       // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG 2.1.1 horizontally scrollable code region requires keyboard focus
                       tabIndex={0}
-                      aria-label="Code and paper monorepo directory layout"
+                      aria-label="Code and document repository directory layout"
                       className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
                     >
                       <pre className="font-mono text-xs leading-relaxed text-foreground">
                         {`lab-ai/icml-2026
-├── src/               # untouched by TeXys
-├── experiments/       # untouched by TeXys
+├── src/               # unchanged by TeXys
+├── experiments/       # unchanged by TeXys
 └── paper/             # Subfolder -> TeXys root
     ├── main.tex
     ├── refs.bib
@@ -850,7 +1046,7 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Personal repo with separate folders
+                      Personal repository with separate folders
                     </h3>
                   </CardHeader>
                   <CardContent>
@@ -874,12 +1070,13 @@ export function DocsPage({
               </div>
 
               <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                Tip: TeXys never adds proprietary <code className="font-mono">.texys.json</code>{' '}
-                config files to your repository. To pin an engine or main file for every co-author
-                using standard LaTeX conventions, add magic comments at the top of your{' '}
-                <code className="font-mono">.tex</code> file:{' '}
-                <code className="font-mono text-foreground">% !TEX program = xelatex</code> and{' '}
-                <code className="font-mono text-foreground">% !TEX root = main.tex</code>.
+                TeXys never adds custom{' '}
+                <code className="font-mono text-foreground">.texys.json</code> files to your
+                repository. Add{' '}
+                <code className="font-mono text-foreground">% !TEX program = xelatex</code> or{' '}
+                <code className="font-mono text-foreground">% !TEX root = main.tex</code> at the top
+                of your <code className="font-mono text-foreground">.tex</code> file. These comments
+                set the engine and main file for all co-authors.
               </p>
             </section>
 
@@ -891,12 +1088,13 @@ export function DocsPage({
                   <WarningCircle size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Resolving conflict copies
+                  Conflict copies
                 </h2>
               </div>
 
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                TeXys never overwrites a teammate&apos;s work. If you both edit the same file:
+                TeXys never overwrites work from a teammate. Follow these steps when two authors
+                edit the same file:
               </p>
 
               <Card
@@ -906,25 +1104,23 @@ export function DocsPage({
                 <CardContent>
                   <ol className="texys-ordered-list flex flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground">
                     <li>
-                      Select <strong className="font-semibold text-foreground">Push</strong> and
-                      TeXys asks you to{' '}
+                      Select <strong className="font-semibold text-foreground">Push</strong>. If
+                      GitHub has newer commits, TeXys asks you to select{' '}
                       <strong className="font-semibold text-foreground">Pull</strong> first.
                     </li>
                     <li>
-                      Pull updates the file with the version from GitHub and saves your edits beside
-                      it as a conflict copy.
+                      Select <strong className="font-semibold text-foreground">Pull</strong>. TeXys
+                      updates the file from GitHub and saves your local edits beside it as a
+                      conflict copy.
+                    </li>
+                    <li>Merge the lines you want from the conflict copy into your target file.</li>
+                    <li>
+                      Delete the conflict copy in the file tree or in{' '}
+                      <code className="font-mono text-foreground">/projects</code>.
                     </li>
                     <li>
-                      <strong className="font-semibold text-foreground">Push</strong> stays paused
-                      until you delete the conflict copy, so temporary files are never pushed to
-                      GitHub.
-                    </li>
-                    <li>
-                      Merge the paragraphs you want from the conflict copy into{' '}
-                      <code className="font-mono text-foreground">main.tex</code>, delete the
-                      conflict copy in the file tree (or from{' '}
-                      <code className="font-mono">/projects</code>), then{' '}
-                      <strong className="font-semibold text-foreground">Push</strong>.
+                      Select <strong className="font-semibold text-foreground">Push</strong> to send
+                      your merged changes to GitHub.
                     </li>
                   </ol>
                 </CardContent>
@@ -932,9 +1128,9 @@ export function DocsPage({
 
               <Alert variant="destructive" className="mt-4 rounded-2xl">
                 <WarningCircle weight="fill" aria-hidden="true" />
-                <AlertTitle>Push guard &amp; review tip</AlertTitle>
+                <AlertTitle>Push guard and review tip</AlertTitle>
                 <AlertDescription className="text-sm">
-                  Push stays disabled while conflict files remain in the project. Press{' '}
+                  TeXys blocks Push while any conflict copy remains in the project. Press{' '}
                   <KbdGroup>
                     <Kbd>Ctrl</Kbd>
                     <span>/</span>
@@ -942,7 +1138,7 @@ export function DocsPage({
                     <span>+</span>
                     <Kbd>J</Kbd>
                   </KbdGroup>{' '}
-                  in the editor to jump straight to the rendered PDF line while merging changes.
+                  in the editor to jump to the PDF line when you merge changes.
                 </AlertDescription>
               </Alert>
             </section>
@@ -969,17 +1165,19 @@ export function DocsPage({
                       data-slot="card-title"
                       className="font-heading text-sm font-semibold text-foreground"
                     >
-                      Repository files TeXys protects
+                      Repository files that TeXys protects
                     </h3>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      Settings folders like{' '}
-                      <code className="font-mono text-foreground">.github/</code> and{' '}
-                      <code className="font-mono text-foreground">.vscode/</code>, huge files over
-                      10 MB, and temporary build files are skipped on pull and{' '}
-                      <strong className="font-semibold text-foreground">never deleted</strong> on
-                      push. PDF figures still sync normally.
+                      TeXys skips settings folders (
+                      <code className="font-mono text-foreground">.github/</code>,{' '}
+                      <code className="font-mono text-foreground">.vscode/</code>), files over 10
+                      MB, and temporary build files when you pull. TeXys{' '}
+                      <strong className="font-semibold text-foreground">never deletes</strong> those
+                      files when you push. Vector{' '}
+                      <code className="font-mono text-foreground">.pdf</code> figures and{' '}
+                      <code className="font-mono text-foreground">.bbl</code> files sync normally.
                     </p>
                   </CardContent>
                 </Card>
@@ -999,15 +1197,16 @@ export function DocsPage({
                         data-slot="card-title"
                         className="font-heading text-sm font-semibold text-foreground"
                       >
-                        Using WebDAV sync alongside GitHub
+                        WebDAV sync and GitHub
                       </h3>
                     </div>
                   </CardHeader>
                   <CardContent>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      Each project uses either GitHub or WebDAV sync, never both at once. Older
-                      WebDAV backups stay safe. Deleting a local project never deletes your GitHub
-                      repo.
+                      Each project uses either GitHub or WebDAV sync, never both at once. TeXys
+                      skips GitHub-linked projects during WebDAV sync so older WebDAV backups stay
+                      safe. If you delete a local project in TeXys, your GitHub repository stays
+                      intact.
                     </p>
                   </CardContent>
                 </Card>
@@ -1027,19 +1226,19 @@ export function DocsPage({
               </div>
 
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                TeXys builds into a purely static SPA at{' '}
-                <code className="font-mono text-foreground">apps/web/dist</code> with no server-side
-                compilation and <strong className="font-semibold text-foreground">zero</strong>{' '}
-                COOP, COEP, or <code className="font-mono text-foreground">SharedArrayBuffer</code>{' '}
-                headers required. Configure your static host to fall back to{' '}
+                TeXys builds into a static single-page app in{' '}
+                <code className="font-mono text-foreground">apps/web/dist</code> with no compile
+                server. Your static host does not need COOP, COEP, or{' '}
+                <code className="font-mono text-foreground">SharedArrayBuffer</code> headers.
+                Configure your static host to serve{' '}
                 <code className="font-mono text-foreground">/index.html</code> (HTTP{' '}
                 <code className="font-mono text-foreground">200</code>) for{' '}
                 <code className="font-mono text-foreground">/</code>,{' '}
                 <code className="font-mono text-foreground">/projects</code>,{' '}
                 <code className="font-mono text-foreground">/docs</code>, and{' '}
-                <code className="font-mono text-foreground">/editor</code> (legacy{' '}
-                <code className="font-mono text-foreground">/guide</code> redirects client-side to{' '}
-                <code className="font-mono text-foreground">/docs</code>).
+                <code className="font-mono text-foreground">/editor</code>. TeXys redirects{' '}
+                <code className="font-mono text-foreground">/guide</code> to{' '}
+                <code className="font-mono text-foreground">/docs</code> in the browser.
               </p>
 
               <Card
@@ -1064,13 +1263,13 @@ export function DocsPage({
               </Card>
 
               <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                Runtime and bundle <code className="font-mono text-foreground">VITE_TEXYS_*</code>{' '}
-                URLs are embedded at build time and hashed into cached{' '}
-                <code className="font-mono text-foreground">.fmt</code> keys so runtime changes
-                invalidate stale formats automatically. Serve{' '}
+                Vite embeds <code className="font-mono text-foreground">VITE_TEXYS_*</code> URLs
+                when you build the app. TeXys hashes these URLs into{' '}
+                <code className="font-mono text-foreground">.fmt</code> cache keys so runtime
+                changes invalidate old formats. Serve{' '}
                 <code className="font-mono text-foreground">/sw.js</code> with{' '}
-                <code className="font-mono text-foreground">Cache-Control: no-cache</code> for
-                offline reload updates.
+                <code className="font-mono text-foreground">Cache-Control: no-cache</code> so
+                browsers detect offline updates.
               </p>
 
               <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
@@ -1086,7 +1285,7 @@ export function DocsPage({
                   </a>
                 ) : (
                   <span className="text-muted-foreground">
-                    Full configuration guide in{' '}
+                    Read the full configuration guide in{' '}
                     <code className="font-mono text-foreground">docs/self-hosting.md</code>.
                   </span>
                 )}
@@ -1109,7 +1308,7 @@ export function DocsPage({
               <CardContent className="flex flex-col justify-between gap-5 p-6 sm:flex-row sm:items-center sm:p-8">
                 <div>
                   <h2 className="font-display text-2xl font-normal tracking-[-0.02em] text-foreground sm:text-3xl">
-                    Start your first paper
+                    Start your first project
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                     Create a project, import a .zip file, or open a GitHub repository.

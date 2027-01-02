@@ -629,7 +629,7 @@ describe('Bundle isolation static guards', () => {
 });
 
 describe('DocsPage', () => {
-  it('renders all 10 documentation sections with strict heading hierarchy, zero emojis, valid PAT links, and /projects bottom CTA', () => {
+  it('renders all 11 documentation sections including Get started and How it works with strict heading hierarchy, zero emojis, valid PAT links, and /projects bottom CTA', () => {
     const { container } = renderWithMotion(<DocsPage theme="light" onToggleTheme={vi.fn()} />);
 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
@@ -639,20 +639,37 @@ describe('DocsPage', () => {
     expect(screen.getByRole('link', { name: /Back to Home/i })).toHaveClass('min-h-6');
 
     const expectedSectionHeadings = [
-      /Quick Start/i,
+      /Get started/i,
+      /How it works/i,
       /Engines and custom fonts/i,
       /Editor and shortcuts/i,
       /Create and connect a GitHub PAT/i,
-      /Import or Link/i,
-      /Branch & PR Workflow/i,
-      /Working inside a subfolder/i,
-      /Conflict Copies/i,
+      /Import or link a repository/i,
+      /Branches and pull requests/i,
+      /Subfolders/i,
+      /Conflict copies/i,
       /File safety and WebDAV/i,
-      /Self-Hosting/i,
+      /Self-hosting/i,
     ];
     for (const pattern of expectedSectionHeadings) {
       expect(screen.getByRole('heading', { level: 2, name: pattern })).toBeInTheDocument();
     }
+
+    const getStartedSection = document.getElementById('get-started');
+    expect(getStartedSection).not.toBeNull();
+    expect(getStartedSection).toHaveTextContent('Chrome 112+');
+    expect(getStartedSection).toHaveTextContent('1024 px');
+
+    const howItWorksSection = document.getElementById('how-it-works');
+    expect(howItWorksSection).not.toBeNull();
+    expect(howItWorksSection).toHaveTextContent('TeXam');
+    expect(within(howItWorksSection!).getByRole('link', { name: 'TeXam' })).toHaveAttribute(
+      'href',
+      'https://github.com/dhitshine/texam',
+    );
+    expect(howItWorksSection).toHaveTextContent('Web Worker');
+    expect(howItWorksSection).toHaveTextContent('IndexedDB');
+    expect(howItWorksSection).toHaveTextContent('OPFS');
 
     expect(screen.getByRole('link', { name: /GitHub Fine-grained tokens/i })).toHaveAttribute(
       'href',
