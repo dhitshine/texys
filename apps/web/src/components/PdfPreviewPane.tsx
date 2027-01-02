@@ -297,6 +297,11 @@ export function PdfPreviewPane({
   const pagesCountRef = useRef(pages.length);
   pagesCountRef.current = pages.length;
 
+  const isResizingRef = useRef(isResizing);
+  isResizingRef.current = isResizing;
+
+  const resizeSettledKeyRef = useRef<string | null>(null);
+
   const cancelInFlightRender = useCallback(() => {
     const entry = inFlightRenderRef.current;
     if (!entry) return;
@@ -548,7 +553,12 @@ export function PdfPreviewPane({
         if (inFlightRenderRef.current === entry) {
           inFlightRenderRef.current = null;
         }
-        if (!entry.cancelled && mountedRef.current && docVersionRef.current === docVer) {
+        if (
+          !entry.cancelled &&
+          mountedRef.current &&
+          docVersionRef.current === docVer &&
+          (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current)
+        ) {
           pumpRenderQueue();
         }
       }
@@ -865,7 +875,9 @@ export function PdfPreviewPane({
 
     if (typeof IntersectionObserver === 'undefined') {
       hasIoRef.current = false;
-      pumpRenderQueue();
+      if (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current) {
+        pumpRenderQueue();
+      }
       return;
     }
 
@@ -898,7 +910,9 @@ export function PdfPreviewPane({
           setCurrentPage(bestPage);
         }
 
-        pumpRenderQueue();
+        if (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current) {
+          pumpRenderQueue();
+        }
       },
       {
         root: scrollContainerRef.current,
@@ -921,6 +935,7 @@ export function PdfPreviewPane({
   // While actively resizing splitters, keep scaling the existing bitmap and defer re-rasterization.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentRenderKey triggers re-render on zoom or DPR changes
   useEffect(() => {
+    resizeSettledKeyRef.current = null;
     if (resizeRenderTimerRef.current) {
       clearTimeout(resizeRenderTimerRef.current);
       resizeRenderTimerRef.current = null;
@@ -931,6 +946,7 @@ export function PdfPreviewPane({
     if (isResizing) {
       resizeRenderTimerRef.current = setTimeout(() => {
         resizeRenderTimerRef.current = null;
+        resizeSettledKeyRef.current = activeKeyRef.current;
         pumpRenderQueue();
       }, RESIZE_RENDER_DEBOUNCE_MS);
       return () => {

@@ -1473,6 +1473,174 @@ describe('PdfPreviewPane', () => {
       }
     }
   });
+
+  it('keeps pageProxy.render deferred across IntersectionObserver and in-flight completion during isResizing', async () => {
+    vi.useFakeTimers();
+    let ioCallback: IntersectionObserverCallback | null = null;
+    let roCallback: ResizeObserverCallback | null = null;
+    let mockClientWidth = 632;
+
+    class MockIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        ioCallback = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+
+    class MockResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        roCallback = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-testid') === 'pdf-scroll-container' ? mockClientWidth : 0;
+      },
+    });
+
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 10; i += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    try {
+      const doc = createMockDoc(2, { widthPt: 600, heightPt: 800, deferRender: true });
+      const task = queueLoadingTask();
+
+      const { rerender } = render(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          isResizing={false}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        task.deferred.resolve(doc);
+        await flushMicrotasks();
+      });
+
+      const scrollContainer = screen.getByTestId('pdf-scroll-container');
+      const page1 = screen.getByTestId('pdf-page-1');
+      const page2 = screen.getByTestId('pdf-page-2');
+
+      // Initial render for page 1 stays in-flight before resize begins.
+      await act(async () => {
+        ioCallback!(
+          [
+            {
+              target: page1,
+              isIntersecting: true,
+              intersectionRatio: 0.9,
+            } as unknown as IntersectionObserverEntry,
+          ],
+          {} as IntersectionObserver,
+        );
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(1);
+      expect(doc.renderCalls[0]!.scale).toBe(1);
+
+      // Begin resizing and change width to 482 => availableWidth = 450 => 0.75.
+      rerender(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          isResizing={true}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      mockClientWidth = 482;
+      await act(async () => {
+        roCallback!(
+          [
+            {
+              target: scrollContainer,
+              contentRect: { width: 450, height: 800 } as DOMRectReadOnly,
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+        await flushMicrotasks();
+      });
+      expect(page1.style.width).toBe('450px');
+
+      // IntersectionObserver firing during resize must NOT trigger render before 120ms.
+      await act(async () => {
+        ioCallback!(
+          [
+            {
+              target: page2,
+              isIntersecting: true,
+              intersectionRatio: 0.5,
+            } as unknown as IntersectionObserverEntry,
+          ],
+          {} as IntersectionObserver,
+        );
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(1);
+
+      // Pre-resize in-flight render completing during resize must NOT chain a new render before 120ms.
+      await act(async () => {
+        doc.renderCalls[0]!.deferred.resolve();
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(1);
+
+      await act(async () => {
+        vi.advanceTimersByTime(80);
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(1);
+
+      // After 120ms idle, debounced render runs at 0.75 and chains to the remaining visible page.
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(2);
+      expect(doc.renderCalls[1]!.scale).toBeCloseTo(0.75, 2);
+
+      await act(async () => {
+        doc.renderCalls[1]!.deferred.resolve();
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(3);
+      expect(doc.renderCalls[2]!.pageNumber).toBe(2);
+      expect(doc.renderCalls[2]!.scale).toBeCloseTo(0.75, 2);
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
+  });
 });
 
 describe('pdf-links helpers', () => {
