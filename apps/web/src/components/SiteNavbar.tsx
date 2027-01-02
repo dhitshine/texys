@@ -15,14 +15,15 @@ import { resolveTeXysLinks } from '@/config/links';
 import { cn } from '@/lib/utils';
 import { type AppRoutePath, Link } from '@/router';
 
-export type SiteNavActive = 'overview' | 'speed' | 'compare' | 'guide' | 'projects';
+export type SiteNavActive = 'overview' | 'speed' | 'compare' | 'docs';
 
 export interface SiteNavbarProps {
   active: SiteNavActive;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
+  onPrefetchDocs?: () => void;
+  onPrefetchEditor?: () => void;
   onPrefetchGuide?: () => void;
 }
 
@@ -41,8 +42,9 @@ export function SiteNavbar({
   active,
   theme,
   onToggleTheme,
-  onPrefetchEditor,
   onPrefetchProjects,
+  onPrefetchDocs,
+  onPrefetchEditor: _onPrefetchEditor,
   onPrefetchGuide,
 }: SiteNavbarProps): ReactElement {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,14 +58,13 @@ export function SiteNavbar({
       : { id: 'overview', label: 'Overview', to: '/' },
     { id: 'speed', label: 'Speed', href: isLanding ? '#speed' : '/#speed' },
     { id: 'compare', label: 'Compare', href: isLanding ? '#compare' : '/#compare' },
-    { id: 'guide', label: 'Guide', to: '/guide', prefetch: onPrefetchGuide },
-    { id: 'projects', label: 'Projects', to: '/projects', prefetch: onPrefetchProjects },
+    { id: 'docs', label: 'Docs', to: '/docs', prefetch: onPrefetchDocs ?? onPrefetchGuide },
   ];
 
   const renderDesktopItem = (item: NavItemConfig) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'relative inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      'relative inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     );
     const inner = (
@@ -112,7 +113,7 @@ export function SiteNavbar({
   const renderMobileItem = (item: NavItemConfig, index: number) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       isActive
         ? 'bg-secondary text-foreground'
         : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
@@ -201,12 +202,12 @@ export function SiteNavbar({
           </Button>
 
           <Link
-            to="/editor"
-            onPointerEnter={onPrefetchEditor}
-            onFocus={onPrefetchEditor}
+            to="/projects"
+            onPointerEnter={onPrefetchProjects}
+            onFocus={onPrefetchProjects}
             className={cn(buttonVariants({ size: 'sm' }), 'hidden sm:inline-flex')}
           >
-            <span>Open Editor</span>
+            <span>Open Projects</span>
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Link>
 
@@ -238,13 +239,13 @@ export function SiteNavbar({
 
                 <div className="mt-auto flex flex-col gap-2 border-t border-border-subtle p-4">
                   <Link
-                    to="/editor"
-                    onPointerEnter={onPrefetchEditor}
-                    onFocus={onPrefetchEditor}
+                    to="/projects"
+                    onPointerEnter={onPrefetchProjects}
+                    onFocus={onPrefetchProjects}
                     onClick={() => setMobileOpen(false)}
                     className={cn(buttonVariants(), 'w-full')}
                   >
-                    <span>Open Editor</span>
+                    <span>Open Projects</span>
                     <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
                   {links.repoUrl && (

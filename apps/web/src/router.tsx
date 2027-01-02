@@ -1,6 +1,6 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useEffect, useState } from 'react';
 
-export type AppRoutePath = '/' | '/projects' | '/editor' | '/guide';
+export type AppRoutePath = '/' | '/projects' | '/editor' | '/docs';
 
 export interface RouteState {
   projectId?: string;
@@ -20,6 +20,10 @@ type RouteListener = () => void;
 const listeners = new Set<RouteListener>();
 let popstateBound = false;
 
+function isLegacyGuidePath(pathname: string): boolean {
+  return pathname === '/guide' || pathname === '/guide/';
+}
+
 function normalizePath(pathname: string): AppRoutePath {
   if (pathname === '/editor' || pathname === '/editor/') {
     return '/editor';
@@ -27,8 +31,8 @@ function normalizePath(pathname: string): AppRoutePath {
   if (pathname === '/projects' || pathname === '/projects/') {
     return '/projects';
   }
-  if (pathname === '/guide' || pathname === '/guide/') {
-    return '/guide';
+  if (pathname === '/docs' || pathname === '/docs/' || isLegacyGuidePath(pathname)) {
+    return '/docs';
   }
   return '/';
 }
@@ -47,6 +51,9 @@ function readRouteState(raw: unknown): RouteState {
 function readCurrentRoute(): RouteSnapshot {
   if (typeof window === 'undefined') {
     return { path: '/', state: {} };
+  }
+  if (isLegacyGuidePath(window.location.pathname)) {
+    window.history.replaceState(window.history.state, '', '/docs');
   }
   return {
     path: normalizePath(window.location.pathname),
@@ -71,7 +78,7 @@ export function navigate(path: AppRoutePath, state?: RouteState, options?: Navig
   const targetPath = normalizePath(path);
   const nextState: RouteState = state?.projectId ? { projectId: state.projectId } : {};
 
-  if (options?.replace) {
+  if (options?.replace || isLegacyGuidePath(path)) {
     window.history.replaceState(nextState, '', targetPath);
   } else {
     window.history.pushState(nextState, '', targetPath);

@@ -10,6 +10,7 @@ import { AutoTypingStage } from '../src/components/AutoTypingStage';
 import { BrandWordmark } from '../src/components/BrandWordmark';
 import { RouteTransition } from '../src/components/RouteTransition';
 import { SiteNavbar } from '../src/components/SiteNavbar';
+import { type AppRoutePath, navigate, useRoute } from '../src/router';
 
 const EMOJI_REGEX = /\p{Extended_Pictographic}/u;
 const RAW_HEX_REGEX = /#[0-9a-fA-F]{3,8}\b/;
@@ -87,40 +88,41 @@ describe('BrandWordmark', () => {
 });
 
 describe('SiteNavbar', () => {
-  it('highlights the active link, prefetches routes on hover/focus, toggles theme, and opens mobile Sheet', async () => {
+  it('highlights Docs, deduplicates Projects from center nav, prefetches routes, toggles theme, and opens mobile Sheet', async () => {
     const user = userEvent.setup();
     const onToggleTheme = vi.fn();
-    const onPrefetchEditor = vi.fn();
     const onPrefetchProjects = vi.fn();
-    const onPrefetchGuide = vi.fn();
+    const onPrefetchDocs = vi.fn();
 
     const { container } = renderWithMotion(
       <SiteNavbar
-        active="guide"
+        active="docs"
         theme="dark"
         onToggleTheme={onToggleTheme}
-        onPrefetchEditor={onPrefetchEditor}
         onPrefetchProjects={onPrefetchProjects}
-        onPrefetchGuide={onPrefetchGuide}
+        onPrefetchDocs={onPrefetchDocs}
       />,
     );
 
-    const guideLink = screen.getByRole('link', { name: 'Guide' });
-    const projectsLink = screen.getByRole('link', { name: 'Projects' });
-    const editorLink = screen.getByRole('link', { name: 'Open Editor' });
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primaryNav).getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole('link', { name: 'Speed' })).toBeInTheDocument();
+    expect(within(primaryNav).getByRole('link', { name: 'Compare' })).toBeInTheDocument();
+    const docsLink = within(primaryNav).getByRole('link', { name: 'Docs' });
+    expect(docsLink).toHaveAttribute('href', '/docs');
+    expect(docsLink).toHaveAttribute('aria-current', 'page');
+    expect(docsLink).toHaveAttribute('data-active', 'true');
+    expect(within(primaryNav).queryByRole('link', { name: 'Projects' })).not.toBeInTheDocument();
 
-    expect(guideLink).toHaveAttribute('aria-current', 'page');
-    expect(guideLink).toHaveAttribute('data-active', 'true');
-    expect(projectsLink).not.toHaveAttribute('aria-current');
-    expect(editorLink).toHaveAttribute('href', '/editor');
+    const projectsCta = screen.getByRole('link', { name: 'Open Projects' });
+    expect(projectsCta).toHaveAttribute('href', '/projects');
 
-    fireEvent.pointerEnter(guideLink);
-    fireEvent.focus(projectsLink);
-    fireEvent.pointerEnter(editorLink);
+    fireEvent.pointerEnter(docsLink);
+    fireEvent.pointerEnter(projectsCta);
+    fireEvent.focus(projectsCta);
 
-    expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
-    expect(onPrefetchProjects).toHaveBeenCalledTimes(1);
-    expect(onPrefetchEditor).toHaveBeenCalledTimes(1);
+    expect(onPrefetchDocs).toHaveBeenCalledTimes(1);
+    expect(onPrefetchProjects).toHaveBeenCalledTimes(2);
 
     const themeButton = screen.getByRole('button', { name: 'Switch to light theme' });
     await user.click(themeButton);
@@ -135,14 +137,33 @@ describe('SiteNavbar', () => {
       }
     }
 
-    // Mobile Sheet menu opens with accessible SheetTitle
+    // Mobile Sheet menu opens with accessible SheetTitle and Open Projects CTA
     await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Navigation' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Projects' })).toHaveAttribute(
+    const mobileNav = within(dialog).getByRole('navigation', { name: 'Mobile' });
+    expect(within(mobileNav).getByRole('link', { name: 'Docs' })).toHaveAttribute('href', '/docs');
+    expect(within(mobileNav).queryByRole('link', { name: 'Projects' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Open Projects' })).toHaveAttribute(
       'href',
       '/projects',
     );
+  });
+
+  it('falls back to onPrefetchGuide when onPrefetchDocs is omitted', () => {
+    const onPrefetchGuide = vi.fn();
+    renderWithMotion(
+      <SiteNavbar
+        active="overview"
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        onPrefetchGuide={onPrefetchGuide}
+      />,
+    );
+
+    const docsLink = screen.getByRole('link', { name: 'Docs' });
+    fireEvent.pointerEnter(docsLink);
+    expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
   });
 
   it('hides the GitHub link when VITE_TEXYS_REPO_URL=none', () => {
@@ -165,24 +186,81 @@ describe('SiteNavbar', () => {
 });
 
 describe('RouteTransition', () => {
-  it('renders route children cleanly under LazyMotion strict', () => {
-    const { rerender } = renderWithMotion(
+  it('renders / and /docs with LazyMotion and renders /editor as a plain div without opacity animation', () => {
+    const { container, rerender } = renderWithMotion(
       <RouteTransition routeKey="/">
         <p>Home route</p>
       </RouteTransition>,
     );
     expect(screen.getByText('Home route')).toBeInTheDocument();
+    expect(container.firstElementChild?.getAttribute('style')).toContain('opacity');
 
     rerender(
       <LazyMotion features={domMax} strict>
         <MotionConfig reducedMotion="user">
-          <RouteTransition routeKey="/guide">
-            <p>Guide route</p>
+          <RouteTransition routeKey="/docs">
+            <p>Docs route</p>
           </RouteTransition>
         </MotionConfig>
       </LazyMotion>,
     );
-    expect(screen.getByText('Guide route')).toBeInTheDocument();
+    expect(screen.getByText('Docs route')).toBeInTheDocument();
+    expect(container.firstElementChild?.getAttribute('style')).toContain('opacity');
+
+    rerender(
+      <LazyMotion features={domMax} strict>
+        <MotionConfig reducedMotion="user">
+          <RouteTransition routeKey="/editor">
+            <p>Editor route</p>
+          </RouteTransition>
+        </MotionConfig>
+      </LazyMotion>,
+    );
+    expect(screen.getByText('Editor route')).toBeInTheDocument();
+    expect(container.firstElementChild?.tagName).toBe('DIV');
+    expect(container.firstElementChild?.hasAttribute('style')).toBe(false);
+  });
+});
+
+function RouterPathProbe() {
+  const route = useRoute();
+  return <span data-testid="router-path">{route.path}</span>;
+}
+
+describe('router /docs and /guide redirect', () => {
+  it('navigates to /docs and canonicalizes /guide and /guide/ to /docs via replaceState without looping', () => {
+    window.history.replaceState(null, '', '/guide');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    const pushSpy = vi.spyOn(window.history, 'pushState');
+
+    render(<RouterPathProbe />);
+    expect(screen.getByTestId('router-path')).toHaveTextContent('/docs');
+    expect(window.location.pathname).toBe('/docs');
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).toHaveBeenCalledWith(null, '', '/docs');
+    expect(pushSpy).not.toHaveBeenCalled();
+
+    replaceSpy.mockClear();
+    pushSpy.mockClear();
+
+    act(() => {
+      navigate('/docs');
+    });
+    expect(screen.getByTestId('router-path')).toHaveTextContent('/docs');
+    expect(window.location.pathname).toBe('/docs');
+    expect(pushSpy).toHaveBeenCalledWith({}, '', '/docs');
+
+    replaceSpy.mockClear();
+    pushSpy.mockClear();
+
+    act(() => {
+      navigate('/guide/' as AppRoutePath);
+    });
+    expect(screen.getByTestId('router-path')).toHaveTextContent('/docs');
+    expect(window.location.pathname).toBe('/docs');
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(replaceSpy).toHaveBeenCalledWith({}, '', '/docs');
+    expect(pushSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -297,8 +375,11 @@ describe('Public shell static guards', () => {
     /from\s+['"][^'"]*EditorPage/,
     /from\s+['"][^'"]*ProjectsPage/,
     /from\s+['"][^'"]*GuidePage/,
+    /from\s+['"][^'"]*DocsPage/,
     /from\s+['"][^'"]*EditorPane/,
     /from\s+['"][^'"]*PdfPreviewPane/,
+    /from\s+['"][^'"]*pdf-links/,
+    /from\s+['"][^'"]*latex-outline/,
     /from\s+['"]@codemirror\//,
     /from\s+['"]pdfjs-dist/,
     /from\s+['"]@texys\/engine-wasm/,
