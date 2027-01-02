@@ -47,6 +47,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { pluralize } from '@/lib/pluralize';
 import { cn } from '@/lib/utils';
 import type { ProjectFileEntry } from '../store/project-db';
 
@@ -154,12 +155,6 @@ const IMAGE_EXTENSIONS = new Set([
 ]);
 
 const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb', '.woff', '.woff2']);
-
-const enPluralRules = new Intl.PluralRules('en');
-
-function pluralize(count: number, one: string, other: string): string {
-  return enPluralRules.select(count) === 'one' ? one : other;
-}
 
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';

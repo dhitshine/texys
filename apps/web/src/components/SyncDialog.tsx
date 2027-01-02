@@ -384,7 +384,10 @@ export function SyncDialog({
           </Button>
         </DialogFooter>
 
-        <AlertDialog open={confirmDisconnectOpen} onOpenChange={setConfirmDisconnectOpen}>
+        <AlertDialog
+          open={confirmDisconnectOpen}
+          onOpenChange={(nextOpen) => setConfirmDisconnectOpen(nextOpen)}
+        >
           <AlertDialogContent
             aria-modal="true"
             initialFocus={cancelDisconnectRef}

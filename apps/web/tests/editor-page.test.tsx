@@ -1974,4 +1974,43 @@ describe('EditorPage regressions', () => {
     });
     expect(editorInput).toHaveFocus();
   });
+
+  it('renders and focuses Show file tree inside AssetPreview when collapsing the sidebar on a binary asset', async () => {
+    const user = userEvent.setup();
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const projA = storeState.projects.get('proj-a')!;
+    projA.files['figure.png'] = {
+      content: pngBytes,
+      hash: await sha256Hex(pngBytes),
+      isBinary: true,
+    };
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('treeitem', { name: /figure\.png/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('treeitem', { name: /figure\.png/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Image preview unavailable.')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Mock LaTeX editor' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Hide file tree' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show file tree' })).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Show file tree' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Hide file tree' })).toHaveFocus();
+    });
+  });
 });

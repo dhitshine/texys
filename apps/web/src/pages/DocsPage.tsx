@@ -35,7 +35,6 @@ import { Link } from '@/router';
 export interface DocsPageProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
 }
 
@@ -166,7 +165,6 @@ function isDocsSectionId(value: string): value is DocsSectionId {
 export function DocsPage({
   theme,
   onToggleTheme,
-  onPrefetchEditor,
   onPrefetchProjects,
 }: DocsPageProps): ReactElement {
   const [activeSection, setActiveSection] = useState<DocsSectionId>('get-started');
@@ -206,7 +204,6 @@ export function DocsPage({
         active="docs"
         theme={theme}
         onToggleTheme={onToggleTheme}
-        onPrefetchEditor={onPrefetchEditor}
         onPrefetchProjects={onPrefetchProjects}
       />
 

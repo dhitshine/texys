@@ -215,9 +215,7 @@ describe('router', () => {
 describe('LandingPage', () => {
   it('renders TeXys split hero, AutoTypingStage tabs, metric strip, comparison table, and self-host footer with zero emojis and strict heading hierarchy', async () => {
     const user = userEvent.setup();
-    const { container } = renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    const { container } = renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
 
     const h1 = screen.getByRole('heading', { level: 1 });
     expect(h1).toHaveTextContent('TeXys. Fast LaTeX in your browser.');
@@ -327,9 +325,7 @@ describe('LandingPage', () => {
   it('renders static wordmark and completed AutoTypingStage content when prefers-reduced-motion is active', async () => {
     stubReducedMotion(true);
     const user = userEvent.setup();
-    const { container } = renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    const { container } = renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
 
     const wordmark = container.querySelector('[data-wordmark-variant="hero"]');
     expect(wordmark).toHaveAttribute('data-wordmark-state', 'static');
@@ -438,9 +434,7 @@ describe('LandingPage', () => {
 
   it('imports a valid ZIP archive from hero, persists it to IndexedDB, and navigates to /editor with projectId', async () => {
     const user = userEvent.setup();
-    renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
 
     const fileInput = screen.getByLabelText('Import .zip file');
     const zipFile = createValidZip();
@@ -472,9 +466,7 @@ describe('LandingPage', () => {
 
   it('shows an accessible alert when importing an invalid .zip without navigating away', async () => {
     const user = userEvent.setup();
-    renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
 
     const fileInput = screen.getByLabelText('Import .zip file');
     const badZip = new File([new Uint8Array([1, 2, 3, 4])], 'corrupt.zip', {
@@ -498,7 +490,7 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
     const { container, unmount } = renderWithMotion(
-      <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
+      <LandingPage theme="light" onToggleTheme={vi.fn()} />,
     );
 
     expect(screen.getByRole('link', { name: 'View TeXys on GitHub' })).toHaveAttribute(
@@ -516,9 +508,7 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', 'none');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    renderWithMotion(
-      <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    renderWithMotion(<LandingPage theme="light" onToggleTheme={vi.fn()} />);
 
     expect(screen.queryByRole('link', { name: 'View TeXys on GitHub' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Self-Hosting Guide/i })).not.toBeInTheDocument();
@@ -529,9 +519,7 @@ describe('LandingPage', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', 'https://github.com/acme/my-texys///');
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', '');
 
-    const { unmount } = renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    const { unmount } = renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
 
     expect(screen.getByRole('link', { name: 'View TeXys on GitHub' })).toHaveAttribute(
       'href',
@@ -545,9 +533,7 @@ describe('LandingPage', () => {
     unmount();
 
     vi.stubEnv('VITE_TEXYS_SELF_HOST_URL', 'https://docs.acme.example/texys/');
-    renderWithMotion(
-      <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
-    );
+    renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
     expect(screen.getByRole('link', { name: /Self-Hosting Guide/i })).toHaveAttribute(
       'href',
       'https://docs.acme.example/texys',

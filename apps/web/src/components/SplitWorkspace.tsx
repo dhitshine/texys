@@ -86,24 +86,28 @@ export function SplitWorkspace({
     }
   }, []);
 
-  const applyWidth = useCallback(
-    (side: HandleSide, nextValue: number) => {
+  const computeMaxForSide = useCallback(
+    (side: HandleSide): number => {
       const containerWidth = containerRef.current?.clientWidth ?? 0;
       const baseMax = side === 'left' ? maxLeftWidth : maxRightWidth;
-      const minForSide = side === 'left' ? minLeftWidth : minRightWidth;
+      if (containerWidth <= 0) {
+        return baseMax;
+      }
       const oppositeWidth =
         side === 'left' ? rightWidthRef.current : leftCollapsed ? 0 : leftWidthRef.current;
       const handleCount = leftCollapsed ? 1 : 2;
-      const maxForSide =
-        containerWidth <= 0
-          ? baseMax
-          : Math.max(
-              minForSide,
-              Math.min(
-                baseMax,
-                containerWidth - oppositeWidth - minCenterWidth - HANDLE_WIDTH_PX * handleCount,
-              ),
-            );
+      const available =
+        containerWidth - oppositeWidth - minCenterWidth - HANDLE_WIDTH_PX * handleCount;
+      const minForSide = side === 'left' ? minLeftWidth : minRightWidth;
+      return Math.max(minForSide, Math.min(baseMax, available));
+    },
+    [leftCollapsed, maxLeftWidth, maxRightWidth, minCenterWidth, minLeftWidth, minRightWidth],
+  );
+
+  const applyWidth = useCallback(
+    (side: HandleSide, nextValue: number) => {
+      const minForSide = side === 'left' ? minLeftWidth : minRightWidth;
+      const maxForSide = computeMaxForSide(side);
       const clamped = clamp(Math.round(nextValue), minForSide, maxForSide);
       if (side === 'left') {
         leftWidthRef.current = clamped;
@@ -113,7 +117,7 @@ export function SplitWorkspace({
         setRightWidth(clamped);
       }
     },
-    [leftCollapsed, maxLeftWidth, maxRightWidth, minCenterWidth, minLeftWidth, minRightWidth],
+    [computeMaxForSide, minLeftWidth, minRightWidth],
   );
 
   // Re-clamp pane widths whenever container resizes or sidebar collapse toggles.
@@ -189,20 +193,6 @@ export function SplitWorkspace({
       }
     };
   }, []);
-
-  function computeMaxForSide(side: HandleSide): number {
-    const baseMax = side === 'left' ? maxLeftWidth : maxRightWidth;
-    const containerWidth = containerRef.current?.clientWidth ?? 0;
-    if (containerWidth <= 0) {
-      return baseMax;
-    }
-    const oppositeWidth = side === 'left' ? rightWidth : leftCollapsed ? 0 : leftWidth;
-    const handleCount = leftCollapsed ? 1 : 2;
-    const available =
-      containerWidth - oppositeWidth - minCenterWidth - HANDLE_WIDTH_PX * handleCount;
-    const minForSide = side === 'left' ? minLeftWidth : minRightWidth;
-    return Math.max(minForSide, Math.min(baseMax, available));
-  }
 
   function handlePointerDown(side: HandleSide, event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;

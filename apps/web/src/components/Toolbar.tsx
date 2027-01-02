@@ -87,6 +87,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { pluralize } from '@/lib/pluralize';
 import { cn } from '@/lib/utils';
 import { resolveTeXysLinks } from '../config/links';
 import type { CompileSchedulerStatus } from '../services/compile-scheduler';
@@ -143,12 +144,6 @@ const ENGINE_OPTIONS: Array<{ value: TexEngine; label: string }> = [
   { value: 'pdflatex', label: 'pdfLaTeX' },
   { value: 'xelatex', label: 'XeLaTeX' },
 ];
-
-const enPluralRules = new Intl.PluralRules('en');
-
-function pluralize(count: number, one: string, other: string): string {
-  return enPluralRules.select(count) === 'one' ? one : other;
-}
 
 function buildTelemetrySummary(
   status: CompileSchedulerStatus,

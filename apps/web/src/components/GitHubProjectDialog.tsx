@@ -48,6 +48,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { pluralizeCount } from '@/lib/pluralize';
 import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
@@ -121,12 +122,6 @@ type ActiveTab = 'repository' | 'connection';
 type PendingAction =
   'link' | 'unlink' | 'pull' | 'push' | 'refresh' | 'createBranch' | 'switchBranch' | null;
 
-const EN_PLURAL_RULES = new Intl.PluralRules('en');
-
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${EN_PLURAL_RULES.select(count) === 'one' ? singular : plural}`;
-}
-
 function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
   return (
     (error instanceof GitHubApiError && error.code === 'not_found') ||
@@ -141,7 +136,7 @@ function formatPullSummary(result: GitHubPullResult): string {
   if (result.deletedLocal.length > 0) parts.push(`${result.deletedLocal.length} deleted`);
   if (result.conflictCopies.length > 0) {
     parts.push(
-      `${pluralize(result.conflictCopies.length, 'conflict copy', 'conflict copies')} created`,
+      `${pluralizeCount(result.conflictCopies.length, 'conflict copy', 'conflict copies')} created`,
     );
   }
   if (parts.length === 0) return 'Pull complete.';
@@ -1296,7 +1291,7 @@ export function GitHubProjectDialog({
                         variant="secondary"
                         className="font-mono text-[11px] font-medium tabular-nums"
                       >
-                        {pluralize(localDiff.dirtyCount, 'change', 'changes')}
+                        {pluralizeCount(localDiff.dirtyCount, 'change', 'changes')}
                       </Badge>
                     )}
                   </div>
@@ -1344,7 +1339,7 @@ export function GitHubProjectDialog({
                       <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                         <p className="font-medium">
                           Skipped{' '}
-                          {pluralize(
+                          {pluralizeCount(
                             localDiff.skippedLocalFiles.length,
                             'large or externally linked file',
                             'large or externally linked files',
@@ -1608,8 +1603,8 @@ export function GitHubProjectDialog({
                     <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                       <p className="font-medium">
-                        Skipped {pluralize(skippedWarnings.length, 'file', 'files')} (LFS pointer or
-                        &gt; 10 MB):
+                        Skipped {pluralizeCount(skippedWarnings.length, 'file', 'files')} (LFS
+                        pointer or &gt; 10 MB):
                       </p>
                       <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
                         {skippedWarnings.map((entry) => (

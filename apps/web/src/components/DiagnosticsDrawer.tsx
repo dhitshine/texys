@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Item, ItemGroup } from '@/components/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { pluralize } from '@/lib/pluralize';
 
 export interface DiagnosticsDrawerProps {
   diagnostics: Diagnostic[];
@@ -47,11 +48,6 @@ type DrawerTabId = 'problems' | 'logs' | 'cache';
 
 const MAX_LOG_LINES = 5000;
 const TAB_SPRING = { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.7 };
-const EN_PLURAL_RULES = new Intl.PluralRules('en');
-
-function pluralize(count: number, one: string, other: string): string {
-  return EN_PLURAL_RULES.select(count) === 'one' ? one : other;
-}
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';

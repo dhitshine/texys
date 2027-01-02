@@ -272,12 +272,6 @@ export function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  const handlePrefetchEditor = useCallback(() => {
-    void loadEditorPage().catch(() => {
-      // Prefetch is opportunistic; route load will retry if needed.
-    });
-  }, []);
-
   const handlePrefetchProjects = useCallback(() => {
     void loadProjectsPage().catch(() => {
       // Prefetch is opportunistic; route load will retry if needed.
@@ -344,7 +338,6 @@ export function App() {
           <DocsPage
             theme={theme}
             onToggleTheme={handleToggleTheme}
-            onPrefetchEditor={handlePrefetchEditor}
             onPrefetchProjects={handlePrefetchProjects}
           />
         </Suspense>
@@ -355,7 +348,6 @@ export function App() {
       <LandingPage
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onPrefetchEditor={handlePrefetchEditor}
         onPrefetchProjects={handlePrefetchProjects}
         onPrefetchDocs={handlePrefetchDocs}
       />

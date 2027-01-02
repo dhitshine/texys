@@ -23,7 +23,6 @@ export interface SiteNavbarProps {
   onToggleTheme: () => void;
   onPrefetchProjects?: () => void;
   onPrefetchDocs?: () => void;
-  onPrefetchEditor?: () => void;
   onPrefetchGuide?: () => void;
 }
 
@@ -44,7 +43,6 @@ export function SiteNavbar({
   onToggleTheme,
   onPrefetchProjects,
   onPrefetchDocs,
-  onPrefetchEditor: _onPrefetchEditor,
   onPrefetchGuide,
 }: SiteNavbarProps): ReactElement {
   const [mobileOpen, setMobileOpen] = useState(false);

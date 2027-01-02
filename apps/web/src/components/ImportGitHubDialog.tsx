@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { pluralizeCount } from '@/lib/pluralize';
 import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
@@ -80,12 +81,6 @@ export interface ImportGitHubDialogProps {
 }
 
 type ActiveTab = 'import' | 'connection';
-
-const EN_PLURAL_RULES = new Intl.PluralRules('en');
-
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${EN_PLURAL_RULES.select(count) === 'one' ? singular : plural}`;
-}
 
 function extractMissingBasePath(error: unknown): string | null {
   const message = error instanceof Error ? error.message : String(error);
@@ -474,7 +469,7 @@ export function ImportGitHubDialog({
           : createIfMissingBasePath && result?.binding.basePath
             ? `Created starter project in "${result.binding.basePath}". Open it and push to create the folder on GitHub.`
             : warned.length > 0
-              ? `Imported with ${pluralize(warned.length, 'skipped file', 'skipped files')}.`
+              ? `Imported with ${pluralizeCount(warned.length, 'skipped file', 'skipped files')}.`
               : 'Repository imported.',
       );
     } catch (error) {
@@ -896,7 +891,7 @@ export function ImportGitHubDialog({
                 <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                   <p className="font-medium">
                     Skipped{' '}
-                    {pluralize(
+                    {pluralizeCount(
                       skippedWarnings.length,
                       'large or externally linked file',
                       'large or externally linked files',

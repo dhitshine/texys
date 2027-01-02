@@ -20,6 +20,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { pluralize } from '@/lib/pluralize';
 import { AssetPreview } from '../components/AssetPreview';
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer';
 import { EditorCommandPalette } from '../components/EditorCommandPalette';
@@ -98,11 +99,6 @@ const BINARY_UPLOAD_EXTENSIONS = new Set([
 ]);
 
 const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
-const enPluralRules = new Intl.PluralRules('en');
-
-function pluralize(count: number, one: string, other: string): string {
-  return enPluralRules.select(count) === 'one' ? one : other;
-}
 
 const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'texys-sidebar-collapsed';
@@ -1811,7 +1807,16 @@ function EditorWorkspace({
       <h1 className="sr-only">{activeProject.meta.name}, TeXys editor</h1>
       {activePath && activeEntry?.isBinary && activeEntry.content instanceof Uint8Array ? (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <AssetPreview path={activePath} content={activeEntry.content} />
+          <AssetPreview
+            path={activePath}
+            content={activeEntry.content}
+            sidebarCollapsed={sidebarCollapsed}
+            onShowSidebar={() => {
+              pendingSidebarFocusRef.current = 'hide';
+              setSidebarCollapsed(false);
+            }}
+            showSidebarButtonRef={showSidebarButtonRef}
+          />
         </div>
       ) : (
         <EditorPane

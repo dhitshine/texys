@@ -5,16 +5,20 @@ import {
   File,
   FileImage,
   FilePdf,
+  SidebarSimple,
   TextAa,
   WarningCircle,
 } from '@phosphor-icons/react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 
 export interface AssetPreviewProps {
   path: string;
   content: Uint8Array;
+  sidebarCollapsed?: boolean;
+  onShowSidebar?: () => void;
+  showSidebarButtonRef?: Ref<HTMLButtonElement>;
 }
 
 type AssetKind = 'image' | 'pdf' | 'font' | 'binary';
@@ -87,7 +91,13 @@ function renderKindIcon(kind: AssetKind) {
   }
 }
 
-export function AssetPreview({ path, content }: AssetPreviewProps) {
+export function AssetPreview({
+  path,
+  content,
+  sidebarCollapsed,
+  onShowSidebar,
+  showSidebarButtonRef,
+}: AssetPreviewProps) {
   const { dir, fileName, baseName, ext } = useMemo(() => getPathParts(path), [path]);
   const kind = getAssetKind(ext);
   const mimeType = getMimeType(ext);
@@ -215,6 +225,20 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-card px-3">
         <div className="flex min-w-0 items-center gap-2">
+          {sidebarCollapsed && onShowSidebar && (
+            <Button
+              ref={showSidebarButtonRef}
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={onShowSidebar}
+              aria-label="Show file tree"
+              title="Show file tree, Ctrl/Cmd+B"
+              className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <SidebarSimple size={15} aria-hidden="true" />
+            </Button>
+          )}
           {renderKindIcon(kind)}
           <span className="truncate font-mono text-xs font-medium text-foreground">{path}</span>
         </div>
@@ -254,7 +278,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 <img
                   src={objectUrl}
                   alt={fileName}
-                  className="max-h-[70dvh] max-w-full rounded-sm object-contain outline -outline-offset-1 outline-black/10 dark:outline-white/10"
+                  className="max-h-[70dvh] max-w-full rounded-sm object-contain outline -outline-offset-1 outline-border-subtle"
                 />
               </div>
             ) : (

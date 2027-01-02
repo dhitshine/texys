@@ -19,11 +19,13 @@ async function selectComboboxOption(page: Page, label: string, optionName: strin
   await expect(trigger).toContainText(optionName);
 }
 
-function parseCompileMs(telemetryText: string): number {
+function parseCompileMs(telemetryText: string, title = ''): number {
   const match =
-    /Compiled in (\d+) ms/.exec(telemetryText) ?? /Up to date \((\d+) ms\)/.exec(telemetryText);
+    /Built in (\d+) ms/.exec(telemetryText) ?? /No changes since last build, (\d+) ms/.exec(title);
   if (!match) {
-    throw new Error(`Could not parse compile duration from telemetry: "${telemetryText}"`);
+    throw new Error(
+      `Could not parse compile duration from telemetry: "${telemetryText}" (title: "${title}")`,
+    );
   }
   return Number.parseInt(match[1], 10);
 }
@@ -48,16 +50,19 @@ async function waitForCompileSuccess(
   ms: number;
 }> {
   const telemetry = page.locator('header [role="status"]');
-  await expect(telemetry).toHaveText(/^(?:Compiled in \d+ ms|Up to date \(\d+ ms\))/, {
-    timeout,
-  });
+  await expect(telemetry).toHaveText(
+    /^(?:Built in \d+ ms(?:, (?:setup saved|full build|\d+ pass(?:es)?))?|Up to date)$/,
+    {
+      timeout,
+    },
+  );
   await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible({
     timeout: 30_000,
   });
 
   const text = (await telemetry.textContent())?.trim() ?? '';
   const title = (await telemetry.getAttribute('title')) ?? '';
-  return { text, title, ms: parseCompileMs(text) };
+  return { text, title, ms: parseCompileMs(text, title) };
 }
 
 async function waitForFormatCacheWarm(page: Page, timeout = 60_000): Promise<void> {
@@ -189,9 +194,12 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
 
-    await page.locator('[data-slot="empty"]').getByRole('button', { name: 'New project' }).click();
+    await page
+      .locator('[data-slot="empty"]')
+      .getByRole('button', { name: 'Create project' })
+      .click();
     await page.getByLabel('Project name').fill('Landing Flow Paper');
-    await page.getByRole('button', { name: 'Create & Open' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click();
 
     await expect(page).toHaveURL(/\/editor$/);
     await expect(page.getByRole('combobox', { name: 'Active project' })).toContainText(
@@ -252,12 +260,13 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.keyboard.insertText('\nBenchmark verification edit for cached format reuse.\n');
 
     const telemetry = page.locator('header [role="status"]');
-    await expect(telemetry).toContainText(/using cached format/i, { timeout: 60_000 });
-    await expect(telemetry).toHaveAttribute('title', /L1 RAM format cache/i);
+    await expect(telemetry).toHaveAttribute('title', /Fast rebuild/i, { timeout: 60_000 });
+    await expect(telemetry).toHaveText(/^Built in \d+ ms$/);
     await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible();
 
     const warmText = (await telemetry.textContent())?.trim() ?? '';
-    const warmMs = parseCompileMs(warmText);
+    const warmTitle = (await telemetry.getAttribute('title')) ?? '';
+    const warmMs = parseCompileMs(warmText, warmTitle);
     const speedup = warmMs > 0 ? (cold.ms / warmMs).toFixed(2) : 'inf';
     console.log(`[benchmark] cold=${cold.ms}ms warm=${warmMs}ms speedup=${speedup}x`);
 
@@ -426,7 +435,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       'zip-sample',
     );
     await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
-    await expect(page.getByRole('combobox', { name: 'Main TeX file' })).toContainText('main.tex');
+    await expect(page.getByRole('combobox', { name: 'Main file' })).toContainText('main.tex');
 
     await expect(page.getByRole('treeitem', { name: 'main.tex' })).toBeVisible();
     await expect(page.getByRole('treeitem', { name: 'intro.tex' })).toBeVisible();
@@ -546,9 +555,12 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await expect(page).toHaveURL(/\/projects$/);
     await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
 
-    await page.locator('[data-slot="empty"]').getByRole('button', { name: 'New project' }).click();
+    await page
+      .locator('[data-slot="empty"]')
+      .getByRole('button', { name: 'Create project' })
+      .click();
     await page.getByLabel('Project name').fill('Warmup Flow Paper');
-    await page.getByRole('button', { name: 'Create & Open' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click();
 
     await expect(page).toHaveURL(/\/editor$/);
     await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();

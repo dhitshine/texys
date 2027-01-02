@@ -33,7 +33,6 @@ import { Link, navigate } from '@/router';
 export interface LandingPageProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
   onPrefetchDocs?: () => void;
   onPrefetchGuide?: () => void;
@@ -233,7 +232,6 @@ async function readFileBytes(file: File): Promise<Uint8Array> {
 export function LandingPage({
   theme,
   onToggleTheme,
-  onPrefetchEditor: _onPrefetchEditor,
   onPrefetchProjects,
   onPrefetchDocs,
   onPrefetchGuide,

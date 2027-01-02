@@ -53,7 +53,11 @@ function readCurrentRoute(): RouteSnapshot {
     return { path: '/', state: {} };
   }
   if (isLegacyGuidePath(window.location.pathname)) {
-    window.history.replaceState(window.history.state, '', '/docs');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `/docs${window.location.search}${window.location.hash}`,
+    );
   }
   return {
     path: normalizePath(window.location.pathname),

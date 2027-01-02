@@ -265,6 +265,18 @@ describe('router /docs and /guide redirect', () => {
     expect(replaceSpy).toHaveBeenCalledWith({}, '', '/docs');
     expect(pushSpy).not.toHaveBeenCalled();
   });
+
+  it('preserves query string and hash when redirecting /guide to /docs', () => {
+    window.history.replaceState(null, '', '/guide?from=nav#self-host');
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+
+    render(<RouterPathProbe />);
+    expect(screen.getByTestId('router-path')).toHaveTextContent('/docs');
+    expect(window.location.pathname).toBe('/docs');
+    expect(window.location.search).toBe('?from=nav');
+    expect(window.location.hash).toBe('#self-host');
+    expect(replaceSpy).toHaveBeenCalledWith(null, '', '/docs?from=nav#self-host');
+  });
 });
 
 describe('AutoTypingStage', () => {

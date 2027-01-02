@@ -139,6 +139,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { pluralizeCount } from '@/lib/pluralize';
 import { BrandWordmark } from '../components/BrandWordmark';
 import { GitHubConnectionForm } from '../components/GitHubConnectionForm';
 import { type GitHubTargetInput, ImportGitHubDialog } from '../components/ImportGitHubDialog';
@@ -200,12 +201,6 @@ const DISABLED_SYNC_SNAPSHOT: SyncSnapshot = {
   conflictCount: 0,
 };
 
-const EN_PLURAL_RULES = new Intl.PluralRules('en');
-
-function pluralize(count: number, singular: string, plural: string): string {
-  return `${count} ${EN_PLURAL_RULES.select(count) === 'one' ? singular : plural}`;
-}
-
 const SORT_OPTIONS: ReadonlyArray<{ value: DashboardSort; label: string }> = [
   { value: 'updated-desc', label: 'Recently updated' },
   { value: 'name-asc', label: 'Name, A to Z' },
@@ -262,7 +257,7 @@ function syncBadgePresentation(
       };
     case 'conflict':
       return {
-        label: pluralize(conflictCount, 'conflict', 'conflicts'),
+        label: pluralizeCount(conflictCount, 'conflict', 'conflicts'),
         variant: 'outline',
         className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
       };
@@ -293,7 +288,7 @@ function githubBadgePresentation(item: ProjectDashboardItem): {
   }
   if (item.syncState === 'conflict') {
     return {
-      label: `GitHub, ${pluralize(item.conflictFiles.length, 'conflict', 'conflicts')}`,
+      label: `GitHub, ${pluralizeCount(item.conflictFiles.length, 'conflict', 'conflicts')}`,
       variant: 'outline',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
@@ -598,13 +593,13 @@ function ProjectsDashboard({
 
           if (summary.errors.length > 0) {
             showToast({
-              message: `${pluralize(summary.errors.length, 'sync error', 'sync errors')}. Open WebDAV sync settings to check your connection.`,
+              message: `${pluralizeCount(summary.errors.length, 'sync error', 'sync errors')}. Open WebDAV sync settings to check your connection.`,
               variant: 'error',
             });
           } else {
             const conflictText =
               summary.conflictCount > 0
-                ? `, ${pluralize(summary.conflictCount, 'conflict', 'conflicts')}`
+                ? `, ${pluralizeCount(summary.conflictCount, 'conflict', 'conflicts')}`
                 : '';
             showToast({
               message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
@@ -1663,7 +1658,7 @@ function ProjectsDashboard({
                   Projects
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-                  {pluralize(summaryCounts.total, 'project', 'projects')}
+                  {pluralizeCount(summaryCounts.total, 'project', 'projects')}
                   {account
                     ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending`
                     : ''}
@@ -1671,10 +1666,10 @@ function ProjectsDashboard({
                     ? ` · ${summaryCounts.githubBound} GitHub bound`
                     : ''}
                   {summaryCounts.conflicts > 0
-                    ? ` · ${pluralize(summaryCounts.conflicts, 'conflict', 'conflicts')}`
+                    ? ` · ${pluralizeCount(summaryCounts.conflicts, 'conflict', 'conflicts')}`
                     : ''}
                   {summaryCounts.errors > 0
-                    ? ` · ${pluralize(summaryCounts.errors, 'error', 'errors')}`
+                    ? ` · ${pluralizeCount(summaryCounts.errors, 'error', 'errors')}`
                     : ''}
                   {latestSyncedAt ? ` · Last synced ${formatTimestamp(latestSyncedAt)}` : ''}
                 </p>
@@ -1710,13 +1705,13 @@ function ProjectsDashboard({
                   <span className="tabular-nums">
                     {[
                       summaryCounts.errors > 0
-                        ? pluralize(summaryCounts.errors, 'sync error', 'sync errors')
+                        ? pluralizeCount(summaryCounts.errors, 'sync error', 'sync errors')
                         : null,
                       summaryCounts.conflicts > 0
-                        ? `${pluralize(summaryCounts.conflicts, 'project', 'projects')} with conflict copies`
+                        ? `${pluralizeCount(summaryCounts.conflicts, 'project', 'projects')} with conflict copies`
                         : null,
                       remoteAheadCount > 0
-                        ? `${pluralize(remoteAheadCount, 'GitHub repo', 'GitHub repos')} with new updates`
+                        ? `${pluralizeCount(remoteAheadCount, 'GitHub repo', 'GitHub repos')} with new updates`
                         : null,
                     ]
                       .filter(Boolean)
@@ -1924,7 +1919,7 @@ function ProjectsDashboard({
                             <span className="truncate">{item.meta.mainFile}</span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
-                              {pluralize(item.fileCount, 'file', 'files')}
+                              {pluralizeCount(item.fileCount, 'file', 'files')}
                             </span>
                           </div>
 
@@ -2028,7 +2023,7 @@ function ProjectsDashboard({
                             <span>{item.meta.mainFile}</span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
-                              {pluralize(item.fileCount, 'file', 'files')}
+                              {pluralizeCount(item.fileCount, 'file', 'files')}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">

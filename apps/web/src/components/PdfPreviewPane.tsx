@@ -122,6 +122,51 @@ const NAMED_ACTION_LABELS: Record<PdfNamedAction, string> = {
   LastPage: 'Last page',
 };
 
+function getPdfLinkAnchorProps(
+  link: PdfLinkItem,
+  onDestinationClick: (dest: string | unknown[]) => void,
+  onNamedActionClick: (action: PdfNamedAction) => void,
+): {
+  label: string;
+  href: string;
+  target: '_blank' | undefined;
+  rel: string | undefined;
+  onClick: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+} {
+  switch (link.kind) {
+    case 'external':
+      return {
+        label: link.title ?? link.url,
+        href: link.url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        onClick: undefined,
+      };
+    case 'destination':
+      return {
+        label: link.title ?? 'Jump to destination',
+        href: `#pdf-dest-${encodeURIComponent(link.id)}`,
+        target: undefined,
+        rel: undefined,
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onDestinationClick(link.dest);
+        },
+      };
+    case 'action':
+      return {
+        label: link.title ?? NAMED_ACTION_LABELS[link.action],
+        href: `#pdf-action-${link.action}`,
+        target: undefined,
+        rel: undefined,
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onNamedActionClick(link.action);
+        },
+      };
+  }
+}
+
 interface ZoomAnchor {
   prevScale: number;
   targetScale: number;
@@ -744,22 +789,27 @@ export function PdfPreviewPane({
   const applyAnchoredZoom = useCallback((nextScale: number, clientX?: number, clientY?: number) => {
     const clamped = Math.round(clampScale(nextScale) * 1000) / 1000;
     const container = scrollContainerRef.current;
-    if (container && pagesCountRef.current > 0) {
-      const rect = container.getBoundingClientRect();
-      const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
-      const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
-      const existing = pendingZoomAnchorRef.current;
-      pendingZoomAnchorRef.current = existing
-        ? { ...existing, targetScale: clamped, cursorOffsetX, cursorOffsetY }
-        : {
-            prevScale: effectiveScaleRef.current,
-            targetScale: clamped,
-            cursorOffsetX,
-            cursorOffsetY,
-            contentX: container.scrollLeft + cursorOffsetX,
-            contentY: container.scrollTop + cursorOffsetY,
-          };
+    const existing = pendingZoomAnchorRef.current;
+    const anchorPrevScale = existing ? existing.prevScale : effectiveScaleRef.current;
+    if (!container || pagesCountRef.current <= 0 || clamped === anchorPrevScale) {
+      pendingZoomAnchorRef.current = null;
+      setZoomMode('custom');
+      setCustomScale(clamped);
+      return;
     }
+    const rect = container.getBoundingClientRect();
+    const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
+    const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
+    pendingZoomAnchorRef.current = existing
+      ? { ...existing, targetScale: clamped, cursorOffsetX, cursorOffsetY }
+      : {
+          prevScale: effectiveScaleRef.current,
+          targetScale: clamped,
+          cursorOffsetX,
+          cursorOffsetY,
+          contentX: container.scrollLeft + cursorOffsetX,
+          contentY: container.scrollTop + cursorOffsetY,
+        };
     setZoomMode('custom');
     setCustomScale(clamped);
   }, []);
@@ -1677,60 +1727,27 @@ export function PdfPreviewPane({
                           };
                           const key = `${link.id}-${rectIndex}`;
                           const isContinuationRect = rectIndex > 0;
-                          const isExternal = link.kind === 'external';
-                          const isDestination = link.kind === 'destination';
-                          const label = isExternal
-                            ? (link.title ?? link.url)
-                            : isDestination
-                              ? (link.title ?? 'Jump to destination')
-                              : (link.title ?? NAMED_ACTION_LABELS[link.action]);
-                          const href = isExternal
-                            ? link.url
-                            : isDestination
-                              ? `#pdf-dest-${encodeURIComponent(link.id)}`
-                              : `#pdf-action-${link.action}`;
-                          const onClick = isExternal
-                            ? undefined
-                            : isDestination
-                              ? (event: MouseEvent<HTMLAnchorElement>) => {
-                                  event.preventDefault();
-                                  void handleInternalDestinationClick(link.dest);
-                                }
-                              : (event: MouseEvent<HTMLAnchorElement>) => {
-                                  event.preventDefault();
-                                  handleNamedActionClick(link.action);
-                                };
-                          if (isContinuationRect) {
-                            return (
-                              // biome-ignore lint/a11y/useAnchorContent: continuation hitbox for wrapped PDF link; primary rect carries accessible label and tab stop
-                              <a
-                                key={key}
-                                href={href}
-                                target={isExternal ? '_blank' : undefined}
-                                rel={isExternal ? 'noopener noreferrer' : undefined}
-                                title={label}
-                                tabIndex={-1}
-                                aria-hidden="true"
-                                style={rectStyle}
-                                className="pdf-link-box"
-                                onClick={onClick}
-                                onDoubleClick={(event) => event.stopPropagation()}
-                              />
-                            );
-                          }
+                          const { label, href, target, rel, onClick } = getPdfLinkAnchorProps(
+                            link,
+                            (dest) => {
+                              void handleInternalDestinationClick(dest);
+                            },
+                            handleNamedActionClick,
+                          );
                           return (
                             <a
                               key={key}
                               href={href}
-                              target={isExternal ? '_blank' : undefined}
-                              rel={isExternal ? 'noopener noreferrer' : undefined}
+                              target={target}
+                              rel={rel}
                               title={label}
+                              {...(isContinuationRect ? { tabIndex: -1, 'aria-hidden': true } : {})}
                               style={rectStyle}
                               className="pdf-link-box"
                               onClick={onClick}
                               onDoubleClick={(event) => event.stopPropagation()}
                             >
-                              <span className="sr-only">{label}</span>
+                              {!isContinuationRect && <span className="sr-only">{label}</span>}
                             </a>
                           );
                         }),
