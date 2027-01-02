@@ -378,6 +378,105 @@ describe('LandingPage', () => {
     expect(onPrefetchDocs).toHaveBeenCalledTimes(2);
   });
 
+  it('enables smooth anchor scrolling in index.css and updates the active navbar pill cleanly across scroll directions', () => {
+    const indexCss = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    expect(indexCss).toMatch(/html\s*\{[^}]*scroll-behavior:\s*smooth;/);
+
+    const observers: Array<{
+      callback: IntersectionObserverCallback;
+      options?: IntersectionObserverInit;
+      targets: Set<Element>;
+    }> = [];
+    const originalIo = globalThis.IntersectionObserver;
+
+    class MockIntersectionObserver {
+      private record: (typeof observers)[number];
+
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        this.record = { callback, options, targets: new Set() };
+        observers.push(this.record);
+      }
+
+      observe(target: Element) {
+        this.record.targets.add(target);
+      }
+
+      unobserve(target: Element) {
+        this.record.targets.delete(target);
+      }
+
+      disconnect() {
+        this.record.targets.clear();
+      }
+    }
+
+    globalThis.IntersectionObserver =
+      MockIntersectionObserver as unknown as typeof IntersectionObserver;
+
+    try {
+      const { container } = renderWithMotion(<LandingPage theme="dark" onToggleTheme={vi.fn()} />);
+      const navObserver = observers.find((obs) =>
+        Array.from(obs.targets).some((el) => el.id === 'compare'),
+      );
+      expect(navObserver).toBeDefined();
+      expect(navObserver?.options?.threshold).toBe(0);
+
+      const overview = container.querySelector('#overview')!;
+      const speed = container.querySelector('#speed')!;
+      const compare = container.querySelector('#compare')!;
+      const nav = screen.getByRole('navigation', { name: 'Primary' });
+
+      const emit = (items: Array<{ target: Element; isIntersecting: boolean }>) => {
+        act(() => {
+          navObserver!.callback(
+            items.map(
+              (item) =>
+                ({
+                  target: item.target,
+                  isIntersecting: item.isIntersecting,
+                  intersectionRatio: item.isIntersecting ? 0.05 : 0,
+                }) as IntersectionObserverEntry,
+            ),
+            {} as IntersectionObserver,
+          );
+        });
+      };
+
+      emit([
+        { target: overview, isIntersecting: true },
+        { target: speed, isIntersecting: true },
+      ]);
+      expect(within(nav).getByRole('link', { name: 'Speed' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+
+      // Scrolling back up so #speed leaves while #overview stays in the band restores Overview.
+      emit([{ target: speed, isIntersecting: false }]);
+      expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+
+      // Tall #compare section triggers even when intersectionRatio is below 0.1.
+      emit([
+        { target: overview, isIntersecting: false },
+        { target: compare, isIntersecting: true },
+      ]);
+      expect(within(nav).getByRole('link', { name: 'Compare' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    } finally {
+      if (originalIo) {
+        globalThis.IntersectionObserver = originalIo;
+      } else {
+        delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver })
+          .IntersectionObserver;
+      }
+    }
+  });
+
   it('toggles dark/light theme via App, defaults to dark on theme v3, and persists to localStorage', async () => {
     const user = userEvent.setup();
     render(<App />);

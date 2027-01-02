@@ -79,6 +79,7 @@ function ensurePopstateListener(): void {
 
 export function navigate(path: AppRoutePath, state?: RouteState, options?: NavigateOptions): void {
   if (typeof window === 'undefined') return;
+  const currentPath = normalizePath(window.location.pathname);
   const targetPath = normalizePath(path);
   const nextState: RouteState = state?.projectId ? { projectId: state.projectId } : {};
 
@@ -86,6 +87,11 @@ export function navigate(path: AppRoutePath, state?: RouteState, options?: Navig
     window.history.replaceState(nextState, '', targetPath);
   } else {
     window.history.pushState(nextState, '', targetPath);
+  }
+
+  if (targetPath !== currentPath) {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   }
 
   notifyListeners();

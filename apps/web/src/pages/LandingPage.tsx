@@ -273,19 +273,24 @@ export function LandingPage({
       .filter((el): el is HTMLElement => el !== null);
     if (elements.length === 0) return;
 
+    const intersecting = new Set<'overview' | 'speed' | 'compare'>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        const topEntry = visible[0];
-        if (!topEntry) return;
-        const id = topEntry.target.id;
-        if (id === 'overview' || id === 'speed' || id === 'compare') {
-          setActiveNav(id);
+        for (const entry of entries) {
+          const id = entry.target.id;
+          if (id !== 'overview' && id !== 'speed' && id !== 'compare') continue;
+          if (entry.isIntersecting) {
+            intersecting.add(id);
+          } else {
+            intersecting.delete(id);
+          }
+        }
+        const activeId = [...sectionIds].reverse().find((id) => intersecting.has(id));
+        if (activeId) {
+          setActiveNav(activeId);
         }
       },
-      { rootMargin: '-25% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] },
+      { rootMargin: '-15% 0px -65% 0px', threshold: 0 },
     );
 
     for (const el of elements) {
@@ -534,7 +539,7 @@ export function LandingPage({
                       <m.div
                         initial={false}
                         animate={{ scaleX: barsVisible ? 0.025 : 0 }}
-                        transition={{ duration: 0.72, delay: 0.14, ease: EASE_OUT }}
+                        transition={{ duration: 0.72, delay: 0.16, ease: EASE_OUT }}
                         className="h-full w-full origin-left rounded-full bg-success rtl:origin-right"
                       />
                     </div>
@@ -576,7 +581,7 @@ export function LandingPage({
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
-                Why writers switch to TeXys
+                How TeXys compares
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
                 Compare TeXys with Overleaf Free and a desktop LaTeX install.

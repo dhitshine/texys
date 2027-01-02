@@ -1,6 +1,6 @@
 import { ArrowRight, GithubLogo, List, Moon, Sun } from '@phosphor-icons/react';
 import { m } from 'motion/react';
-import { type ReactElement, useState } from 'react';
+import { type MouseEvent, type ReactElement, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -49,6 +49,29 @@ export function SiteNavbar({
   const links = resolveTeXysLinks();
   const isLanding = active === 'overview' || active === 'speed' || active === 'compare';
   const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+
+  function handleBrandClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !isLanding
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof window === 'undefined') return;
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', '/');
+    }
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+  }
 
   const navItems: NavItemConfig[] = [
     isLanding
@@ -122,9 +145,9 @@ export function SiteNavbar({
     return (
       <m.div
         key={item.id}
-        initial={{ opacity: 0, x: 10 }}
+        initial={{ opacity: 0, x: 8 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.2, delay: index * 0.035, ease: ITEM_EASE }}
+        transition={{ duration: 0.25, delay: index * 0.04, ease: ITEM_EASE }}
       >
         {item.to ? (
           <Link
@@ -165,6 +188,7 @@ export function SiteNavbar({
         <Link
           to="/"
           aria-label="TeXys home"
+          onClick={handleBrandClick}
           className="inline-flex shrink-0 items-center rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <BrandWordmark variant="navbar" />

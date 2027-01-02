@@ -179,17 +179,26 @@ export function DocsPage({
     );
     if (elements.length === 0) return;
 
+    const intersecting = new Set<DocsSectionId>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        const topEntry = visible[0];
-        if (topEntry && isDocsSectionId(topEntry.target.id)) {
-          setActiveSection(topEntry.target.id);
+        for (const entry of entries) {
+          const id = entry.target.id;
+          if (!isDocsSectionId(id)) continue;
+          if (entry.isIntersecting) {
+            intersecting.add(id);
+          } else {
+            intersecting.delete(id);
+          }
+        }
+        const activeId = [...DOCS_SECTIONS]
+          .reverse()
+          .find((section) => intersecting.has(section.id))?.id;
+        if (activeId) {
+          setActiveSection(activeId);
         }
       },
-      { rootMargin: '-20% 0px -65% 0px', threshold: [0.05, 0.25] },
+      { rootMargin: '-15% 0px -65% 0px', threshold: 0 },
     );
 
     for (const el of elements) {

@@ -169,6 +169,21 @@ describe('SiteNavbar', () => {
     expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
   });
 
+  it('scrolls smoothly back to the hero and clears URL hash when clicking TeXys home on landing', async () => {
+    const user = userEvent.setup();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/#compare');
+
+    renderWithMotion(<SiteNavbar active="compare" theme="dark" onToggleTheme={vi.fn()} />);
+
+    await user.click(screen.getByRole('link', { name: 'TeXys home' }));
+
+    expect(window.location.hash).toBe('');
+    expect(window.location.pathname).toBe('/');
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    scrollToSpy.mockRestore();
+  });
+
   it('hides the GitHub link when VITE_TEXYS_REPO_URL=none', () => {
     vi.stubEnv('VITE_TEXYS_REPO_URL', 'none');
     renderWithMotion(<SiteNavbar active="overview" theme="light" onToggleTheme={vi.fn()} />);
