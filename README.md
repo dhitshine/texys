@@ -65,11 +65,6 @@ pnpm test:fuzz   # Bombadil autonomous Chromium UI property-based fuzzing
 
 See [docs/self-hosting.md](./docs/self-hosting.md) for host configs, all `VITE_TEXYS_*` variables, offline mode, and how to host the runtime archive and CTAN proxy.
 
-## Roadmap
-
-- **Milestone 2:** OAuth cloud sync adapters and a native `texys-daemon` behind `CompilerAdapter`.
-- **Milestone 3:** real-time collaboration.
-
 ## License
 
 MIT. See [LICENSE](./LICENSE).
