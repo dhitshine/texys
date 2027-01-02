@@ -70,8 +70,8 @@ vi.mock('@texys/engine-wasm', () => ({
 }));
 
 import { App } from '../src/App';
+import { DocsPage } from '../src/pages/DocsPage';
 import { EditorPage } from '../src/pages/EditorPage';
-import { GuidePage } from '../src/pages/GuidePage';
 import { LandingPage, resolveLandingLinks } from '../src/pages/LandingPage';
 import { Link, navigate, useRoute } from '../src/router';
 import { createProjectStore } from '../src/store/project-db';
@@ -190,10 +190,18 @@ describe('router', () => {
     expect(screen.getByTestId('route-path')).toHaveTextContent('/projects');
 
     await act(async () => {
-      navigate('/guide');
+      navigate('/docs');
     });
-    expect(window.location.pathname).toBe('/guide');
-    expect(screen.getByTestId('route-path')).toHaveTextContent('/guide');
+    expect(window.location.pathname).toBe('/docs');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/docs');
+
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    await act(async () => {
+      navigate('/guide' as '/docs');
+    });
+    expect(replaceSpy).toHaveBeenCalledWith({}, '', '/docs');
+    expect(window.location.pathname).toBe('/docs');
+    expect(screen.getByTestId('route-path')).toHaveTextContent('/docs');
 
     await act(async () => {
       navigate('/');
@@ -212,7 +220,7 @@ describe('LandingPage', () => {
     );
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('TeXys typeset fast, right in your browser.');
+    expect(h1).toHaveTextContent('TeXys — fast LaTeX typesetting in your browser.');
 
     expect(screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i)).toBeInTheDocument();
     expect(screen.getAllByText('0.6 s').length).toBeGreaterThanOrEqual(1);
@@ -236,7 +244,11 @@ describe('LandingPage', () => {
     );
     expect(within(stage).getByText('Bidirectional SyncTeX')).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: /Start Writing/i })).toHaveAttribute('href', '/editor');
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    expect(openProjectsLinks).toHaveLength(3);
+    for (const link of openProjectsLinks) {
+      expect(link).toHaveAttribute('href', '/projects');
+    }
     expect(screen.getByRole('button', { name: /Import \.zip/i })).toBeInTheDocument();
 
     const table = screen.getByRole('table');
@@ -262,10 +274,7 @@ describe('LandingPage', () => {
         name: /Collaborate via GitHub, without a compile server/i,
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Read Collaboration Guide/i })).toHaveAttribute(
-      'href',
-      '/guide',
-    );
+    expect(screen.getByRole('link', { name: /Read Docs/i })).toHaveAttribute('href', '/docs');
     expect(screen.getByRole('link', { name: /Import from GitHub/i })).toHaveAttribute(
       'href',
       '/projects',
@@ -318,41 +327,37 @@ describe('LandingPage', () => {
     expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
   });
 
-  it('prefetches EditorPage, ProjectsPage, and GuidePage on hover and focus of primary CTAs', async () => {
-    const onPrefetchEditor = vi.fn();
+  it('prefetches ProjectsPage and DocsPage on hover and focus of primary CTAs', async () => {
     const onPrefetchProjects = vi.fn();
-    const onPrefetchGuide = vi.fn();
+    const onPrefetchDocs = vi.fn();
     renderWithMotion(
       <LandingPage
         theme="dark"
         onToggleTheme={vi.fn()}
-        onPrefetchEditor={onPrefetchEditor}
         onPrefetchProjects={onPrefetchProjects}
-        onPrefetchGuide={onPrefetchGuide}
+        onPrefetchDocs={onPrefetchDocs}
       />,
     );
 
-    const navCta = screen.getByRole('link', { name: 'Open Editor' });
-    const heroCta = screen.getByRole('link', { name: /Start Writing/i });
-    const footerCta = screen.getByRole('link', { name: 'Launch Editor' });
-    const projectsLinks = screen.getAllByRole('link', { name: 'Projects' });
-    const guideLink = screen.getByRole('link', { name: 'Guide' });
-
-    expect(projectsLinks.length).toBeGreaterThanOrEqual(1);
-    for (const link of projectsLinks) {
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    expect(openProjectsLinks).toHaveLength(3);
+    for (const link of openProjectsLinks) {
       expect(link).toHaveAttribute('href', '/projects');
     }
-    expect(guideLink).toHaveAttribute('href', '/guide');
 
-    fireEvent.pointerEnter(navCta);
-    fireEvent.focus(heroCta);
-    fireEvent.pointerEnter(footerCta);
-    fireEvent.pointerEnter(projectsLinks[0]!);
-    fireEvent.pointerEnter(guideLink);
+    const docsNavLink = screen.getByRole('link', { name: 'Docs' });
+    const readDocsLink = screen.getByRole('link', { name: /Read Docs/i });
+    expect(docsNavLink).toHaveAttribute('href', '/docs');
+    expect(readDocsLink).toHaveAttribute('href', '/docs');
 
-    expect(onPrefetchEditor).toHaveBeenCalledTimes(3);
-    expect(onPrefetchProjects).toHaveBeenCalledTimes(1);
-    expect(onPrefetchGuide).toHaveBeenCalledTimes(1);
+    fireEvent.pointerEnter(openProjectsLinks[0]!);
+    fireEvent.focus(openProjectsLinks[1]!);
+    fireEvent.pointerEnter(openProjectsLinks[2]!);
+    fireEvent.pointerEnter(docsNavLink);
+    fireEvent.focus(readDocsLink);
+
+    expect(onPrefetchProjects).toHaveBeenCalledTimes(3);
+    expect(onPrefetchDocs).toHaveBeenCalledTimes(2);
   });
 
   it('toggles dark/light theme via App, defaults to dark on theme v3, and persists to localStorage', async () => {
@@ -522,8 +527,11 @@ describe('Bundle isolation static guards', () => {
       /from\s+['"][^'"]*EditorPage/,
       /from\s+['"][^'"]*ProjectsPage/,
       /from\s+['"][^'"]*GuidePage/,
+      /from\s+['"][^'"]*DocsPage/,
       /from\s+['"][^'"]*EditorPane/,
       /from\s+['"][^'"]*PdfPreviewPane/,
+      /from\s+['"][^'"]*pdf-links/,
+      /from\s+['"][^'"]*latex-outline/,
       /from\s+['"]@codemirror\//,
       /from\s+['"]pdfjs-dist/,
       /from\s+['"]@texys\/engine-wasm/,
@@ -558,43 +566,45 @@ describe('Bundle isolation static guards', () => {
     expect(appSource).toMatch(/Suspense/);
   });
 
-  it('uses semantic tokens only (no raw hex color literals) in LandingPage.tsx, GuidePage.tsx, and App.tsx', () => {
+  it('uses semantic tokens only (no raw hex color literals) and strict m.* motion in LandingPage.tsx, DocsPage.tsx, GuidePage.tsx, and App.tsx', () => {
     const appSource = readFileSync(resolve(process.cwd(), 'src/App.tsx'), 'utf8');
     const landingSource = readFileSync(resolve(process.cwd(), 'src/pages/LandingPage.tsx'), 'utf8');
+    const docsSource = readFileSync(resolve(process.cwd(), 'src/pages/DocsPage.tsx'), 'utf8');
     const guideSource = readFileSync(resolve(process.cwd(), 'src/pages/GuidePage.tsx'), 'utf8');
     const rawHexRegex = /#[0-9a-fA-F]{3,8}\b/;
 
     expect(appSource).not.toMatch(rawHexRegex);
     expect(landingSource).not.toMatch(rawHexRegex);
+    expect(docsSource).not.toMatch(rawHexRegex);
     expect(guideSource).not.toMatch(rawHexRegex);
     expect(appSource).not.toMatch(/\bmotion\./);
     expect(landingSource).not.toMatch(/\bmotion\./);
+    expect(docsSource).not.toMatch(/\bmotion\./);
     expect(guideSource).not.toMatch(/\bmotion\./);
   });
 });
 
-describe('GuidePage', () => {
-  it('renders the full GitHub collaboration tutorial with strict heading hierarchy, zero emojis, and valid PAT links', () => {
-    const { container } = renderWithMotion(<GuidePage theme="light" onToggleTheme={vi.fn()} />);
+describe('DocsPage', () => {
+  it('renders all 10 documentation sections with strict heading hierarchy, zero emojis, valid PAT links, and /projects bottom CTA', () => {
+    const { container } = renderWithMotion(<DocsPage theme="light" onToggleTheme={vi.fn()} />);
 
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      /Collaborate on LaTeX projects with GitHub/i,
-    );
-    expect(
-      screen.getByRole('heading', { level: 2, name: /1\. Create and connect a GitHub PAT/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: /4\. Organizing papers with Base Path/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: /5\. Resolving Conflict Copies/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', {
-        level: 2,
-        name: /6\. Ignore-and-Preserve & WebDAV coexistence/i,
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+
+    const expectedSectionHeadings = [
+      /Quick Start/i,
+      /Engines & Custom Fonts/i,
+      /Editor, SyncTeX & Shortcuts/i,
+      /Create and connect a GitHub PAT/i,
+      /Import or Link/i,
+      /Branch & PR Workflow/i,
+      /Base Path/i,
+      /Conflict Copies/i,
+      /Ignore-and-Preserve & WebDAV coexistence/i,
+      /Self-Hosting/i,
+    ];
+    for (const pattern of expectedSectionHeadings) {
+      expect(screen.getByRole('heading', { level: 2, name: pattern })).toBeInTheDocument();
+    }
 
     expect(screen.getByRole('link', { name: /GitHub Fine-grained tokens/i })).toHaveAttribute(
       'href',
@@ -604,6 +614,20 @@ describe('GuidePage', () => {
       'href',
       'https://github.com/settings/tokens/new?scopes=repo&description=TeXys',
     );
+
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    expect(openProjectsLinks.length).toBeGreaterThanOrEqual(2);
+    for (const link of openProjectsLinks) {
+      expect(link).toHaveAttribute('href', '/projects');
+    }
+
+    const selfHostSection = document.getElementById('self-host');
+    expect(selfHostSection).not.toBeNull();
+    expect(selfHostSection).toHaveTextContent('apps/web/dist');
+    expect(selfHostSection).toHaveTextContent(/VITE_TEXYS_\*/);
+    expect(
+      within(selfHostSection!).getByRole('link', { name: /Self-Hosting Guide/i }),
+    ).toHaveAttribute('href', 'https://github.com/dhitshine/texys/blob/main/docs/self-hosting.md');
 
     const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'));
     expect(headings.filter((el) => el.tagName === 'H1')).toHaveLength(1);

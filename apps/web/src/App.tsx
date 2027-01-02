@@ -22,8 +22,8 @@ const EditorPage = lazy(loadEditorPage);
 const loadProjectsPage = () => import('./pages/ProjectsPage.js');
 const ProjectsPage = lazy(loadProjectsPage);
 
-const loadGuidePage = () => import('./pages/GuidePage.js');
-const GuidePage = lazy(loadGuidePage);
+const loadDocsPage = () => import('./pages/DocsPage.js');
+const DocsPage = lazy(loadDocsPage);
 
 function readInitialTheme(): AppThemeMode {
   if (typeof window === 'undefined') return 'dark';
@@ -116,7 +116,7 @@ function ProjectsLoadingSkeleton({
 }
 
 interface RouteErrorBoundaryProps {
-  routeName: 'Editor' | 'Projects' | 'Guide';
+  routeName: 'Editor' | 'Projects' | 'Docs';
   children: ReactNode;
   onNavigateHome: () => void;
 }
@@ -187,8 +187,8 @@ export function App() {
     });
   }, []);
 
-  const handlePrefetchGuide = useCallback(() => {
-    void loadGuidePage().catch(() => {
+  const handlePrefetchDocs = useCallback(() => {
+    void loadDocsPage().catch(() => {
       // Prefetch is opportunistic; route load will retry if needed.
     });
   }, []);
@@ -240,11 +240,11 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  } else if (route.path === '/guide') {
+  } else if (route.path === '/docs') {
     content = (
-      <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
-        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys guide" />}>
-          <GuidePage
+      <RouteErrorBoundary key={route.path} routeName="Docs" onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys documentation" />}>
+          <DocsPage
             theme={theme}
             onToggleTheme={handleToggleTheme}
             onPrefetchEditor={handlePrefetchEditor}
@@ -260,7 +260,7 @@ export function App() {
         onToggleTheme={handleToggleTheme}
         onPrefetchEditor={handlePrefetchEditor}
         onPrefetchProjects={handlePrefetchProjects}
-        onPrefetchGuide={handlePrefetchGuide}
+        onPrefetchDocs={handlePrefetchDocs}
       />
     );
   }

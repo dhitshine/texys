@@ -250,9 +250,10 @@ describe('GitHubConnectionForm', () => {
     );
     expect(classicLink).toHaveAttribute('target', '_blank');
     expect(classicLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(
-      screen.getByRole('link', { name: /Read full GitHub collaboration guide/i }),
-    ).toHaveAttribute('href', '/guide');
+    expect(screen.getByRole('link', { name: /Read GitHub docs/i })).toHaveAttribute(
+      'href',
+      '/docs',
+    );
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

@@ -233,9 +233,9 @@ export function GitHubConnectionForm({
             <Separator />
 
             <div>
-              <Link to="/guide" className={externalLinkClass}>
+              <Link to="/docs" className={externalLinkClass}>
                 <BookOpen className="size-3" aria-hidden="true" />
-                <span>Read full GitHub collaboration guide</span>
+                <span>Read GitHub docs</span>
               </Link>
             </div>
           </div>
