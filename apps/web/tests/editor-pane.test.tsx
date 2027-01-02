@@ -646,7 +646,7 @@ describe('EditorPane', () => {
     expect(onCursorLineChange).toHaveBeenLastCalledWith(1);
   });
 
-  it('renders h-10 tab header, h-7 status bar with live cursor, word count, Wrap persistence, and font size readout', async () => {
+  it('renders h-10 tab header, min-h-8 status bar with live cursor, word count, Wrap persistence, and font size readout', async () => {
     const user = userEvent.setup();
     const content = '% comment\n\\section{Intro}\nHello world today\n';
     const { container, props } = renderEditor({ content });
@@ -656,7 +656,7 @@ describe('EditorPane', () => {
     expect(headerBar).toHaveClass('h-10');
 
     const statusBar = screen.getByRole('region', { name: 'Editor status bar' });
-    expect(statusBar).toHaveClass('h-7');
+    expect(statusBar).toHaveClass('min-h-8', 'flex-wrap');
 
     const cursorPos = screen.getByTestId('editor-cursor-pos');
     expect(statusBar).toContainElement(cursorPos);
@@ -664,6 +664,9 @@ describe('EditorPane', () => {
 
     const fontReadout = screen.getByTestId('editor-font-size');
     expect(statusBar).toContainElement(fontReadout);
+    expect(fontReadout).toHaveClass('h-6');
+    expect(screen.getByRole('button', { name: 'Zoom out editor' })).toHaveClass('h-6', 'w-6');
+    expect(screen.getByRole('button', { name: 'Zoom in editor' })).toHaveClass('h-6', 'w-6');
 
     expect(statusBar).toHaveTextContent('4 words');
 
@@ -676,6 +679,7 @@ describe('EditorPane', () => {
 
     const wrapBtn = screen.getByRole('button', { name: 'Wrap' });
     expect(statusBar).toContainElement(wrapBtn);
+    expect(wrapBtn).toHaveClass('h-6');
     expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
     expect(container.querySelector('.cm-lineWrapping')).not.toBeNull();
 
@@ -708,6 +712,17 @@ describe('EditorPane', () => {
 
     rerenderRemounted(<EditorPane {...props} content="Alpha beta\n" />);
     expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent('2 words');
+
+    rerenderRemounted(<EditorPane {...props} content="Solo\n" />);
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent('1 word');
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).not.toHaveTextContent(
+      '1 words',
+    );
+
+    rerenderRemounted(<EditorPane {...props} content={`${'word '.repeat(1200)}\n`} />);
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent(
+      `${new Intl.NumberFormat().format(1200)} words`,
+    );
   });
 
   it('lists document headings in Outline menu and jumps cursor to selected line', async () => {
@@ -728,6 +743,12 @@ describe('EditorPane', () => {
     await user.click(screen.getByRole('button', { name: /outline/i }));
     const detailsItem = await screen.findByRole('menuitem', { name: /details/i });
     expect(screen.getByRole('menuitem', { name: /introduction/i })).toBeInTheDocument();
+    expect(detailsItem.closest('[data-slot="dropdown-menu-content"]')).toHaveClass(
+      'overscroll-contain',
+    );
+    expect(detailsItem).toHaveClass('pe-2.5');
+    expect(detailsItem.style.paddingInlineStart).toBe('40px');
+    expect(detailsItem.querySelector('span[title="Details"]')).not.toBeNull();
 
     await user.click(detailsItem);
     expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(5);

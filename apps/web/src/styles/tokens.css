@@ -25,11 +25,15 @@
   --color-pdf-ink: #151513;
   --color-pdf-muted: #55534d;
   --color-pdf-backdrop: #e6e5de;
+  --color-pdf-link-ring: #9e2914;
+  --color-pdf-link-hover: rgba(184, 50, 26, 0.12);
+  --color-pdf-highlight: rgba(202, 118, 16, 0.14);
+  --color-pdf-highlight-border: #ca7610;
   --color-synctex-highlight: rgba(202, 118, 16, 0.14);
   --color-synctex-highlight-border: #ca7610;
   --color-pdf-selection: rgba(184, 50, 26, 0.2);
   --color-editor-active-line: rgba(21, 21, 19, 0.045);
-  --color-editor-selection: rgba(184, 50, 26, 0.22);
+  --color-editor-selection: rgba(240, 106, 78, 0.14);
 
   --color-syntax-keyword: #9e2914;
   --color-syntax-command: #b8321a;
@@ -85,11 +89,15 @@
   --color-pdf-ink: #151513;
   --color-pdf-muted: #55534d;
   --color-pdf-backdrop: #111110;
+  --color-pdf-link-ring: #9e2914;
+  --color-pdf-link-hover: rgba(184, 50, 26, 0.12);
+  --color-pdf-highlight: rgba(202, 118, 16, 0.14);
+  --color-pdf-highlight-border: #ca7610;
   --color-synctex-highlight: rgba(245, 199, 107, 0.2);
   --color-synctex-highlight-border: #f5c76b;
   --color-pdf-selection: rgba(240, 106, 78, 0.28);
   --color-editor-active-line: rgba(245, 244, 239, 0.06);
-  --color-editor-selection: rgba(240, 106, 78, 0.34);
+  --color-editor-selection: rgba(240, 106, 78, 0.2);
 
   --color-syntax-keyword: #f5c76b;
   --color-syntax-command: #f89882;
@@ -165,14 +173,14 @@
 }
 
 .pdf-link-box:focus-visible {
-  outline: 2px solid var(--color-ring);
+  outline: 2px solid var(--color-pdf-link-ring);
   outline-offset: 1px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pdf-link-box:hover {
-    background-color: var(--color-accent-soft);
-    box-shadow: inset 0 -1px 0 var(--color-accent-foreground);
+    background-color: var(--color-pdf-link-hover);
+    box-shadow: inset 0 -1px 0 var(--color-pdf-link-ring);
   }
 }
 

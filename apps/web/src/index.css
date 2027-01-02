@@ -36,6 +36,10 @@
   --color-pdf-ink: var(--color-pdf-ink);
   --color-pdf-muted: var(--color-pdf-muted);
   --color-pdf-backdrop: var(--color-pdf-backdrop);
+  --color-pdf-link-ring: var(--color-pdf-link-ring);
+  --color-pdf-link-hover: var(--color-pdf-link-hover);
+  --color-pdf-highlight: var(--color-pdf-highlight);
+  --color-pdf-highlight-border: var(--color-pdf-highlight-border);
   --color-synctex-highlight: var(--color-synctex-highlight);
   --color-synctex-highlight-border: var(--color-synctex-highlight-border);
   --color-pdf-selection: var(--color-pdf-selection);

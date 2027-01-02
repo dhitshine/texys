@@ -960,6 +960,17 @@ function blendRgb(
   ];
 }
 
+function parseRgba(value: string): { rgb: [number, number, number]; alpha: number } {
+  const match = value.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/);
+  if (!match) {
+    throw new Error(`Expected rgba(...) token, got: ${value}`);
+  }
+  return {
+    rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+    alpha: Number(match[4]),
+  };
+}
+
 function relativeLuminance([r, g, b]: [number, number, number]): number {
   const toLinear = (channel: number) => {
     const srgb = channel / 255;
@@ -1104,6 +1115,64 @@ describe('Design tokens WCAG AA contrast', () => {
       for (const [label, fg, bg] of pairs) {
         expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
+
+      // Paper-anchored PDF link & highlight overlays must maintain WCAG 1.4.11 (>= 3:1) and 1.4.3 (>= 4.5:1) on #ffffff in both themes
+      const pdfPage = hexToRgb(tokens['--color-pdf-page']);
+      const pdfInk = hexToRgb(tokens['--color-pdf-ink']);
+      const pdfLinkRing = hexToRgb(tokens['--color-pdf-link-ring']);
+      const pdfHighlightBorder = hexToRgb(tokens['--color-pdf-highlight-border']);
+      const pdfLinkHover = parseRgba(tokens['--color-pdf-link-hover']);
+      const pdfHighlight = parseRgba(tokens['--color-pdf-highlight']);
+      expect(
+        contrastRatio(pdfLinkRing, pdfPage),
+        `${themeName}: pdf-link-ring on pdf-page`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(pdfHighlightBorder, pdfPage),
+        `${themeName}: pdf-highlight-border on pdf-page`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(pdfInk, blendRgb(pdfLinkHover.rgb, pdfPage, pdfLinkHover.alpha)),
+        `${themeName}: pdf-ink on pdf-link-hover`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(pdfInk, blendRgb(pdfHighlight.rgb, pdfPage, pdfHighlight.alpha)),
+        `${themeName}: pdf-ink on pdf-highlight`,
+      ).toBeGreaterThanOrEqual(4.5);
+
+      // Selected editor syntax contrast on active line must not regress below 4.5:1
+      const bgRgb = hexToRgb(tokens['--color-background']);
+      const activeRgba = parseRgba(tokens['--color-editor-active-line']);
+      const selectionRgba = parseRgba(tokens['--color-editor-selection']);
+      const activeBg = blendRgb(activeRgba.rgb, bgRgb, activeRgba.alpha);
+      const selectedActiveBg = blendRgb(selectionRgba.rgb, activeBg, selectionRgba.alpha);
+      const requiredSelectedTokens =
+        themeName === 'dark'
+          ? [
+              '--color-foreground',
+              '--color-syntax-keyword',
+              '--color-syntax-command',
+              '--color-syntax-comment',
+              '--color-syntax-math',
+              '--color-syntax-brace',
+              '--color-syntax-string',
+              '--color-syntax-type',
+              '--color-syntax-invalid',
+            ]
+          : [
+              '--color-foreground',
+              '--color-syntax-keyword',
+              '--color-syntax-command',
+              '--color-syntax-math',
+              '--color-syntax-brace',
+              '--color-syntax-invalid',
+            ];
+      for (const token of requiredSelectedTokens) {
+        expect(
+          contrastRatio(hexToRgb(tokens[token]), selectedActiveBg),
+          `${themeName}: ${token} on active+selected editor line`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 });
@@ -1118,9 +1187,11 @@ describe('Foundation typography, selection tokens, and Button transitions', () =
     expect(indexHtml).not.toContain('JetBrains+Mono');
     expect(tokensCss).toMatch(/--font-mono:\s*'Cascadia Code'/);
     expect(tokensCss).toContain('--color-editor-active-line: rgba(21, 21, 19, 0.045);');
-    expect(tokensCss).toContain('--color-editor-selection: rgba(184, 50, 26, 0.22);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.14);');
     expect(tokensCss).toContain('--color-editor-active-line: rgba(245, 244, 239, 0.06);');
-    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.34);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.2);');
+    expect(tokensCss).toContain('--color-pdf-link-ring: #9e2914;');
+    expect(tokensCss).toContain('outline: 2px solid var(--color-pdf-link-ring);');
     expect(tokensCss).toContain('.pdf-link-layer');
     expect(tokensCss).toContain('.pdf-link-box');
     expect(tokensCss).toContain('.pdf-link-arrival');

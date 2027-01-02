@@ -1204,6 +1204,47 @@ describe('PdfPreviewPane', () => {
     expect(page2).toContainElement(await screen.findByTestId('pdf-link-arrival'));
   });
 
+  it('announces human-readable labels for untitled named PDF action links', async () => {
+    const doc = createMockDoc(2, {
+      widthPt: 600,
+      heightPt: 800,
+      annotationsByPage: {
+        1: [
+          { id: 'act-first', subtype: 'Link', action: 'FirstPage', rect: [10, 500, 50, 514] },
+          { id: 'act-prev', subtype: 'Link', action: 'PrevPage', rect: [60, 500, 100, 514] },
+          { id: 'act-next', subtype: 'Link', action: 'NextPage', rect: [110, 500, 150, 514] },
+          { id: 'act-last', subtype: 'Link', action: 'LastPage', rect: [160, 500, 200, 514] },
+        ],
+      },
+    });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    for (const [expectedLabel, rawAction] of [
+      ['First page', 'FirstPage'],
+      ['Previous page', 'PrevPage'],
+      ['Next page', 'NextPage'],
+      ['Last page', 'LastPage'],
+    ] as const) {
+      const link = await screen.findByRole('link', { name: expectedLabel });
+      expect(link).toHaveAttribute('title', expectedLabel);
+      expect(screen.queryByRole('link', { name: rawAction })).not.toBeInTheDocument();
+    }
+  });
+
   it('renders safe external links, blocks double-click SyncTeX propagation, and ignores javascript URLs', async () => {
     const onInverseJump = vi.fn();
     const doc = createMockDoc(1, {

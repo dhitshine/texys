@@ -224,7 +224,7 @@ describe('LandingPage', () => {
 
     expect(screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i)).toBeInTheDocument();
     expect(screen.getAllByText('0.6 s').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('2× crisp')).toBeInTheDocument();
+    expect(screen.getByText('HiDPI crisp')).toBeInTheDocument();
     expect(screen.getByText('0 timeouts')).toBeInTheDocument();
 
     // AutoTypingStage switches cleanly between pdfLaTeX, XeLaTeX, and SyncTeX
@@ -639,6 +639,21 @@ describe('DocsPage', () => {
     }
 
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
+    expect(container.textContent).not.toContain('GitBranch');
+    expect(container.textContent).toContain('table-of-contents links');
+    expect(container.textContent).not.toContain('table-of-content links');
+
+    const exampleUrlCode = screen.getByText('https://github.com/lab-ai/icml-2026/tree/main/paper');
+    expect(exampleUrlCode).toHaveClass('break-all');
+
+    const preBlocks = Array.from(container.querySelectorAll('pre'));
+    expect(preBlocks).toHaveLength(2);
+    for (const pre of preBlocks) {
+      const region = pre.closest('section[aria-label]');
+      expect(region).not.toBeNull();
+      expect(region).toHaveAttribute('tabindex', '0');
+      expect(region).toHaveClass('overflow-x-auto');
+    }
 
     for (const control of container.querySelectorAll('button, a')) {
       const text = (control.textContent ?? '').trim();

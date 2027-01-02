@@ -62,8 +62,8 @@ const METRIC_HIGHLIGHTS = [
     label: 'Repeat body edits via cached .fmt (21.6× faster)',
   },
   {
-    value: '2× crisp',
-    label: 'Sharp supersampled PDFs with clickable links and pane zoom',
+    value: 'HiDPI crisp',
+    label: 'Sharp DPR-aware PDFs with clickable links and pane zoom',
   },
   {
     value: '0 timeouts',
@@ -161,7 +161,7 @@ const STUDIO_HIGHLIGHTS = [
   {
     icon: Crosshair,
     title: 'Crisp PDFs, Links & SyncTeX',
-    body: 'Read at 2× sharpness with clickable references, zoom presets, and isolated pane zoom. Press Ctrl/Cmd+J or double-click to jump straight between source and PDF.',
+    body: 'Read sharp DPR-aware PDFs with clickable references, zoom presets, and isolated pane zoom. Press Ctrl/Cmd+J or double-click to jump straight between source and PDF.',
   },
   {
     icon: UploadSimple,

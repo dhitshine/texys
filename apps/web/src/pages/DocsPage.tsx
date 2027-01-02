@@ -61,7 +61,7 @@ const TEAM_STEPS = [
   {
     icon: ArrowsClockwise,
     title: 'Check remote status and Pull first',
-    body: 'Whenever you open a bound project in /editor, TeXys runs a lightweight ETag check to see if a collaborator pushed newer commits. If you see a Remote ahead indicator, open the GitBranch panel and click Pull before writing.',
+    body: 'Whenever you open a bound project in /editor, TeXys runs a lightweight ETag check to see if a collaborator pushed newer commits. If you see a Remote ahead indicator, open the GitHub repository panel and click Pull before writing.',
   },
   {
     icon: GitBranch,
@@ -512,11 +512,12 @@ export function DocsPage({
                   <CardContent>
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       Click internal <code className="font-mono text-foreground">\ref</code>,{' '}
-                      <code className="font-mono text-foreground">\cite</code>, and table-of-content
-                      links to jump directly to the destination, or open safe external{' '}
-                      <code className="font-mono text-foreground">\href</code> links in a new tab.
-                      Use the PDF zoom menu for <strong className="font-semibold">Fit Width</strong>
-                      , <strong className="font-semibold">Fit Page</strong>, or 50%–200% presets.
+                      <code className="font-mono text-foreground">\cite</code>, and
+                      table-of-contents links to jump directly to the destination, or open safe
+                      external <code className="font-mono text-foreground">\href</code> links in a
+                      new tab. Use the PDF zoom menu for{' '}
+                      <strong className="font-semibold">Fit Width</strong>,{' '}
+                      <strong className="font-semibold">Fit Page</strong>, or 50%–200% presets.
                     </p>
                   </CardContent>
                 </Card>
@@ -709,8 +710,8 @@ export function DocsPage({
                       <li>
                         Open your project in{' '}
                         <code className="font-mono text-foreground">/editor</code>, click the{' '}
-                        <strong className="font-semibold text-foreground">GitBranch</strong> toolbar
-                        icon, choose your repository, and click{' '}
+                        <strong className="font-semibold text-foreground">GitHub repository</strong>{' '}
+                        toolbar button, choose your repository, and click{' '}
                         <strong className="font-semibold text-foreground">Link</strong>.
                       </li>
                       <li>
@@ -747,7 +748,7 @@ export function DocsPage({
                       </li>
                       <li>
                         Paste a GitHub URL (for example{' '}
-                        <code className="font-mono text-foreground">
+                        <code className="break-all font-mono text-foreground">
                           https://github.com/lab-ai/icml-2026/tree/main/paper
                         </code>
                         ) or select the repository and branch from the dropdown pickers.
@@ -839,15 +840,22 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <pre className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 font-mono text-xs leading-relaxed text-foreground">
-                      {`lab-ai/icml-2026
+                    <section
+                      // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG 2.1.1 horizontally scrollable code region requires keyboard focus
+                      tabIndex={0}
+                      aria-label="Code and paper monorepo directory layout"
+                      className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                    >
+                      <pre className="font-mono text-xs leading-relaxed text-foreground">
+                        {`lab-ai/icml-2026
 ├── src/               # untouched by TeXys
 ├── experiments/       # untouched by TeXys
 └── paper/             # Base Path -> TeXys root
     ├── main.tex
     ├── refs.bib
     └── figures/arch.pdf`}
-                    </pre>
+                      </pre>
+                    </section>
                   </CardContent>
                 </Card>
 
@@ -864,14 +872,21 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <pre className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 font-mono text-xs leading-relaxed text-foreground">
-                      {`you/personal-latex
+                    <section
+                      // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG 2.1.1 horizontally scrollable code region requires keyboard focus
+                      tabIndex={0}
+                      aria-label="Personal multi-document repository directory layout"
+                      className="overflow-x-auto rounded-xl border border-border-subtle bg-primary p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+                    >
+                      <pre className="font-mono text-xs leading-relaxed text-foreground">
+                        {`you/personal-latex
 ├── cv/                # Project 1 (basePath: cv)
 │   ├── cv.tex
 │   └── fonts/Inter.ttf
 └── cover-letter/      # Project 2 (basePath: cover-letter)
     └── main.tex`}
-                    </pre>
+                      </pre>
+                    </section>
                   </CardContent>
                 </Card>
               </div>
@@ -1074,7 +1089,7 @@ export function DocsPage({
                       <code className="shrink-0 font-mono font-medium text-foreground">
                         {entry.name}
                       </code>
-                      <span className="leading-relaxed text-muted-foreground sm:text-right">
+                      <span className="leading-relaxed text-muted-foreground sm:text-end">
                         {entry.detail}
                       </span>
                     </div>

@@ -38,6 +38,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type Ref,
   useCallback,
   useEffect,
   useMemo,
@@ -80,6 +81,7 @@ export interface EditorPaneProps {
   onCursorLineChange?: (line: number) => void;
   sidebarCollapsed?: boolean;
   onShowSidebar?: () => void;
+  showSidebarButtonRef?: Ref<HTMLButtonElement>;
 }
 
 const externalSyncAnnotation = Annotation.define<boolean>();
@@ -89,6 +91,13 @@ const MIN_EDITOR_FONT_SIZE = 10;
 const MAX_EDITOR_FONT_SIZE = 28;
 const EDITOR_FONT_SIZE_STORAGE_KEY = 'texys-editor-font-size';
 const EDITOR_WORD_WRAP_STORAGE_KEY = 'texys-editor-word-wrap';
+const WORD_COUNT_FORMATTER = new Intl.NumberFormat();
+const WORD_COUNT_PLURAL_RULES = new Intl.PluralRules('en');
+
+function formatWordCount(count: number): string {
+  const unit = WORD_COUNT_PLURAL_RULES.select(count) === 'one' ? 'word' : 'words';
+  return `${WORD_COUNT_FORMATTER.format(count)} ${unit}`;
+}
 
 function clampEditorFontSize(size: number): number {
   if (!Number.isFinite(size)) return DEFAULT_EDITOR_FONT_SIZE;
@@ -493,6 +502,7 @@ export function EditorPane({
   onCursorLineChange,
   sidebarCollapsed = false,
   onShowSidebar,
+  showSidebarButtonRef,
 }: EditorPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorHostRef = useRef<HTMLDivElement>(null);
@@ -962,6 +972,7 @@ export function EditorPane({
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2">
         {sidebarCollapsed && onShowSidebar && (
           <Button
+            ref={showSidebarButtonRef}
             type="button"
             variant="ghost"
             size="icon-xs"
@@ -1078,7 +1089,7 @@ export function EditorPane({
                 pendingOutlineJumpFocusRef.current = false;
                 return viewRef.current?.contentDOM ?? true;
               }}
-              className="max-h-72 w-64 min-w-56 rounded-xl p-1"
+              className="max-h-72 w-64 min-w-56 overscroll-contain rounded-xl p-1"
             >
               {outlineItems.length === 0 ? (
                 <DropdownMenuItem disabled className="rounded-lg px-2.5 py-1.5 text-xs">
@@ -1089,10 +1100,12 @@ export function EditorPane({
                   <DropdownMenuItem
                     key={`${item.line}-${item.command}-${item.title}`}
                     onClick={() => handleJumpToLine(item.line)}
-                    style={{ paddingLeft: `${10 + Math.min(item.level, 4) * 10}px` }}
-                    className="justify-between gap-2 rounded-lg py-1.5 pr-2.5 text-xs"
+                    style={{ paddingInlineStart: `${10 + Math.min(item.level, 4) * 10}px` }}
+                    className="justify-between gap-2 rounded-lg py-1.5 pe-2.5 text-xs"
                   >
-                    <span className="truncate">{item.title}</span>
+                    <span className="truncate" title={item.title}>
+                      {item.title}
+                    </span>
                     <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
                       {item.line}
                     </span>
@@ -1133,13 +1146,13 @@ export function EditorPane({
 
       <section
         aria-label="Editor status bar"
-        className="flex h-7 shrink-0 items-center justify-between gap-2 border-t border-border-subtle bg-card px-2.5 text-[11px] text-muted-foreground"
+        className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border-subtle bg-card px-2.5 py-1 text-[11px] text-muted-foreground"
       >
         <div className="flex min-w-0 items-center gap-3">
           <span data-testid="editor-cursor-pos" className="shrink-0 font-mono tabular-nums">
             {hasActiveFile ? `Ln ${cursorPos.line}, Col ${cursorPos.col}` : 'Ln —, Col —'}
           </span>
-          <span className="shrink-0 font-mono tabular-nums">{`${wordCount} words`}</span>
+          <span className="shrink-0 font-mono tabular-nums">{formatWordCount(wordCount)}</span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -1149,7 +1162,7 @@ export function EditorPane({
             size="xs"
             aria-pressed={wordWrap}
             onClick={handleToggleWordWrap}
-            className={`h-5 rounded-sm px-2 text-[11px] font-medium ${
+            className={`h-6 rounded-sm px-2 text-[11px] font-medium ${
               wordWrap
                 ? 'bg-secondary text-foreground hover:bg-secondary'
                 : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -1168,9 +1181,9 @@ export function EditorPane({
                 disabled={editorFontSize <= MIN_EDITOR_FONT_SIZE}
                 aria-label="Zoom out editor"
                 title="Zoom out editor (Ctrl/Cmd -)"
-                className="h-5 w-5 rounded-l-sm rounded-r-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="h-6 w-6 rounded-l-sm rounded-r-none text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
-                <MagnifyingGlassMinus size={11} aria-hidden="true" />
+                <MagnifyingGlassMinus size={12} aria-hidden="true" />
               </Button>
               <Button
                 type="button"
@@ -1180,7 +1193,7 @@ export function EditorPane({
                 data-testid="editor-font-size"
                 aria-label={`Reset editor font size (${editorFontSize}px)`}
                 title="Reset editor zoom (Ctrl/Cmd 0)"
-                className="h-5 rounded-none px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums hover:bg-secondary hover:text-foreground"
+                className="h-6 rounded-none px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums hover:bg-secondary hover:text-foreground"
               >
                 {editorFontSize}px
               </Button>
@@ -1192,9 +1205,9 @@ export function EditorPane({
                 disabled={editorFontSize >= MAX_EDITOR_FONT_SIZE}
                 aria-label="Zoom in editor"
                 title="Zoom in editor (Ctrl/Cmd +)"
-                className="h-5 w-5 rounded-l-none text-muted-foreground hover:bg-secondary hover:text-foreground"
+                className="h-6 w-6 rounded-l-none text-muted-foreground hover:bg-secondary hover:text-foreground"
               >
-                <MagnifyingGlassPlus size={11} aria-hidden="true" />
+                <MagnifyingGlassPlus size={12} aria-hidden="true" />
               </Button>
             </ButtonGroup>
           </fieldset>

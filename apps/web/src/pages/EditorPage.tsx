@@ -303,6 +303,9 @@ function EditorWorkspace({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
   const [isWorkspaceResizing, setIsWorkspaceResizing] = useState(false);
+  const showSidebarButtonRef = useRef<HTMLButtonElement | null>(null);
+  const hideSidebarButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingSidebarFocusRef = useRef<'show' | 'hide' | null>(null);
   const [highlightTarget, setHighlightTarget] = useState<SyncTexHighlightTarget | null>(null);
   const cursorLineRef = useRef(1);
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
@@ -331,6 +334,17 @@ function EditorWorkspace({
   }, [sidebarCollapsed]);
 
   useEffect(() => {
+    const target = pendingSidebarFocusRef.current;
+    if (!target) return;
+    pendingSidebarFocusRef.current = null;
+    if (target === 'show' && sidebarCollapsed) {
+      showSidebarButtonRef.current?.focus();
+    } else if (target === 'hide' && !sidebarCollapsed) {
+      hideSidebarButtonRef.current?.focus();
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.isComposing || event.repeat) return;
       if (
@@ -343,7 +357,16 @@ function EditorWorkspace({
           return;
         }
         event.preventDefault();
-        setSidebarCollapsed((prev) => !prev);
+        setSidebarCollapsed((prev) => {
+          const next = !prev;
+          const activeEl = document.activeElement;
+          if (next && activeEl?.closest('aside[aria-label="Project files"]')) {
+            pendingSidebarFocusRef.current = 'show';
+          } else if (!next && activeEl === showSidebarButtonRef.current) {
+            pendingSidebarFocusRef.current = 'hide';
+          }
+          return next;
+        });
       }
     }
 
@@ -1770,7 +1793,11 @@ function EditorWorkspace({
             cursorLineRef.current = line;
           }}
           sidebarCollapsed={sidebarCollapsed}
-          onShowSidebar={() => setSidebarCollapsed(false)}
+          onShowSidebar={() => {
+            pendingSidebarFocusRef.current = 'hide';
+            setSidebarCollapsed(false);
+          }}
+          showSidebarButtonRef={showSidebarButtonRef}
         />
       )}
 
@@ -1845,7 +1872,11 @@ function EditorWorkspace({
             onSetMainFile={(mainFile) => {
               void updateProjectMeta((meta) => ({ ...meta, mainFile }), { forceCompile: true });
             }}
-            onCollapseSidebar={() => setSidebarCollapsed(true)}
+            onCollapseSidebar={() => {
+              pendingSidebarFocusRef.current = 'show';
+              setSidebarCollapsed(true);
+            }}
+            hideSidebarButtonRef={hideSidebarButtonRef}
           />
         }
         centerPane={centerPane}

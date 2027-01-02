@@ -52,10 +52,12 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Focus Ring | `#F89882` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |
 | PDF Page / Ink / Muted | `#FFFFFF` / `#151513` / `#55534D` | `--color-pdf-*` | Rendered white PDF sheet & mockup paper |
 | PDF Backdrop | `#111110` | `--color-pdf-backdrop` | Recessed well behind white PDF sheets |
-| SyncTeX Highlight | `rgba(245, 199, 107, 0.20)` / `#F5C76B` | `--color-synctex-highlight*` | SyncTeX forward-jump highlight pulse |
+| PDF Paper Link Ring / Hover | `#9E2914` / `rgba(184, 50, 26, 0.12)` | `--color-pdf-link-*` | Paper-anchored PDF link focus ring & hover tint (`7.55:1` on `#FFFFFF`) |
+| PDF Paper Highlight | `rgba(202, 118, 16, 0.14)` / `#CA7610` | `--color-pdf-highlight*` | Paper-anchored SyncTeX & link-arrival pulse (`3.44:1` border on `#FFFFFF`) |
+| SyncTeX Highlight | `rgba(245, 199, 107, 0.20)` / `#F5C76B` | `--color-synctex-highlight*` | SyncTeX highlight pulse on dark editor surfaces |
 | PDF Selection | `rgba(240, 106, 78, 0.28)` | `--color-pdf-selection` | PDF text layer selection |
 | Editor Active Line | `rgba(245, 244, 239, 0.06)` | `--color-editor-active-line` | Translucent `.cm-activeLine` tint (preserves single-line selection contrast) |
-| Editor Selection | `rgba(240, 106, 78, 0.34)` | `--color-editor-selection` | CodeMirror selection highlight |
+| Editor Selection | `rgba(240, 106, 78, 0.20)` | `--color-editor-selection` | CodeMirror selection highlight (`>= 4.5:1` syntax contrast on active line) |
 
 ### 2.2 Light Mode (`:root` — Cotton White)
 
@@ -82,10 +84,12 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Warning Foreground | `#8C4B00` | `--color-warning-foreground` | Metric highlights & warning labels |
 | Focus Ring | `#9E2914` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |
 | PDF Backdrop | `#E6E5DE` | `--color-pdf-backdrop` | Warm paper well behind white PDF sheets |
+| PDF Paper Link Ring / Hover | `#9E2914` / `rgba(184, 50, 26, 0.12)` | `--color-pdf-link-*` | Paper-anchored PDF link focus ring & hover tint (`7.55:1` on `#FFFFFF`) |
+| PDF Paper Highlight | `rgba(202, 118, 16, 0.14)` / `#CA7610` | `--color-pdf-highlight*` | Paper-anchored SyncTeX & link-arrival pulse (`3.44:1` border on `#FFFFFF`) |
 | SyncTeX Highlight | `rgba(202, 118, 16, 0.14)` / `#CA7610` | `--color-synctex-highlight*` | SyncTeX highlight pulse |
 | PDF Selection | `rgba(184, 50, 26, 0.20)` | `--color-pdf-selection` | PDF text layer selection |
 | Editor Active Line | `rgba(21, 21, 19, 0.045)` | `--color-editor-active-line` | Translucent `.cm-activeLine` tint (preserves single-line selection contrast) |
-| Editor Selection | `rgba(184, 50, 26, 0.22)` | `--color-editor-selection` | CodeMirror selection highlight |
+| Editor Selection | `rgba(240, 106, 78, 0.14)` | `--color-editor-selection` | CodeMirror selection highlight |
 
 ### 2.3 LaTeX Syntax Highlighting Tokens
 
@@ -179,7 +183,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 - **`Toolbar.tsx` (`h-12`):** `BrandWordmark` home button, `/projects` (`SquaresFour`), searchable Base UI `Combobox` for `Active project` and `Main TeX file` (`.tex` only), `DropdownMenu` project actions (New, Rename `Dialog`, Import/Export `.zip`, Delete `AlertDialog`), Base UI `Select` for `TeX engine`, single `<span role="status">` telemetry pill (`SpinnerGap` while active), `Switch` auto-compile, `ButtonGroup` (`Compile` / `Cancel` + force rebuild menu), and tooltip-wrapped controls (`Command palette`, OSS link, `GitHub repository`, `Cloud sync`, theme toggle).
 - **`EditorCommandPalette.tsx` (`Ctrl/Cmd+K`):** Lazy inside `/editor` — `Dialog` + `Command` palette searching files, projects (disambiguated by `id`), engines, Compile / Force full rebuild, Jump to PDF (reading `EditorPane`'s active cursor line via ref), Toggle file tree, Diagnostics toggle, GitHub / WebDAV dialogs, theme toggle, and route navigation. Never intercepts `Ctrl/Cmd+J` (SyncTeX), `Ctrl/Cmd+B` (file tree), or `Ctrl/Cmd +/-/0` (isolated zoom).
 - **`FileTree.tsx`:** `40px` (`h-10`) header with `Hide file tree` (`Ctrl/Cmd+B`) collapse control (`texys-sidebar-collapsed` persisted in `localStorage`), nested folders-first tree, `MAIN` `Badge`, `Field`/`FieldError` inline validation (`aria-describedby`), drag-and-drop uploads, and `AlertDialog` confirmation for both single-file and folder deletes (sole-`.tex` block + `mainFile` warning + 6 s Undo toast).
-- **`EditorPane.tsx`:** `40px` (`h-10`) tab header with `Show file tree` (`Ctrl/Cmd+B`) button when collapsed, `Outline` dropdown (`extractLatexOutline()` from `latex-outline.ts` jumping to `\part`–`\subsubsection` headings), active-tab top vermilion hairline, `.cm-lint-marker-*` `content: none` overrides, translucent `--color-editor-active-line` + `--color-editor-selection` tokens, `Jump to PDF` (`Ctrl/Cmd+J`), and a `28px` (`h-7`) **Editor status bar** showing cursor position (`Ln X, Col Y` via `editor-cursor-pos`), LaTeX word count (`countLatexWords()`), `Wrap` toggle, and isolated editor font-size controls (`10–28px`, `--editor-font-size`, `editor-font-size` reset button).
+- **`EditorPane.tsx`:** `40px` (`h-10`) tab header with `Show file tree` (`Ctrl/Cmd+B`) button when collapsed, `Outline` dropdown (`extractLatexOutline()` from `latex-outline.ts` jumping to `\part`–`\subsubsection` headings), active-tab top vermilion hairline, `.cm-lint-marker-*` `content: none` overrides, translucent `--color-editor-active-line` + `--color-editor-selection` tokens, `Jump to PDF` (`Ctrl/Cmd+J`), and a `min-h-8` (`32px`+) **Editor status bar** showing cursor position (`Ln X, Col Y` via `editor-cursor-pos`), locale-formatted LaTeX word count (`countLatexWords()`), `Wrap` toggle, and isolated editor font-size controls (`10–28px`, `--editor-font-size`, `editor-font-size` reset button, `24×24px` minimum targets).
 - **`PdfPreviewPane.tsx`:** `40px` (`h-10`) header with `ButtonGroup` zoom bar (`pdf-zoom-percent` dropdown offering `Fit Width`, `Fit Page`, and fixed `50%`–`200%` presets alongside `-`/`+` and `Fit` button), `Kbd` empty-state hint, `1.5×` physical supersampling on `dpr < 1.5` (and native `1:1` on `>= 1.5×` HiDPI) via `computePageCanvasLayout()` (`0.5×–3×` DPR including Firefox `60/67` 90% zoom, exact-fraction guard, strictly uniform `transform` matrix, capped at `16M` pixels — preventing both `1×` fractional-offset blur and `2×+` Computer Modern hairline loss), `enableHWA: true` + opaque `alpha: false` double-buffered offscreen swap, `ring-1 ring-border-subtle` page framing (never `border`), copied `new Uint8Array(pdfBytes)`, cursor-anchored isolated zoom, `120ms` resize deferral (`RESIZE_RENDER_DEBOUNCE_MS`) while `isResizing` is active so splitter drags scale existing bitmaps smoothly, interactive PDF hyperlinks (`pdf-links.ts`) rendered in `.pdf-link-layer` / `.pdf-link-box` (internal destinations with `.pdf-link-arrival` highlight + external `http`/`https`/`mailto` links, blocking unsafe protocols and stopping double-click propagation), and double-click inverse SyncTeX.
 - **`AssetPreview.tsx`:** Semantic surface polish with `Badge`, `Button`, live font specimen preview, and XeLaTeX snippet copy.
 - **`DiagnosticsDrawer.tsx`:** shadcn `Tabs` (`layoutId="diag-tab-indicator"`), `Badge` counts, `Item` clickable problem rows with missing-font/Biber hints, rAF-batched logs (5,000-line cap), cache stats, and `AlertDialog` confirmation before clearing all caches (`Clear .fmt cache` executes directly).

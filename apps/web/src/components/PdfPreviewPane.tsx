@@ -113,6 +113,12 @@ const MIN_POINT_BOX_WIDTH_PX = 24;
 const MIN_POINT_BOX_HEIGHT_PX = 14;
 const DEFAULT_PAGE_WIDTH_PT = 612;
 const DEFAULT_PAGE_HEIGHT_PT = 792;
+const NAMED_ACTION_LABELS: Record<PdfNamedAction, string> = {
+  NextPage: 'Next page',
+  PrevPage: 'Previous page',
+  FirstPage: 'First page',
+  LastPage: 'Last page',
+};
 
 interface ZoomAnchor {
   prevScale: number;
@@ -1646,7 +1652,7 @@ export function PdfPreviewPane({
                             ? (link.title ?? link.url)
                             : isDestination
                               ? (link.title ?? 'Jump to destination')
-                              : (link.title ?? link.action);
+                              : (link.title ?? NAMED_ACTION_LABELS[link.action]);
                           const href = isExternal
                             ? link.url
                             : isDestination
@@ -1707,7 +1713,7 @@ export function PdfPreviewPane({
                       data-testid="pdf-link-arrival"
                       aria-hidden="true"
                       style={{ top: `${linkArrival.yPt * effectiveScale}px` }}
-                      className="pdf-link-arrival pointer-events-none absolute inset-x-0 z-10 h-5 border border-synctex-highlight-border bg-synctex-highlight"
+                      className="pdf-link-arrival pointer-events-none absolute inset-x-0 z-10 h-5 border border-pdf-highlight-border bg-pdf-highlight"
                     />
                   )}
 
@@ -1730,7 +1736,7 @@ export function PdfPreviewPane({
                             : MIN_POINT_BOX_HEIGHT_PX
                         }px`,
                       }}
-                      className="synctex-highlight pointer-events-none absolute rounded-sm border border-synctex-highlight-border bg-synctex-highlight"
+                      className="synctex-highlight pointer-events-none absolute rounded-sm border border-pdf-highlight-border bg-pdf-highlight"
                     />
                   )}
                 </div>

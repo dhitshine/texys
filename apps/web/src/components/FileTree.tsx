@@ -24,6 +24,7 @@ import {
   type DragEvent,
   type FormEvent,
   type KeyboardEvent,
+  type Ref,
   useEffect,
   useId,
   useMemo,
@@ -66,6 +67,7 @@ export interface FileTreeProps {
   onUploadFiles: (files: UploadedFileItem[]) => void | Promise<void>;
   onSetMainFile: (path: string) => void | Promise<void>;
   onCollapseSidebar?: () => void;
+  hideSidebarButtonRef?: Ref<HTMLButtonElement>;
 }
 
 interface FolderNode {
@@ -508,6 +510,7 @@ export function FileTree({
   onUploadFiles,
   onSetMainFile,
   onCollapseSidebar,
+  hideSidebarButtonRef,
 }: FileTreeProps) {
   const [virtualFolders, setVirtualFolders] = useState<Set<string>>(() => new Set());
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
@@ -1151,6 +1154,7 @@ export function FileTree({
           </button>
           {onCollapseSidebar && (
             <Button
+              ref={hideSidebarButtonRef}
               type="button"
               variant="ghost"
               size="icon-xs"

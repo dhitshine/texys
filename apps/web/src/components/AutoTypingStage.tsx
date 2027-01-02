@@ -571,7 +571,7 @@ export function AutoTypingStage(): ReactElement {
                     )}
 
                     {scenarioId === 'synctex' && (
-                      <div className="rounded-[3px] bg-synctex-highlight px-2.5 py-1.5 ring-1 ring-synctex-highlight-border">
+                      <div className="rounded-[3px] bg-pdf-highlight px-2.5 py-1.5 ring-1 ring-pdf-highlight-border">
                         <p className="text-[11px] font-medium text-pdf-ink">after .fmt caching.</p>
                       </div>
                     )}

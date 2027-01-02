@@ -312,6 +312,7 @@ vi.mock('../src/components/EditorPane', () => ({
     onCompileShortcut,
     sidebarCollapsed,
     onShowSidebar,
+    showSidebarButtonRef,
   }: {
     activePath: string | null;
     content: string;
@@ -319,10 +320,16 @@ vi.mock('../src/components/EditorPane', () => ({
     onCompileShortcut: () => void;
     sidebarCollapsed?: boolean;
     onShowSidebar?: () => void;
+    showSidebarButtonRef?: import('react').Ref<HTMLButtonElement>;
   }) => (
     <div data-testid="mock-editor">
       {sidebarCollapsed && onShowSidebar && (
-        <button type="button" aria-label="Show file tree" onClick={onShowSidebar}>
+        <button
+          ref={showSidebarButtonRef}
+          type="button"
+          aria-label="Show file tree"
+          onClick={onShowSidebar}
+        >
           Show
         </button>
       )}
@@ -1879,5 +1886,33 @@ describe('EditorPage regressions', () => {
       expect(window.localStorage.getItem('texys-sidebar-collapsed')).toBe('false');
     });
     expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
+
+    const hideBtn = screen.getByRole('button', { name: 'Hide file tree' });
+    expect(hideBtn).toHaveFocus();
+
+    await user.click(hideBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show file tree' })).toHaveFocus();
+    });
+
+    // Toggling via Ctrl+B while editing keeps focus in the editor
+    const editorInput = screen.getByRole('textbox', { name: 'Mock LaTeX editor' });
+    editorInput.focus();
+    expect(editorInput).toHaveFocus();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'b',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: 'Project files' })).not.toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+    });
+    expect(editorInput).toHaveFocus();
   });
 });
