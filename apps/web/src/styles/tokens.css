@@ -28,6 +28,8 @@
   --color-synctex-highlight: rgba(202, 118, 16, 0.14);
   --color-synctex-highlight-border: #ca7610;
   --color-pdf-selection: rgba(184, 50, 26, 0.2);
+  --color-editor-active-line: rgba(21, 21, 19, 0.045);
+  --color-editor-selection: rgba(184, 50, 26, 0.22);
 
   --color-syntax-keyword: #9e2914;
   --color-syntax-command: #b8321a;
@@ -40,7 +42,7 @@
 
   --font-display: 'STIX Two Text', Georgia, 'Times New Roman', serif;
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
@@ -86,6 +88,8 @@
   --color-synctex-highlight: rgba(245, 199, 107, 0.2);
   --color-synctex-highlight-border: #f5c76b;
   --color-pdf-selection: rgba(240, 106, 78, 0.28);
+  --color-editor-active-line: rgba(245, 244, 239, 0.06);
+  --color-editor-selection: rgba(240, 106, 78, 0.34);
 
   --color-syntax-keyword: #f5c76b;
   --color-syntax-command: #f89882;
@@ -122,6 +126,54 @@
 
 .synctex-highlight {
   animation: synctex-highlight-fade 2200ms var(--ease-out-expo) forwards;
+}
+
+@keyframes pdf-link-arrival-fade {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.pdf-link-arrival {
+  animation: pdf-link-arrival-fade 1200ms var(--ease-out-expo) forwards;
+}
+
+.pdf-link-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.pdf-link-box {
+  position: absolute;
+  pointer-events: auto;
+  display: block;
+  border-radius: 2px;
+  transition:
+    background-color 150ms var(--ease-out-expo),
+    box-shadow 150ms var(--ease-out-expo);
+}
+
+.pdf-link-box:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pdf-link-box:hover {
+    background-color: var(--color-accent-soft);
+    box-shadow: inset 0 -1px 0 var(--color-accent-foreground);
+  }
 }
 
 .text-layer {
@@ -197,7 +249,8 @@
     scroll-behavior: auto !important;
   }
 
-  .synctex-highlight {
+  .synctex-highlight,
+  .pdf-link-arrival {
     animation: none !important;
     opacity: 1;
   }

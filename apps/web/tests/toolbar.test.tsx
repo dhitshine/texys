@@ -998,6 +998,31 @@ describe('Design tokens WCAG AA contrast', () => {
   });
 });
 
+describe('Foundation typography, selection tokens, and Button transitions', () => {
+  it('loads Cascadia Code, defines translucent editor selection tokens, and avoids transition-all on Button', () => {
+    const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+    const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+    const buttonSrc = readFileSync(resolve(process.cwd(), 'src/components/ui/button.tsx'), 'utf8');
+
+    expect(indexHtml).toContain('Cascadia+Code');
+    expect(indexHtml).not.toContain('JetBrains+Mono');
+    expect(tokensCss).toMatch(/--font-mono:\s*'Cascadia Code'/);
+    expect(tokensCss).toContain('--color-editor-active-line: rgba(21, 21, 19, 0.045);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(184, 50, 26, 0.22);');
+    expect(tokensCss).toContain('--color-editor-active-line: rgba(245, 244, 239, 0.06);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.34);');
+    expect(tokensCss).toContain('.pdf-link-layer');
+    expect(tokensCss).toContain('.pdf-link-box');
+    expect(tokensCss).toContain('.pdf-link-arrival');
+    expect(tokensCss).toMatch(
+      /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*\.pdf-link-box:hover/,
+    );
+    expect(buttonSrc).not.toContain('transition-all');
+    expect(buttonSrc).toContain('active:not-aria-[haspopup]:scale-[0.97]');
+    expect(buttonSrc).toContain('motion-reduce:active:scale-100');
+  });
+});
+
 function collectSourceFiles(dir: string): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
