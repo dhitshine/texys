@@ -103,6 +103,12 @@ vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({
 }));
 
 import { PdfPreviewPane } from '../src/components/PdfPreviewPane';
+import {
+  extractPageLinks,
+  resolveNamedActionPage,
+  resolvePdfDestination,
+  sanitizeExternalPdfUrl,
+} from '../src/components/pdf-links';
 
 function createMockDoc(
   numPages: number,
@@ -991,5 +997,182 @@ describe('PdfPreviewPane', () => {
       'aria-pressed',
       'true',
     );
+  });
+});
+
+describe('pdf-links helpers', () => {
+  it('sanitizes external URLs and rejects unsafe schemes and non-strings', () => {
+    expect(sanitizeExternalPdfUrl('https://texys.dev')).toBe('https://texys.dev');
+    expect(sanitizeExternalPdfUrl('http://example.com')).toBe('http://example.com');
+    expect(sanitizeExternalPdfUrl('mailto:hi@texys.dev')).toBe('mailto:hi@texys.dev');
+
+    expect(sanitizeExternalPdfUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeExternalPdfUrl('data:text/html,hi')).toBeNull();
+    expect(sanitizeExternalPdfUrl('file:///etc/passwd')).toBeNull();
+    expect(sanitizeExternalPdfUrl('')).toBeNull();
+    expect(sanitizeExternalPdfUrl(null)).toBeNull();
+    expect(sanitizeExternalPdfUrl(123)).toBeNull();
+  });
+
+  it('extracts link annotations with multi-line quadPoints, rect fallbacks, and safe schemes', () => {
+    const baseViewport = {
+      width: 600,
+      height: 800,
+      convertToViewportRectangle: (rect: number[]) => [
+        rect[0]!,
+        800 - rect[3]!,
+        rect[2]!,
+        800 - rect[1]!,
+      ],
+    };
+
+    const links = extractPageLinks(
+      [
+        { subtype: 'Text', rect: [10, 10, 20, 20] },
+        {
+          id: 'multi-line',
+          subtype: 'Link',
+          url: 'https://texys.dev/docs',
+          title: 'Docs',
+          quadPoints: [72, 700, 200, 700, 72, 686, 200, 686, 50, 680, 150, 680, 50, 666, 150, 666],
+          rect: [50, 666, 200, 700],
+        },
+        {
+          id: 'unsafe-link',
+          subtype: 'Link',
+          unsafeUrl: 'javascript:alert(1)',
+          rect: [10, 100, 100, 120],
+        },
+        {
+          id: 'internal-dest',
+          subtype: 'Link',
+          dest: 'section.1',
+          rect: [72, 500, 180, 514],
+        },
+        {
+          id: 'named-action',
+          subtype: 'Link',
+          action: 'NextPage',
+          rect: [200, 500, 240, 514],
+        },
+        {
+          id: 'zero-area',
+          subtype: 'Link',
+          dest: 'section.2',
+          rect: [100, 100, 100, 120],
+        },
+      ],
+      baseViewport,
+      1,
+    );
+
+    expect(links).toEqual([
+      {
+        id: 'multi-line',
+        kind: 'external',
+        url: 'https://texys.dev/docs',
+        title: 'Docs',
+        rects: [
+          { leftPt: 72, topPt: 100, widthPt: 128, heightPt: 14 },
+          { leftPt: 50, topPt: 120, widthPt: 100, heightPt: 14 },
+        ],
+      },
+      {
+        id: 'internal-dest',
+        kind: 'destination',
+        dest: 'section.1',
+        rects: [{ leftPt: 72, topPt: 286, widthPt: 108, heightPt: 14 }],
+      },
+      {
+        id: 'named-action',
+        kind: 'action',
+        action: 'NextPage',
+        rects: [{ leftPt: 200, topPt: 286, widthPt: 40, heightPt: 14 }],
+      },
+    ]);
+
+    // Fallback when convertToViewportRectangle is absent
+    const fallbackLinks = extractPageLinks(
+      [
+        {
+          id: 'fallback-rect',
+          subtype: 'Link',
+          url: 'mailto:hi@texys.dev',
+          rect: [10, 20, 110, 40],
+        },
+      ],
+      { width: 600, height: 800 },
+      2,
+    );
+
+    expect(fallbackLinks).toEqual([
+      {
+        id: 'fallback-rect',
+        kind: 'external',
+        url: 'mailto:hi@texys.dev',
+        rects: [{ leftPt: 10, topPt: 760, widthPt: 100, heightPt: 20 }],
+      },
+    ]);
+  });
+
+  it('resolves named and explicit PDF destinations and clamps yPt', async () => {
+    const pages = [
+      { pageNumber: 1, heightPt: 800 },
+      { pageNumber: 2, heightPt: 800 },
+    ];
+    const page2Ref = { num: 12, gen: 0 };
+    const doc = {
+      getDestination: vi.fn(async (id: string) => {
+        if (id === 'sec:xyz') return [page2Ref, { name: 'XYZ' }, 72, 650, null];
+        if (id === 'sec:missing') return null;
+        return null;
+      }),
+      getPageIndex: vi.fn(async (ref: unknown) => {
+        if (ref === page2Ref) return 1;
+        throw new Error('unknown ref');
+      }),
+    };
+
+    expect(await resolvePdfDestination(doc, 'sec:xyz', pages)).toEqual({
+      pageNumber: 2,
+      yPt: 150,
+    });
+
+    // Integer page index directly with FitH, FitBH, FitR, and clamping
+    expect(await resolvePdfDestination(doc, [0, { name: 'FitH' }, 700], pages)).toEqual({
+      pageNumber: 1,
+      yPt: 100,
+    });
+    expect(await resolvePdfDestination(doc, [0, { name: 'FitBH' }, 950], pages)).toEqual({
+      pageNumber: 1,
+      yPt: 0,
+    });
+    expect(
+      await resolvePdfDestination(doc, [1, { name: 'FitR' }, 10, 20, 200, -40], pages),
+    ).toEqual({
+      pageNumber: 2,
+      yPt: 800,
+    });
+    expect(await resolvePdfDestination(doc, [0, { name: 'XYZ' }, 0, null, null], pages)).toEqual({
+      pageNumber: 1,
+      yPt: 0,
+    });
+
+    // Missing and out-of-range targets return null
+    expect(await resolvePdfDestination(doc, 'sec:missing', pages)).toBeNull();
+    expect(await resolvePdfDestination(doc, [5, { name: 'XYZ' }, 0, 700, null], pages)).toBeNull();
+    expect(
+      await resolvePdfDestination(doc, [{ num: 99, gen: 0 }, { name: 'XYZ' }, 0, 700, null], pages),
+    ).toBeNull();
+  });
+
+  it('resolves named page actions clamped within [1, totalPages]', () => {
+    expect(resolveNamedActionPage('NextPage', 1, 5)).toBe(2);
+    expect(resolveNamedActionPage('NextPage', 5, 5)).toBe(5);
+    expect(resolveNamedActionPage('PrevPage', 1, 5)).toBe(1);
+    expect(resolveNamedActionPage('PrevPage', 3, 5)).toBe(2);
+    expect(resolveNamedActionPage('FirstPage', 4, 5)).toBe(1);
+    expect(resolveNamedActionPage('LastPage', 2, 5)).toBe(5);
+    expect(resolveNamedActionPage('NextPage', 1, 0)).toBeNull();
   });
 });
