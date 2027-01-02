@@ -1,6 +1,6 @@
 # TeXys Design System — Carbon & Vermilion
 
-Single source of truth for **TeXys** visual design, color tokens, typography, `shadcn/ui` Base UI (`luma`) conventions, `motion` choreography, route architecture, and accessibility guardrails across all four routes (`/`, `/projects`, `/guide`, `/editor`).
+Single source of truth for **TeXys** visual design, color tokens, typography, `shadcn/ui` Base UI (`luma`) conventions, `motion` choreography, route architecture, and accessibility guardrails across all four routes (`/`, `/projects`, `/docs` with `/guide` redirect, `/editor`).
 
 **Code & documentation links:**
 - System architecture: [`docs/architecture.md`](./architecture.md)
@@ -13,7 +13,7 @@ Single source of truth for **TeXys** visual design, color tokens, typography, `s
 
 ## 1. Aesthetic Direction & Principles
 
-**Identity:** *Carbon & Vermilion* — a print-press-inspired, authoritative LaTeX typesetting studio pairing **STIX Two Text** academic display typography with **Plus Jakarta Sans** UI clarity, **JetBrains Mono** telemetry, and crisp vermilion proof accents.
+**Identity:** *Carbon & Vermilion* — a print-press-inspired, authoritative LaTeX typesetting studio pairing **STIX Two Text** academic display typography with **Plus Jakarta Sans** UI clarity, **Cascadia Code** editor & telemetry monospace, and crisp vermilion proof accents.
 
 - **Dark-first default (`[data-theme='dark']`):** Opens in warm carbon charcoal (`#171716` → `#222220` → `#2D2D2A` → `#3A3A35`) with warm paper ink (`#F5F4EF`), vermilion primary actions (`#F06A4E`), and amber highlights (`#F5C76B`).
 - **Cotton White light mode (`:root`):** Clean archival cotton canvas (`#F9F9F6`) with pure white paper sheets (`#FFFFFF`), carbon ink (`#151513`), deep vermilion actions (`#B8321A`), and warm ochre highlights (`#8C4B00`).
@@ -54,6 +54,8 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | PDF Backdrop | `#111110` | `--color-pdf-backdrop` | Recessed well behind white PDF sheets |
 | SyncTeX Highlight | `rgba(245, 199, 107, 0.20)` / `#F5C76B` | `--color-synctex-highlight*` | SyncTeX forward-jump highlight pulse |
 | PDF Selection | `rgba(240, 106, 78, 0.28)` | `--color-pdf-selection` | PDF text layer selection |
+| Editor Active Line | `rgba(245, 244, 239, 0.06)` | `--color-editor-active-line` | Translucent `.cm-activeLine` tint (preserves single-line selection contrast) |
+| Editor Selection | `rgba(240, 106, 78, 0.34)` | `--color-editor-selection` | CodeMirror selection highlight |
 
 ### 2.2 Light Mode (`:root` — Cotton White)
 
@@ -82,6 +84,8 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | PDF Backdrop | `#E6E5DE` | `--color-pdf-backdrop` | Warm paper well behind white PDF sheets |
 | SyncTeX Highlight | `rgba(202, 118, 16, 0.14)` / `#CA7610` | `--color-synctex-highlight*` | SyncTeX highlight pulse |
 | PDF Selection | `rgba(184, 50, 26, 0.20)` | `--color-pdf-selection` | PDF text layer selection |
+| Editor Active Line | `rgba(21, 21, 19, 0.045)` | `--color-editor-active-line` | Translucent `.cm-activeLine` tint (preserves single-line selection contrast) |
+| Editor Selection | `rgba(184, 50, 26, 0.22)` | `--color-editor-selection` | CodeMirror selection highlight |
 
 ### 2.3 LaTeX Syntax Highlighting Tokens
 
@@ -115,7 +119,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 |------|--------|--------------|---------------------|
 | **Display / Wordmark / Headlines** | `STIX Two Text` (fallback `Georgia`, serif) | `--font-display` | Weights `400–700` (normal & italic), tracking `-0.02em`. Used for `BrandWordmark`, hero `h1`, section `h2`, modal/empty display titles, and mockup paper titles. |
 | **UI & Body Prose** | `Plus Jakarta Sans` (fallback system sans) | `--font-sans` | Weights `400–700`. Body line-height `1.5–1.65`; guide prose capped at `max-w-[72ch]`. |
-| **Code & Numeric Telemetry** | `JetBrains Mono` (fallback system mono) | `--font-mono` | Weights `400–700`, always paired with `.tabular-nums` for compile timers, page counts, zoom readouts, line numbers, and badge counters. |
+| **Code & Numeric Telemetry** | `Cascadia Code` (fallback system mono) | `--font-mono` | Weights `400–700`, always paired with `.tabular-nums` for compile timers, page counts, zoom readouts, line numbers, cursor telemetry, and badge counters. |
 
 - **Editor font sizing:** Controlled by `--editor-font-size` (`13px` default, user-adjustable `10px–28px`, persisted under `texys-editor-font-size`).
 
@@ -126,6 +130,7 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 - **Border radius tokens:** `--radius-sm` (`4px`), `--radius-md` (`6px`), `--radius-lg` (`8px`), `--radius-xl` (`12px`), with `rounded-[26px]` outer / `rounded-[17px]` inner nested framing on `AutoTypingStage`.
 - **`ButtonGroup` radius parity:** When overriding `luma`'s pill `rounded-r-4xl!` on a compact `rounded-md` `ButtonGroup`, apply `[&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-md!` directly on `<ButtonGroup>`.
 - **Shadow depths:** `--shadow-sm`, `--shadow-md`, `--shadow-lg` tuned separately for Light paper and Dark carbon elevation.
+- **Button press & PDF link feedback:** `Button` applies `active:not-aria-[haspopup]:scale-[0.97]` over `150ms` (`motion-reduce:active:scale-100`). Interactive PDF annotations use `.pdf-link-layer` and `.pdf-link-box` (with hover underline/tint gated behind `@media (hover: hover) and (pointer: fine)` and `:focus-visible` ring), paired with `.pdf-link-arrival` (`pdf-link-arrival-fade`, `1200ms var(--ease-out-expo)`) on internal jump targets.
 - **Iconography:** `@phosphor-icons/react` exclusively. Zero Unicode emojis in rendered UI (`↔` U+2194 can match emoji checks — prefer `⇄` or Phosphor icons). Decorative icons carry `aria-hidden="true"`; icon-only buttons carry explicit `aria-label`. Never nest `<Spinner>` (`role="status"`) inside buttons or live status regions — use `<SpinnerGap className="animate-spin" aria-hidden="true" />` instead.
 
 ---
@@ -135,12 +140,12 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 - **Root provider (`App.tsx`):** `<LazyMotion features={domMax} strict><MotionConfig reducedMotion="user">`. Uses `domMax` so shared-element `layoutId` animations run inside `strict` mode. Always import `m.*` (never `motion.*`).
 - **Shared timing curve:** `[0.22, 1, 0.36, 1]` (`--ease-out-expo`) and spring `{ stiffness: 420, damping: 34, mass: 0.7 }`.
 - **Shared-element pills & indicators:**
-  - `SiteNavbar`: `layoutId="texys-nav-pill"` moving across `Overview`, `Speed`, `Compare`, `Guide`, and `Projects`.
+  - `SiteNavbar`: `layoutId="texys-nav-pill"` moving across `Overview`, `Speed`, `Compare`, and `Docs` (deduplicated — `Open Projects` lives solely in the right CTA slot).
   - `DiagnosticsDrawer`: `layoutId="diag-tab-indicator"` active vermilion underline across `Problems`, `Raw Log`, and `Engine Cache`.
-- **Route transitions:** `RouteTransition` applies a subtle mount fade/lift (`opacity: 0 -> 1`, `y: 10 -> 0`, `220ms`) keyed by `route.path` without blocking lazy `Suspense` fallbacks.
+- **Route transitions:** `RouteTransition` renders `/editor` immediately at `0ms` (plain `<div>`, no fade delay) and applies a `140ms` opacity-only fade (`opacity: 0 -> 1`, `ease: [0.22, 1, 0.36, 1]`) on `/`, `/projects`, and `/docs` without blocking lazy `Suspense` fallbacks.
 - **`BrandWordmark.tsx`:** Renders a plain static `STIX Two Text` `TeXys` wordmark in both `variant="hero"` and `variant="navbar"` with no selection highlight or cursor animation.
-- **`SplitWorkspace.tsx`:** Vermilion pill grip expands on hover/focus/drag (`h-8` → `h-14`). Width transitions (`transition-[width] duration-[180ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none`) are **disabled** whenever `draggingSide !== null` so pointer dragging has zero lag, and active only on discrete keyboard steps and double-click resets.
-- **Reduced motion:** `@media (prefers-reduced-motion: reduce)` and `<MotionConfig reducedMotion="user">` collapse transitions, stop `AutoTypingStage` auto-cycling immediately at the completed preview, and hold SyncTeX highlights statically.
+- **`SplitWorkspace.tsx`:** Vermilion pill grip expands on hover/focus/drag (`h-8` → `h-14`). Supports `leftCollapsed` (`Ctrl/Cmd+B`) and clamps pane widths on window resize so the editor never overflows or collapses. Width transitions (`transition-[width] duration-[180ms] ease-[var(--ease-out-expo)] motion-reduce:transition-none`) are **disabled** whenever `draggingSide !== null` so pointer dragging has zero lag, and active only on discrete keyboard steps and double-click resets.
+- **Reduced motion:** `@media (prefers-reduced-motion: reduce)` and `<MotionConfig reducedMotion="user">` collapse transitions, stop `AutoTypingStage` auto-cycling immediately at the completed preview, jump PDF link destinations immediately (`behavior: 'auto'`), and hold SyncTeX / `.pdf-link-arrival` highlights statically.
 
 ---
 
@@ -148,20 +153,21 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 
 ### 6.1 Landing Page (`/`) — [`LandingPage.tsx`](../apps/web/src/pages/LandingPage.tsx)
 
-- **Shared `SiteNavbar`:** Sticky translucent bar (`bg-background/85 backdrop-blur-md`), `BrandWordmark` (`variant="navbar"`), center pill track with `layoutId`, GitHub link (via `resolveTeXysLinks()`), Light/Dark toggle, primary `Open Editor` CTA, and mobile `Sheet` drawer (`< md`). Prefetches `/editor`, `/projects`, and `/guide` on hover/focus.
+- **Shared `SiteNavbar`:** Sticky translucent bar (`bg-background/85 backdrop-blur-md`), `BrandWordmark` (`variant="navbar"`), deduplicated center pill track (`Overview`, `Speed`, `Compare`, `Docs` with `layoutId="texys-nav-pill"`), GitHub link (via `resolveTeXysLinks()`), Light/Dark toggle, primary `Open Projects` CTA (`/projects`), and mobile `Sheet` drawer (`< md`). Prefetches `/projects` and `/docs` on hover/focus.
 - **Split Hero:**
-  - Left column: kicker pill, single `h1` featuring `BrandWordmark` (`variant="hero"`), concise subtitle, `Start Writing` (`/editor`) + `Import .zip` (lazy-loads `zip-io` + `project-db` on file select), and trust line.
+  - Left column: kicker pill, single `h1` featuring `BrandWordmark` (`variant="hero"`), concise subtitle, `Open Projects` (`/projects`) + `Import .zip` (lazy-loads `zip-io` + `project-db` on file select), and trust line.
   - Right column: **`AutoTypingStage.tsx`** — nested rounded non-editable mockup cycling `pdfLaTeX`, `XeLaTeX`, and `SyncTeX` scenarios (`Typing…` → `Compiling…` → done status pill, vermilion compile beam, syntax-colored LaTeX pane, white STIX Two Text paper sheet). Pauses cleanly on hover/focus/tab click; renders completed output immediately under `prefers-reduced-motion`.
-- **Below-the-fold:** 3-tile metric strip, `#speed` benchmark bars + architecture pillars, `#compare` horizontal-scroll editorial table, `#studio` capabilities, `#collab` GitHub workflow, `#self-host` callout, and MIT footer.
-- **Bundle isolation:** `/` never statically imports `EditorPage`, `ProjectsPage`, `GuidePage`, `EditorPane`, `PdfPreviewPane`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, `project-db`, `project-actions`, `project-sync-status`, `sync-*`, `webdav-*`, `github-*`, or heavy workspace shadcn modules (`sidebar`, `combobox`, `command`, `alert-dialog`, `dialog`, `select`).
+- **Below-the-fold:** 3-tile metric strip, `#speed` benchmark bars + architecture pillars, `#compare` horizontal-scroll editorial table, `#studio` capabilities, `#collab` GitHub workflow (`Read Docs` → `/docs`, `Import from GitHub` → `/projects`), `#self-host` callout, and MIT footer.
+- **Bundle isolation:** `/` never statically imports `EditorPage`, `ProjectsPage`, `GuidePage`, `DocsPage`, `EditorPane`, `PdfPreviewPane`, `pdf-links`, `latex-outline`, `@codemirror/*`, `pdfjs-dist`, `@texys/engine-wasm`, `@siglum/engine`, `starters`, `zip-io`, `project-db`, `project-actions`, `project-sync-status`, `sync-*`, `webdav-*`, `github-*`, or heavy workspace shadcn modules (`sidebar`, `combobox`, `command`, `alert-dialog`, `dialog`, `select`, `resizable`).
 
-### 6.2 Collaboration Guide (`/guide`) — [`GuidePage.tsx`](../apps/web/src/pages/GuidePage.tsx)
+### 6.2 Documentation & Collaboration Guide (`/docs`, `/guide` redirect) — [`DocsPage.tsx`](../apps/web/src/pages/DocsPage.tsx)
 
-- Shares `SiteNavbar` (active pill on `Guide`).
-- 2-column desktop layout with sticky section rail (mobile pill row / `Sheet`) and `max-w-[72ch]` prose column styled with `Card`, `Alert`, `Badge`, `Kbd`, `Separator`, and `Button`, covering GitHub PAT setup, repo workflows, Ignore-and-Preserve, and WebDAV coexistence.
+- Shares `SiteNavbar` (active pill on `Docs`). Legacy `/guide` and `/guide/` paths transparently `history.replaceState` to `/docs` in `router.tsx` (with `GuidePage.tsx` retained as a thin compatibility wrapper).
+- 2-column desktop layout with sticky section rail (`1. Quick Start` through `10. Self-Hosting`) and `max-w-[72ch]` prose column styled with `Card`, `Alert`, `Badge`, `Kbd`, `Separator`, and `Button`, covering quick start, engines & fonts, editor shortcuts, GitHub PAT setup, repo workflows, Base Path, conflict copies, WebDAV coexistence, and `VITE_TEXYS_*` self-hosting configuration.
 
 ### 6.3 Projects Dashboard (`/projects`) — [`ProjectsPage.tsx`](../apps/web/src/pages/ProjectsPage.tsx)
 
+- **Empty-first onboarding:** When IndexedDB contains no projects, `/projects` renders `<Empty>` (`No projects yet`) with `New project`, `Import .zip`, and `Import from GitHub` actions without auto-seeding starters (direct visits to `/editor` still safely initialize starter projects via `ensureSeeded()`). Creating a project via the `New project` dialog (`Create & Open`) navigates directly to `/editor`.
 - **`SidebarProvider` + `Sidebar collapsible="offcanvas"`** (desktop rail & mobile `Sheet`): `BrandWordmark`, `New project` CTA, `Import .zip` / `Import from GitHub`, grouped filter buttons with count `Badge`s preserving all `DashboardFilter` buckets (**Sync:** `All`, `Local only`, `Synced`, `Unsynced`, `Conflict`, `Error`, plus additive **`github`** for GitHub-bound projects; **Engine:** `pdfLaTeX`, `XeLaTeX`), navigation links, and WebDAV/GitHub footer controls.
 - **`SidebarInset`:** Sticky header with `SidebarTrigger`, `Breadcrumb`, `InputGroup` search (`Kbd` hint), `Select` sort control, `ToggleGroup` (Grid vs. List), theme toggle, and `Open Editor`.
 - **Cards, rows & dialogs:** Semantic WebDAV vs. GitHub (`owner/repo@branch`) sync badges, `Empty` states, `AlertDialog` delete confirmations, and restyled `SyncDialog`, `ImportGitHubDialog`, and `GitHubConnectionForm`.
@@ -169,11 +175,12 @@ To preserve all 34 WCAG AA contrast pairs in `tokens.css`:
 ### 6.4 Three-Pane LaTeX IDE (`/editor`) — [`EditorPage.tsx`](../apps/web/src/pages/EditorPage.tsx)
 
 - **Narrow-viewport guard (`< 1024px`):** shadcn `Card` + `Empty` screen offering `Back to Home` and `Continue anyway`.
+- **Aligned `40px` (`h-10`) pane headers:** `FileTree`, `EditorPane`, and `PdfPreviewPane` share `40px` (`h-10`) header bars across all three panes.
 - **`Toolbar.tsx` (`h-12`):** `BrandWordmark` home button, `/projects` (`SquaresFour`), searchable Base UI `Combobox` for `Active project` and `Main TeX file` (`.tex` only), `DropdownMenu` project actions (New, Rename `Dialog`, Import/Export `.zip`, Delete `AlertDialog`), Base UI `Select` for `TeX engine`, single `<span role="status">` telemetry pill (`SpinnerGap` while active), `Switch` auto-compile, `ButtonGroup` (`Compile` / `Cancel` + force rebuild menu), and tooltip-wrapped controls (`Command palette`, OSS link, `GitHub repository`, `Cloud sync`, theme toggle).
-- **`EditorCommandPalette.tsx` (`Ctrl/Cmd+K`):** Lazy inside `/editor` — `Dialog` + `Command` palette searching files, projects (disambiguated by `id`), engines, Compile / Force full rebuild, Jump to PDF (reading `EditorPane`'s active cursor line via ref), Diagnostics toggle, GitHub / WebDAV dialogs, theme toggle, and route navigation. Never intercepts `Ctrl/Cmd+J` (SyncTeX) or `Ctrl/Cmd +/-/0` (isolated zoom).
-- **`FileTree.tsx`:** Nested folders-first tree, `MAIN` `Badge`, `Field`/`FieldError` inline validation (`aria-describedby`), drag-and-drop uploads, and `AlertDialog` confirmation for both single-file and folder deletes (sole-`.tex` block + `mainFile` warning + 6 s Undo toast).
-- **`EditorPane.tsx`:** CodeMirror 6 with Carbon & Vermilion LaTeX tokens, active-tab top vermilion hairline, `.cm-lint-marker-*` `content: none` overrides, `Jump to PDF` (`Ctrl/Cmd+J`), and isolated editor zoom (`10–28px`, `--editor-font-size`).
-- **`PdfPreviewPane.tsx`:** `ButtonGroup` zoom bar + `Kbd` empty-state hint, `MIN_OUTPUT_SCALE = 2` supersampling (capped at `3×` DPR / `16M` pixels), double-buffered offscreen swap, `ring-1 ring-border-subtle` page framing (never `border`), copied `new Uint8Array(pdfBytes)`, cursor-anchored isolated zoom, and double-click inverse SyncTeX.
+- **`EditorCommandPalette.tsx` (`Ctrl/Cmd+K`):** Lazy inside `/editor` — `Dialog` + `Command` palette searching files, projects (disambiguated by `id`), engines, Compile / Force full rebuild, Jump to PDF (reading `EditorPane`'s active cursor line via ref), Toggle file tree, Diagnostics toggle, GitHub / WebDAV dialogs, theme toggle, and route navigation. Never intercepts `Ctrl/Cmd+J` (SyncTeX), `Ctrl/Cmd+B` (file tree), or `Ctrl/Cmd +/-/0` (isolated zoom).
+- **`FileTree.tsx`:** `40px` (`h-10`) header with `Hide file tree` (`Ctrl/Cmd+B`) collapse control (`texys-sidebar-collapsed` persisted in `localStorage`), nested folders-first tree, `MAIN` `Badge`, `Field`/`FieldError` inline validation (`aria-describedby`), drag-and-drop uploads, and `AlertDialog` confirmation for both single-file and folder deletes (sole-`.tex` block + `mainFile` warning + 6 s Undo toast).
+- **`EditorPane.tsx`:** `40px` (`h-10`) tab header with `Show file tree` (`Ctrl/Cmd+B`) button when collapsed, `Outline` dropdown (`extractLatexOutline()` from `latex-outline.ts` jumping to `\part`–`\paragraph` headings), active-tab top vermilion hairline, `.cm-lint-marker-*` `content: none` overrides, translucent `--color-editor-active-line` + `--color-editor-selection` tokens, `Jump to PDF` (`Ctrl/Cmd+J`), and a `28px` (`h-7`) **Editor status bar** showing cursor position (`Ln X, Col Y` via `editor-cursor-pos`), LaTeX word count (`countLatexWords()`), `Wrap` toggle, and isolated editor font-size controls (`10–28px`, `--editor-font-size`, `editor-font-size` reset button).
+- **`PdfPreviewPane.tsx`:** `40px` (`h-10`) header with `ButtonGroup` zoom bar (`pdf-zoom-percent` dropdown offering `Fit Width`, `Fit Page`, and fixed `50%`–`200%` presets alongside `-`/`+` and `Fit` button), `Kbd` empty-state hint, `MIN_OUTPUT_SCALE = 2` supersampling (capped at `3×` DPR / `16M` pixels), double-buffered offscreen swap, `ring-1 ring-border-subtle` page framing (never `border`), copied `new Uint8Array(pdfBytes)`, cursor-anchored isolated zoom, `120ms` resize deferral (`RESIZE_RENDER_DEBOUNCE_MS`) while `isResizing` is active so splitter drags scale existing bitmaps smoothly, interactive PDF hyperlinks (`pdf-links.ts`) rendered in `.pdf-link-layer` / `.pdf-link-box` (internal destinations with `.pdf-link-arrival` highlight + external `http`/`https`/`mailto` links, blocking unsafe protocols and stopping double-click propagation), and double-click inverse SyncTeX.
 - **`AssetPreview.tsx`:** Semantic surface polish with `Badge`, `Button`, live font specimen preview, and XeLaTeX snippet copy.
 - **`DiagnosticsDrawer.tsx`:** shadcn `Tabs` (`layoutId="diag-tab-indicator"`), `Badge` counts, `Item` clickable problem rows with missing-font/Biber hints, rAF-batched logs (5,000-line cap), cache stats, and `AlertDialog` confirmation before clearing all caches (`Clear .fmt cache` executes directly).
 - **`GitHubProjectDialog.tsx`:** shadcn `Dialog`, `Tabs`, `FieldGroup`/`Field`, Base UI `Select` branch pickers, `Badge`, `Alert`, `Spinner`/`SpinnerGap`, and `AlertDialog` confirmations for dirty branch switches and unlinks — preserving Ignore-and-Preserve, WebDAV ⇄ GitHub mutual exclusivity, and Push block on `*.conflict-*` files.

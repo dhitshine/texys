@@ -180,9 +180,28 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     ).toEqual([]);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await page
+      .getByRole('link', { name: /Open Projects/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
+
+    await page.locator('[data-slot="empty"]').getByRole('button', { name: 'New project' }).click();
+    await page.getByLabel('Project name').fill('Landing Flow Paper');
+    await page.getByRole('button', { name: 'Create & Open' }).click();
+
     await expect(page).toHaveURL(/\/editor$/);
-    await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toContainText(
+      'Landing Flow Paper',
+    );
+  });
+
+  test('legacy /guide route redirects to /docs', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/guide');
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
   test('pdfLaTeX multi-file .fmt cache accelerates body edits without white-flashing the PDF canvas', async ({
@@ -277,22 +296,31 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     expect(canvasResolution).not.toBeNull();
     expect(canvasResolution!.ratio).toBeGreaterThanOrEqual(1.9);
 
-    // Editor Ctrl+= zooms editor font size only (not browser page)
+    // Verify editor status bar (cursor position + font zoom) and isolated pane zoom
     await editor.click();
+    await expect(page.getByTestId('editor-cursor-pos')).toContainText(/Ln \d+, Col \d+/);
     await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
     await page.keyboard.press('ControlOrMeta+Equal');
     await expect(page.getByTestId('editor-font-size')).toHaveText('14px');
     await page.keyboard.press('ControlOrMeta+0');
     await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
 
-    // PDF preview Ctrl+wheel zooms PDF pane only
-    const pdfZoomBefore = await page.getByTestId('pdf-zoom-percent').textContent();
+    // Verify PDF zoom preset trigger menu and Ctrl+wheel isolated PDF zoom
+    const zoomTrigger = page.getByTestId('pdf-zoom-percent');
+    await expect(zoomTrigger).toBeVisible();
+    await zoomTrigger.click();
+    await expect(page.getByRole('menuitem', { name: 'Fit Width' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Fit Page' })).toBeVisible();
+    await page.getByRole('menuitem', { name: '125%' }).click();
+    await expect(zoomTrigger).toHaveText('125%');
+
+    const pdfZoomBefore = await zoomTrigger.textContent();
     await page.locator('[data-testid="pdf-scroll-container"]').evaluate((el) => {
       el.dispatchEvent(
         new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
       );
     });
-    await expect(page.getByTestId('pdf-zoom-percent')).not.toHaveText(pdfZoomBefore ?? '');
+    await expect(zoomTrigger).not.toHaveText(pdfZoomBefore ?? '');
   });
 
   test('XeLaTeX compiles custom project fonts and emits an actionable diagnostic for missing OS fonts', async ({
@@ -506,7 +534,17 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
 
-    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await page
+      .getByRole('link', { name: /Open Projects/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
+
+    await page.locator('[data-slot="empty"]').getByRole('button', { name: 'New project' }).click();
+    await page.getByLabel('Project name').fill('Warmup Flow Paper');
+    await page.getByRole('button', { name: 'Create & Open' }).click();
+
     await expect(page).toHaveURL(/\/editor$/);
     await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
 
