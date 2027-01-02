@@ -1,5 +1,7 @@
 import {
   ArrowsHorizontal,
+  CaretDown,
+  Check,
   DownloadSimple,
   FilePdf,
   MagnifyingGlassMinus,
@@ -31,7 +33,21 @@ import {
 } from 'react';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import {
+  extractPageLinks,
+  type PdfLinkItem,
+  type PdfNamedAction,
+  resolveNamedActionPage,
+  resolvePdfDestination,
+} from './pdf-links';
 
 if (pdfWorkerUrl) {
   GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -47,6 +63,7 @@ export interface PdfPreviewPaneProps {
   syncTexDoc: SyncTexDocument | null;
   highlightTarget?: SyncTexHighlightTarget | null;
   isCompiling: boolean;
+  isResizing?: boolean;
   onInverseJump: (file: string, line: number) => void;
   onDownloadPdf: () => void;
 }
@@ -66,17 +83,28 @@ interface InFlightRender {
   cancelled: boolean;
 }
 
-type ZoomMode = 'fit-width' | 'custom';
+type ZoomMode = 'fit-width' | 'fit-page' | 'custom';
+
+interface LinkArrivalIndicator {
+  pageNumber: number;
+  yPt: number;
+  nonce: number;
+}
 
 const ZOOM_PRESETS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+const ZOOM_MENU_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const MIN_ZOOM = ZOOM_PRESETS[0];
 const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
+const VIEWPORT_VERTICAL_PADDING_PX = 32;
 const EAGER_SIZE_SCAN_LIMIT = 30;
 const MIN_OUTPUT_SCALE = 2;
 const MAX_DPR = 3;
 const MAX_CANVAS_PIXELS = 16_777_216;
 const HIGHLIGHT_DURATION_MS = 2200;
+const LINK_ARRIVAL_DURATION_MS = 1200;
+const LINK_ARRIVAL_TOP_OFFSET_PX = 24;
+const RESIZE_RENDER_DEBOUNCE_MS = 120;
 const MIN_POINT_BOX_WIDTH_PX = 24;
 const MIN_POINT_BOX_HEIGHT_PX = 14;
 const DEFAULT_PAGE_WIDTH_PT = 612;
@@ -154,6 +182,7 @@ export function PdfPreviewPane({
   syncTexDoc,
   highlightTarget = null,
   isCompiling,
+  isResizing = false,
   onInverseJump,
   onDownloadPdf,
 }: PdfPreviewPaneProps) {
@@ -163,9 +192,14 @@ export function PdfPreviewPane({
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
   const [customScale, setCustomScale] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
   const [dpr, setDpr] = useState<number>(() => getSafeDpr());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<SyncTexHighlightTarget | null>(null);
+  const [pageLinksByPage, setPageLinksByPage] = useState<Map<number, PdfLinkItem[]>>(
+    () => new Map(),
+  );
+  const [linkArrival, setLinkArrival] = useState<LinkArrivalIndicator | null>(null);
 
   const mountedRef = useRef(true);
   const sectionRef = useRef<HTMLElement>(null);
@@ -196,6 +230,10 @@ export function PdfPreviewPane({
   const lastScrolledNonceRef = useRef<number | null>(null);
   const activatedHighlightNonceRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fetchedAnnotationPagesRef = useRef<Set<number>>(new Set());
+  const linkArrivalNonceRef = useRef(0);
+  const linkArrivalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resizeRenderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const widestPageWidthPt = useMemo(() => {
     if (pages.length === 0) return DEFAULT_PAGE_WIDTH_PT;
@@ -206,17 +244,46 @@ export function PdfPreviewPane({
     return maxWidth > 0 ? maxWidth : DEFAULT_PAGE_WIDTH_PT;
   }, [pages]);
 
+  const activePage = useMemo(() => {
+    return (
+      pages.find((page) => page.pageNumber === currentPage) ??
+      pages[0] ?? {
+        pageNumber: 1,
+        widthPt: DEFAULT_PAGE_WIDTH_PT,
+        heightPt: DEFAULT_PAGE_HEIGHT_PT,
+      }
+    );
+  }, [currentPage, pages]);
+
   const effectiveScale = useMemo(() => {
     if (zoomMode === 'custom') {
       return clampScale(customScale);
     }
     const availableWidth = containerWidth - VIEWPORT_HORIZONTAL_PADDING_PX;
+    if (zoomMode === 'fit-page') {
+      const availableHeight = containerHeight - VIEWPORT_VERTICAL_PADDING_PX;
+      if (availableWidth <= 0 || availableHeight <= 0) {
+        return 1;
+      }
+      const rawFit = clampScale(
+        Math.min(availableWidth / activePage.widthPt, availableHeight / activePage.heightPt),
+      );
+      return Math.round(rawFit * 100) / 100;
+    }
     if (availableWidth <= 0) {
       return 1;
     }
     const rawFit = clampScale(availableWidth / widestPageWidthPt);
     return Math.round(rawFit * 100) / 100;
-  }, [containerWidth, customScale, widestPageWidthPt, zoomMode]);
+  }, [
+    activePage.heightPt,
+    activePage.widthPt,
+    containerHeight,
+    containerWidth,
+    customScale,
+    widestPageWidthPt,
+    zoomMode,
+  ]);
 
   const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 100)}`;
   activeKeyRef.current = currentRenderKey;
@@ -350,6 +417,33 @@ export function PdfPreviewPane({
         }
 
         const baseViewport = pageProxy.getViewport({ scale: 1 });
+        if (
+          typeof pageProxy.getAnnotations === 'function' &&
+          !fetchedAnnotationPagesRef.current.has(next.pageNumber)
+        ) {
+          fetchedAnnotationPagesRef.current.add(next.pageNumber);
+          void pageProxy
+            .getAnnotations({ intent: 'display' })
+            .then((rawAnnotations) => {
+              if (
+                !mountedRef.current ||
+                docVersionRef.current !== docVer ||
+                !Array.isArray(rawAnnotations)
+              ) {
+                return;
+              }
+              const extracted = extractPageLinks(rawAnnotations, baseViewport, next.pageNumber);
+              if (extracted.length === 0) return;
+              setPageLinksByPage((prev) => {
+                const nextMap = new Map(prev);
+                nextMap.set(next.pageNumber, extracted);
+                return nextMap;
+              });
+            })
+            .catch(() => {
+              // Ignore annotation extraction failures so page rendering stays unaffected.
+            });
+        }
         setPages((prev) => {
           const idx = next.pageNumber - 1;
           const existing = prev[idx];
@@ -461,23 +555,24 @@ export function PdfPreviewPane({
     })();
   }, [cancelInFlightRender, getPriorityQueue]);
 
-  // Measure scroll viewport width for Fit Width mode.
+  // Measure scroll viewport dimensions for Fit Width and Fit Page modes.
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const updateWidth = () => {
+    const updateSize = () => {
       setContainerWidth(container.clientWidth);
+      setContainerHeight(container.clientHeight);
     };
-    updateWidth();
+    updateSize();
 
     if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', updateWidth);
-      return () => window.removeEventListener('resize', updateWidth);
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
     }
 
     const observer = new ResizeObserver(() => {
-      updateWidth();
+      updateSize();
     });
     observer.observe(container);
     return () => observer.disconnect();
@@ -618,12 +713,15 @@ export function PdfPreviewPane({
       pageCacheRef.current.clear();
       renderedKeysRef.current.clear();
       failedKeysRef.current.clear();
+      fetchedAnnotationPagesRef.current.clear();
       visiblePagesRef.current.clear();
       intersectionRatiosRef.current.clear();
       priorityPageRef.current = null;
       if (prevDoc) {
         void prevDoc.destroy().catch(() => {});
       }
+      setPageLinksByPage(new Map());
+      setLinkArrival(null);
       setPages([]);
       setCurrentPage(1);
       setLoadError(null);
@@ -712,6 +810,7 @@ export function PdfPreviewPane({
         pageCacheRef.current = nextPageCache;
         renderedKeysRef.current.clear();
         failedKeysRef.current.clear();
+        fetchedAnnotationPagesRef.current.clear();
 
         for (const pageNum of Array.from(visiblePagesRef.current)) {
           if (pageNum > numPages) {
@@ -732,6 +831,8 @@ export function PdfPreviewPane({
           void prevDoc.destroy().catch(() => {});
         }
 
+        setPageLinksByPage(new Map());
+        setLinkArrival(null);
         setLoadError(null);
         setPages(nextPages);
         setCurrentPage((prev) => (numPages === 0 ? 1 : Math.min(Math.max(1, prev), numPages)));
@@ -817,11 +918,31 @@ export function PdfPreviewPane({
   }, [pages, pumpRenderQueue]);
 
   // Trigger priority re-rendering whenever the loaded document version or zoom scale changes.
+  // While actively resizing splitters, keep scaling the existing bitmap and defer re-rasterization.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentRenderKey triggers re-render on zoom or DPR changes
   useEffect(() => {
+    if (resizeRenderTimerRef.current) {
+      clearTimeout(resizeRenderTimerRef.current);
+      resizeRenderTimerRef.current = null;
+    }
+
     if (docVersion === 0 || pages.length === 0) return;
+
+    if (isResizing) {
+      resizeRenderTimerRef.current = setTimeout(() => {
+        resizeRenderTimerRef.current = null;
+        pumpRenderQueue();
+      }, RESIZE_RENDER_DEBOUNCE_MS);
+      return () => {
+        if (resizeRenderTimerRef.current) {
+          clearTimeout(resizeRenderTimerRef.current);
+          resizeRenderTimerRef.current = null;
+        }
+      };
+    }
+
     pumpRenderQueue();
-  }, [currentRenderKey, docVersion, pages.length, pumpRenderQueue]);
+  }, [currentRenderKey, docVersion, isResizing, pages.length, pumpRenderQueue]);
 
   // Forward SyncTeX highlight & scroll behavior.
   useEffect(() => {
@@ -891,6 +1012,28 @@ export function PdfPreviewPane({
     };
   }, [activeHighlight]);
 
+  // Clear active PDF link arrival indicator after its display window (StrictMode-safe).
+  useEffect(() => {
+    if (!linkArrival) return;
+    const { pageNumber, nonce } = linkArrival;
+    const timerId = setTimeout(() => {
+      if (priorityPageRef.current === pageNumber) {
+        priorityPageRef.current = null;
+      }
+      if (mountedRef.current) {
+        setLinkArrival((current) => (current?.nonce === nonce ? null : current));
+      }
+    }, LINK_ARRIVAL_DURATION_MS);
+    linkArrivalTimerRef.current = timerId;
+
+    return () => {
+      clearTimeout(timerId);
+      if (linkArrivalTimerRef.current === timerId) {
+        linkArrivalTimerRef.current = null;
+      }
+    };
+  }, [linkArrival]);
+
   // Final cleanup on unmount: cancel loading/render tasks and destroy the active document cleanly.
   useEffect(() => {
     mountedRef.current = true;
@@ -900,6 +1043,14 @@ export function PdfPreviewPane({
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current);
         highlightTimerRef.current = null;
+      }
+      if (linkArrivalTimerRef.current) {
+        clearTimeout(linkArrivalTimerRef.current);
+        linkArrivalTimerRef.current = null;
+      }
+      if (resizeRenderTimerRef.current) {
+        clearTimeout(resizeRenderTimerRef.current);
+        resizeRenderTimerRef.current = null;
       }
       if (loadingTaskRef.current) {
         const task = loadingTaskRef.current;
@@ -927,6 +1078,64 @@ export function PdfPreviewPane({
 
   const handleFitWidth = () => {
     setZoomMode('fit-width');
+  };
+
+  const handleFitPage = () => {
+    setZoomMode('fit-page');
+  };
+
+  const scrollToPdfTarget = useCallback(
+    (targetPage: number, yPt: number) => {
+      priorityPageRef.current = targetPage;
+      pumpRenderQueue();
+
+      const scrollContainer = scrollContainerRef.current;
+      const pageEl = pageElementRefs.current.get(targetPage);
+      if (scrollContainer && pageEl) {
+        const targetTop = Math.max(
+          0,
+          Math.round(
+            pageEl.offsetTop + yPt * effectiveScaleRef.current - LINK_ARRIVAL_TOP_OFFSET_PX,
+          ),
+        );
+        const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
+        if (typeof scrollContainer.scrollTo === 'function') {
+          scrollContainer.scrollTo({ top: targetTop, behavior });
+        } else {
+          scrollContainer.scrollTop = targetTop;
+        }
+      }
+
+      const nonce = linkArrivalNonceRef.current + 1;
+      linkArrivalNonceRef.current = nonce;
+      setLinkArrival({ pageNumber: targetPage, yPt, nonce });
+    },
+    [pumpRenderQueue],
+  );
+
+  const handleInternalDestinationClick = async (dest: string | unknown[]) => {
+    const doc = activeDocRef.current;
+    const docVer = docVersionRef.current;
+    if (!doc) return;
+    const resolved = await resolvePdfDestination(
+      {
+        getDestination: (id) => doc.getDestination(id),
+        getPageIndex: (ref) =>
+          doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0]),
+      },
+      dest,
+      pages,
+    );
+    if (!resolved || !mountedRef.current || docVersionRef.current !== docVer) {
+      return;
+    }
+    scrollToPdfTarget(resolved.pageNumber, resolved.yPt);
+  };
+
+  const handleNamedActionClick = (action: PdfNamedAction) => {
+    const targetPage = resolveNamedActionPage(action, currentPage, pages.length);
+    if (targetPage === null) return;
+    scrollToPdfTarget(targetPage, 0);
   };
 
   const handlePageDoubleClick = (page: PageDimension, event: MouseEvent<HTMLDivElement>) => {
@@ -990,13 +1199,61 @@ export function PdfPreviewPane({
               <MagnifyingGlassMinus aria-hidden="true" />
             </Button>
 
-            <span
-              data-slot="zoom-readout"
-              data-testid="pdf-zoom-percent"
-              className="inline-flex h-7 w-11 items-center justify-center font-mono text-xs text-foreground tabular-nums"
-            >
-              {Math.round(effectiveScale * 100)}%
-            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={!hasPages}
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-slot="zoom-readout"
+                    data-testid="pdf-zoom-percent"
+                    aria-label={`Zoom presets (${Math.round(effectiveScale * 100)}%)`}
+                    title="Choose zoom preset"
+                    className="h-7 min-w-14 gap-1 rounded-none px-1.5 font-mono text-xs text-foreground tabular-nums hover:bg-secondary"
+                  />
+                }
+              >
+                <span>{Math.round(effectiveScale * 100)}%</span>
+                <CaretDown
+                  size={11}
+                  className="shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" className="w-36 min-w-36 rounded-xl p-1">
+                <DropdownMenuItem
+                  onClick={handleFitWidth}
+                  className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
+                >
+                  <span>Fit Width</span>
+                  {zoomMode === 'fit-width' && <Check size={13} aria-hidden="true" />}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleFitPage}
+                  className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
+                >
+                  <span>Fit Page</span>
+                  {zoomMode === 'fit-page' && <Check size={13} aria-hidden="true" />}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {ZOOM_MENU_PRESETS.map((preset) => {
+                  const isActive =
+                    zoomMode === 'custom' && Math.abs(effectiveScale - preset) < 0.005;
+                  return (
+                    <DropdownMenuItem
+                      key={preset}
+                      onClick={() => applyAnchoredZoom(preset)}
+                      className="justify-between rounded-lg px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                    >
+                      <span>{Math.round(preset * 100)}%</span>
+                      {isActive && <Check size={13} aria-hidden="true" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             <Button
               type="button"
@@ -1133,6 +1390,7 @@ export function PdfPreviewPane({
                 activeHighlight && activeHighlight.box.page === page.pageNumber
                   ? activeHighlight.box
                   : null;
+              const pageLinks = pageLinksByPage.get(page.pageNumber);
 
               return (
                 // biome-ignore lint/a11y/noStaticElementInteractions: double-click SyncTeX inverse search requires 2D pointer coordinates on the PDF page
@@ -1182,6 +1440,85 @@ export function PdfPreviewPane({
                       } as CSSProperties
                     }
                   />
+
+                  {pageLinks && pageLinks.length > 0 && (
+                    <div className="pdf-link-layer">
+                      {pageLinks.flatMap((link) =>
+                        link.rects.map((rect, rectIndex) => {
+                          const rectStyle: CSSProperties = {
+                            left: `${rect.leftPt * effectiveScale}px`,
+                            top: `${rect.topPt * effectiveScale}px`,
+                            width: `${rect.widthPt * effectiveScale}px`,
+                            height: `${rect.heightPt * effectiveScale}px`,
+                          };
+                          const key = `${link.id}-${rectIndex}`;
+                          if (link.kind === 'external') {
+                            const label = link.title ?? link.url;
+                            return (
+                              <a
+                                key={key}
+                                href={link.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={label}
+                                style={rectStyle}
+                                className="pdf-link-box"
+                                onDoubleClick={(event) => event.stopPropagation()}
+                              >
+                                <span className="sr-only">{label}</span>
+                              </a>
+                            );
+                          }
+                          if (link.kind === 'destination') {
+                            const label = link.title ?? 'Jump to destination';
+                            return (
+                              <a
+                                key={key}
+                                href={`#pdf-dest-${encodeURIComponent(link.id)}`}
+                                title={label}
+                                style={rectStyle}
+                                className="pdf-link-box"
+                                onClick={(event) => {
+                                  event.preventDefault();
+                                  void handleInternalDestinationClick(link.dest);
+                                }}
+                                onDoubleClick={(event) => event.stopPropagation()}
+                              >
+                                <span className="sr-only">{label}</span>
+                              </a>
+                            );
+                          }
+                          const label = link.title ?? link.action;
+                          return (
+                            <a
+                              key={key}
+                              href={`#pdf-action-${link.action}`}
+                              title={label}
+                              style={rectStyle}
+                              className="pdf-link-box"
+                              onClick={(event) => {
+                                event.preventDefault();
+                                handleNamedActionClick(link.action);
+                              }}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                            >
+                              <span className="sr-only">{label}</span>
+                            </a>
+                          );
+                        }),
+                      )}
+                    </div>
+                  )}
+
+                  {linkArrival && linkArrival.pageNumber === page.pageNumber && (
+                    <div
+                      key={linkArrival.nonce}
+                      data-testid="pdf-link-arrival"
+                      aria-hidden="true"
+                      style={{ top: `${linkArrival.yPt * effectiveScale}px` }}
+                      className="pdf-link-arrival pointer-events-none absolute inset-x-0 z-10 h-5 border border-synctex-highlight-border bg-synctex-highlight"
+                    />
+                  )}
 
                   {highlightBox && (
                     <div

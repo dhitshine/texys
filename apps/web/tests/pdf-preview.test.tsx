@@ -32,6 +32,8 @@ interface MockRenderCall {
 interface MockPdfDoc {
   numPages: number;
   getPage: ReturnType<typeof vi.fn>;
+  getDestination: ReturnType<typeof vi.fn>;
+  getPageIndex: ReturnType<typeof vi.fn>;
   destroy: ReturnType<typeof vi.fn>;
   renderCalls: MockRenderCall[];
 }
@@ -117,6 +119,9 @@ function createMockDoc(
     heightPt?: number;
     deferRender?: boolean;
     onRenderStart?: (pageNumber: number, scale: number) => void;
+    annotationsByPage?: Record<number, unknown[]>;
+    destinations?: Record<string, unknown[] | null>;
+    pageIndexByRef?: Map<unknown, number>;
   } = {},
 ): MockPdfDoc {
   const widthPt = options.widthPt ?? 600;
@@ -127,8 +132,15 @@ function createMockDoc(
     numPages,
     renderCalls,
     destroy: vi.fn(() => Promise.resolve()),
+    getDestination: vi.fn(async (id: string) => options.destinations?.[id] ?? null),
+    getPageIndex: vi.fn(async (ref: unknown) => {
+      const idx = options.pageIndexByRef?.get(ref);
+      if (idx === undefined) throw new Error('Unknown page ref');
+      return idx;
+    }),
     getPage: vi.fn(async (pageNumber: number) => ({
       pageNumber,
+      getAnnotations: vi.fn(async () => options.annotationsByPage?.[pageNumber] ?? []),
       getTextContent: vi.fn(async () => ({
         items: [
           {
@@ -155,6 +167,12 @@ function createMockDoc(
         width: widthPt * scale,
         height: heightPt * scale,
         scale,
+        convertToViewportRectangle: (rect: number[]) => [
+          rect[0]! * scale,
+          (heightPt - rect[3]!) * scale,
+          rect[2]! * scale,
+          (heightPt - rect[1]!) * scale,
+        ],
       }),
       render: ({
         canvas,
@@ -997,6 +1015,463 @@ describe('PdfPreviewPane', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  it('scrolls smoothly to internal destination links and clears arrival indicator after 1200ms', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const page2Ref = { num: 2, gen: 0 };
+    const doc = createMockDoc(2, {
+      widthPt: 600,
+      heightPt: 800,
+      annotationsByPage: {
+        1: [
+          {
+            id: 'dest-intro',
+            subtype: 'Link',
+            dest: 'sec:intro',
+            title: 'Introduction',
+            rect: [72, 500, 200, 514],
+          },
+        ],
+      },
+      destinations: {
+        'sec:intro': [page2Ref, { name: 'XYZ' }, 72, 600, null],
+      },
+      pageIndexByRef: new Map([[page2Ref, 1]]),
+    });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const scrollContainer = await screen.findByTestId('pdf-scroll-container');
+    const scrollToMock = vi.fn();
+    scrollContainer.scrollTo = scrollToMock;
+
+    const page2 = await screen.findByTestId('pdf-page-2');
+    Object.defineProperty(page2, 'offsetTop', { value: 900, configurable: true });
+
+    const link = await screen.findByRole('link', { name: 'Introduction' });
+    fireEvent.click(link);
+
+    await waitFor(() => {
+      expect(scrollToMock).toHaveBeenCalledWith({
+        top: 1076,
+        behavior: 'smooth',
+      });
+    });
+
+    const arrival = await screen.findByTestId('pdf-link-arrival');
+    expect(page2).toContainElement(arrival);
+    expect(arrival).toHaveStyle({ top: '200px' });
+
+    act(() => {
+      vi.advanceTimersByTime(1250);
+    });
+    expect(screen.queryByTestId('pdf-link-arrival')).not.toBeInTheDocument();
+  });
+
+  it('uses auto scroll behavior for internal links when prefers-reduced-motion matches', async () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+
+    const page2Ref = { num: 2, gen: 0 };
+    const doc = createMockDoc(2, {
+      widthPt: 600,
+      heightPt: 800,
+      annotationsByPage: {
+        1: [
+          {
+            id: 'dest-reduced',
+            subtype: 'Link',
+            dest: 'sec:intro',
+            title: 'Jump Reduced',
+            rect: [72, 500, 200, 514],
+          },
+        ],
+      },
+      destinations: {
+        'sec:intro': [page2Ref, { name: 'XYZ' }, 72, 600, null],
+      },
+      pageIndexByRef: new Map([[page2Ref, 1]]),
+    });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const scrollContainer = await screen.findByTestId('pdf-scroll-container');
+    const scrollToMock = vi.fn();
+    scrollContainer.scrollTo = scrollToMock;
+
+    const page2 = await screen.findByTestId('pdf-page-2');
+    Object.defineProperty(page2, 'offsetTop', { value: 900, configurable: true });
+
+    const link = await screen.findByRole('link', { name: 'Jump Reduced' });
+    fireEvent.click(link);
+
+    await waitFor(() => {
+      expect(scrollToMock).toHaveBeenCalledWith({
+        top: 1076,
+        behavior: 'auto',
+      });
+    });
+  });
+
+  it('scrolls smoothly to page 2 when clicking a NextPage named action link', async () => {
+    const doc = createMockDoc(2, {
+      widthPt: 600,
+      heightPt: 800,
+      annotationsByPage: {
+        1: [
+          {
+            id: 'action-next',
+            subtype: 'Link',
+            action: 'NextPage',
+            title: 'Next page',
+            rect: [72, 500, 150, 514],
+          },
+        ],
+      },
+    });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const scrollContainer = await screen.findByTestId('pdf-scroll-container');
+    const scrollToMock = vi.fn();
+    scrollContainer.scrollTo = scrollToMock;
+
+    const page2 = await screen.findByTestId('pdf-page-2');
+    Object.defineProperty(page2, 'offsetTop', { value: 900, configurable: true });
+
+    const link = await screen.findByRole('link', { name: 'Next page' });
+    fireEvent.click(link);
+
+    await waitFor(() => {
+      expect(scrollToMock).toHaveBeenCalledWith({
+        top: 876,
+        behavior: 'smooth',
+      });
+    });
+    expect(page2).toContainElement(await screen.findByTestId('pdf-link-arrival'));
+  });
+
+  it('renders safe external links, blocks double-click SyncTeX propagation, and ignores javascript URLs', async () => {
+    const onInverseJump = vi.fn();
+    const doc = createMockDoc(1, {
+      widthPt: 600,
+      heightPt: 800,
+      annotationsByPage: {
+        1: [
+          {
+            id: 'ext-safe',
+            subtype: 'Link',
+            url: 'https://texys.dev',
+            title: 'TeXys Site',
+            rect: [72, 500, 200, 514],
+          },
+          {
+            id: 'ext-unsafe',
+            subtype: 'Link',
+            unsafeUrl: 'javascript:alert(1)',
+            title: 'Evil',
+            rect: [72, 460, 200, 474],
+          },
+        ],
+      },
+    });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={buildSampleSyncTex()}
+        isCompiling={false}
+        onInverseJump={onInverseJump}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const page1 = await screen.findByTestId('pdf-page-1');
+    const link = await screen.findByRole('link', { name: 'TeXys Site' });
+    expect(page1.querySelectorAll('.pdf-link-layer a')).toHaveLength(1);
+    expect(link).toHaveAttribute('href', 'https://texys.dev');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    vi.spyOn(page1, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 600,
+      height: 800,
+      right: 600,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.doubleClick(link, { clientX: 100, clientY: 255 });
+    expect(onInverseJump).not.toHaveBeenCalled();
+  });
+
+  it('opens the zoom preset menu and supports Fit Width, Fit Page, and explicit percentage presets', async () => {
+    const user = userEvent.setup();
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    const originalClientHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientHeight',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-testid') === 'pdf-scroll-container' ? 632 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-testid') === 'pdf-scroll-container' ? 632 : 0;
+      },
+    });
+
+    try {
+      const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+      const task = queueLoadingTask();
+
+      render(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        task.deferred.resolve(doc);
+      });
+
+      const zoomTrigger = await screen.findByTestId('pdf-zoom-percent');
+      await waitFor(() => {
+        expect(zoomTrigger).toHaveTextContent('100%');
+      });
+
+      await user.click(zoomTrigger);
+      for (const label of ['Fit Width', 'Fit Page', '50%', '75%', '100%', '125%', '150%', '200%']) {
+        expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
+      }
+
+      await user.click(screen.getByRole('menuitem', { name: 'Fit Page' }));
+      expect(zoomTrigger).toHaveTextContent('75%');
+
+      await user.click(zoomTrigger);
+      await user.click(await screen.findByRole('menuitem', { name: '150%' }));
+      expect(zoomTrigger).toHaveTextContent('150%');
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+      if (originalClientHeight) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeight);
+      } else {
+        delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      }
+    }
+  });
+
+  it('scales page wrappers immediately while deferring pageProxy.render during isResizing', async () => {
+    vi.useFakeTimers();
+    let roCallback: ResizeObserverCallback | null = null;
+    let mockClientWidth = 632;
+
+    class MockResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        roCallback = callback;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return this.getAttribute('data-testid') === 'pdf-scroll-container' ? mockClientWidth : 0;
+      },
+    });
+
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 10; i += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    try {
+      const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+      const task = queueLoadingTask();
+
+      const { rerender } = render(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          isResizing={false}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        task.deferred.resolve(doc);
+        await flushMicrotasks();
+      });
+
+      const scrollContainer = screen.getByTestId('pdf-scroll-container');
+      const page1 = screen.getByTestId('pdf-page-1');
+      expect(doc.renderCalls).toHaveLength(1);
+      expect(page1.style.width).toBe('600px');
+
+      // Start resizing and narrow container width to 482 => availableWidth = 450 => 75%
+      rerender(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          isResizing={true}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      mockClientWidth = 482;
+      await act(async () => {
+        roCallback!(
+          [
+            {
+              target: scrollContainer,
+              contentRect: { width: 450, height: 800 } as DOMRectReadOnly,
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+        await flushMicrotasks();
+      });
+
+      expect(page1.style.width).toBe('450px');
+      expect(doc.renderCalls).toHaveLength(1);
+
+      await act(async () => {
+        vi.advanceTimersByTime(80);
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(1);
+
+      // Fires after 120ms idle while still resizing
+      await act(async () => {
+        vi.advanceTimersByTime(50);
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(2);
+      expect(doc.renderCalls[1]!.scale).toBeCloseTo(0.75, 2);
+
+      // Resize again and release isResizing before 120ms => flushes immediately
+      mockClientWidth = 332;
+      await act(async () => {
+        roCallback!(
+          [
+            {
+              target: scrollContainer,
+              contentRect: { width: 300, height: 800 } as DOMRectReadOnly,
+            } as unknown as ResizeObserverEntry,
+          ],
+          {} as ResizeObserver,
+        );
+        await flushMicrotasks();
+      });
+      expect(page1.style.width).toBe('300px');
+      expect(doc.renderCalls).toHaveLength(2);
+
+      await act(async () => {
+        rerender(
+          <PdfPreviewPane
+            pdfBytes={new Uint8Array([1, 2, 3])}
+            syncTexDoc={null}
+            isCompiling={false}
+            isResizing={false}
+            onInverseJump={vi.fn()}
+            onDownloadPdf={vi.fn()}
+          />,
+        );
+        await flushMicrotasks();
+      });
+      expect(doc.renderCalls).toHaveLength(3);
+      expect(doc.renderCalls[2]!.scale).toBeCloseTo(0.5, 2);
+    } finally {
+      if (originalClientWidth) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      } else {
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
   });
 });
 
