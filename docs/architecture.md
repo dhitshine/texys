@@ -81,7 +81,8 @@ texys/
 │   ├── src/services/           # CompileScheduler, project-detect, fflate ZIP I/O, optional BYOS WebDAV sync, optional GitHub repository integration
 │   ├── src/store/              # IndexedDB multi-project store (idb)
 │   ├── src/templates/          # Multi-file pdfLaTeX & XeLaTeX starter projects + bundled DejaVuSans.ttf subset
-│   └── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
+│   ├── e2e/                    # Live Playwright Chromium WASM E2E & .fmt benchmarks
+│   └── fuzz/                   # Autonomous Bombadil browser UI property-based fuzzing spec & runner (`pnpm test:fuzz`)
 ├── packages/compiler-core/     # Zero-DOM shared compiler contract, hashing, preamble graph, log & SyncTeX parsers
 ├── packages/engine-wasm/       # @siglum/engine bundle integration, TeXam Web Worker, L1/L2 .fmt cache, pass planner
 └── docs/                       # architecture.md, design-system.md, self-hosting.md

@@ -15,6 +15,7 @@
     "@texys/compiler-core": "workspace:*"
   },
   "devDependencies": {
+    "fast-check": "^5.0.1",
     "typescript": "^5.7.3",
     "vitest": "^3.0.0"
   }

@@ -1,0 +1,67 @@
+name: UI Fuzzing (Bombadil)
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      time_limit:
+        description: "Total fuzz duration (e.g. 60s, 3m)"
+        required: false
+        type: string
+        default: "120s"
+      route:
+        description: "Starting route"
+        required: false
+        type: choice
+        default: "/"
+        options:
+          - "/"
+          - "/projects"
+          - "/editor"
+          - "/guide"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bombadil:
+    name: Bombadil Browser UI Fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm and Node.js
+        uses: pnpm/setup@v3
+        with:
+          version: 12.16.1
+          runtime: node@22
+          cache: true
+          require-lockfile: true
+
+      - name: Build web app
+        run: pnpm build
+
+      - name: Run Bombadil UI fuzzing
+        env:
+          TIME_LIMIT: ${{ inputs.time_limit || '120s' }}
+          ROUTE: ${{ inputs.route || '/' }}
+        run: >-
+          pnpm test:fuzz -- --fuzz --skip-build --no-sandbox
+          --time-limit "$TIME_LIMIT"
+          --time-limit-run 45s
+          --route "$ROUTE"
+
+      - name: Upload Bombadil traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bombadil-traces
+          path: apps/web/fuzz-results/
+          if-no-files-found: ignore
