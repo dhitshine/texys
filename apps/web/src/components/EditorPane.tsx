@@ -553,6 +553,7 @@ export function EditorPane({
   const wordWrapRef = useRef<boolean>(wordWrap);
   const lastMountedPathRef = useRef<string | null>(null);
   const lastHandledJumpNonceRef = useRef<number | null>(null);
+  const pendingOutlineJumpFocusRef = useRef(false);
 
   const onChangeRef = useRef(onChange);
   const onCompileShortcutRef = useRef(onCompileShortcut);
@@ -935,9 +936,9 @@ export function EditorPane({
   function handleJumpToLine(line: number) {
     const view = viewRef.current;
     if (!view) return;
+    pendingOutlineJumpFocusRef.current = true;
     const targetLine = clampLine(line, view.state.doc.lines);
     const lineObj = view.state.doc.line(targetLine);
-    view.focus();
     view.dispatch({
       selection: { anchor: lineObj.from },
       effects: EditorView.scrollIntoView(lineObj.from, { y: 'center' }),
@@ -1070,7 +1071,15 @@ export function EditorPane({
               <ListBullets size={13} aria-hidden="true" />
               <span>Outline</span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-72 w-64 min-w-56 rounded-xl p-1">
+            <DropdownMenuContent
+              align="end"
+              finalFocus={() => {
+                if (!pendingOutlineJumpFocusRef.current) return true;
+                pendingOutlineJumpFocusRef.current = false;
+                return viewRef.current?.contentDOM ?? true;
+              }}
+              className="max-h-72 w-64 min-w-56 rounded-xl p-1"
+            >
               {outlineItems.length === 0 ? (
                 <DropdownMenuItem disabled className="rounded-lg px-2.5 py-1.5 text-xs">
                   No headings found

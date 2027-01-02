@@ -1385,11 +1385,15 @@ describe('ProjectsPage', () => {
       />,
     );
 
+    // Header CTA stays hidden while loading so returning users never see a New project flash
+    const header = screen.getByRole('banner');
+    expect(within(header).queryByRole('button', { name: /new project/i })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Open Editor' })).not.toBeInTheDocument();
+
     await waitFor(() => {
       expect(screen.getByText('Synced Paper')).toBeInTheDocument();
     });
 
-    const header = screen.getByRole('banner');
     const openEditorBtn = within(header).getByRole('button', { name: 'Open Editor' });
     await user.click(openEditorBtn);
     expect(onOpenProject).toHaveBeenCalledWith('proj-synced');

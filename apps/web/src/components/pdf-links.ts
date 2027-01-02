@@ -139,11 +139,19 @@ function extractLinkRects(
   }
 
   if (isNumericSequence(rect) && rect.length >= 4) {
-    const converted = toViewportRect(
-      [Number(rect[0]), Number(rect[1]), Number(rect[2]), Number(rect[3])],
-      baseViewport,
-    );
-    if (converted) rects.push(converted);
+    const r0 = rect[0];
+    const r1 = rect[1];
+    const r2 = rect[2];
+    const r3 = rect[3];
+    if (
+      typeof r0 === 'number' &&
+      typeof r1 === 'number' &&
+      typeof r2 === 'number' &&
+      typeof r3 === 'number'
+    ) {
+      const converted = toViewportRect([r0, r1, r2, r3], baseViewport);
+      if (converted) rects.push(converted);
+    }
   }
 
   return rects;
@@ -260,7 +268,11 @@ export async function resolvePdfDestination(
   let explicitDest: unknown[] | null = null;
   if (typeof dest === 'string') {
     if (typeof doc.getDestination !== 'function') return null;
-    explicitDest = await doc.getDestination(dest);
+    try {
+      explicitDest = await doc.getDestination(dest);
+    } catch {
+      return null;
+    }
   } else {
     explicitDest = dest;
   }
@@ -310,7 +322,7 @@ export function resolveNamedActionPage(
   currentPage: number,
   totalPages: number,
 ): number | null {
-  if (!Number.isInteger(totalPages) || totalPages <= 0) {
+  if (!Number.isInteger(totalPages) || totalPages <= 0 || !Number.isFinite(currentPage)) {
     return null;
   }
 

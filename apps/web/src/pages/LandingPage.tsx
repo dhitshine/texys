@@ -143,7 +143,7 @@ const ARCHITECTURE_PILLARS = [
   {
     metric: 'SHA-256 deltas / Max 3 passes',
     title: 'Warm VFS & Smart Passes',
-    body: 'Keep .aux and .bbl state warm and send only changed file hashes to the worker. BibTeX and xdvipdfmx skip unnecessary passes, and unchanged projects reopen from cached PDFs.',
+    body: 'Keep .aux and .bbl state warm and send only changed file hashes to the worker. BibTeX and xdvipdfmx skip unnecessary passes, and TeXys reuses cached PDFs when nothing changed.',
   },
   {
     metric: 'Zero SharedArrayBuffer lock-in',

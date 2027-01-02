@@ -13,8 +13,31 @@ const OUTLINE_LEVELS: Record<LatexOutlineItem['command'], number> = {
   subsubsection: 4,
 };
 
-const HEADING_PATTERN =
-  /\\(part|chapter|section|subsection|subsubsection)(?![a-zA-Z])\*?(?:\[[^\]]*\])?\{([^}]*)\}/g;
+const HEADING_PREFIX_PATTERN =
+  /\\(part|chapter|section|subsection|subsubsection)(?![a-zA-Z])\*?(?:\[[^\]]*\])?\{/g;
+
+function extractBalancedBraceContent(
+  line: string,
+  startIndex: number,
+): { title: string; endIndex: number } | null {
+  let depth = 1;
+  for (let i = startIndex; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return { title: line.slice(startIndex, i), endIndex: i + 1 };
+      }
+    }
+  }
+  return null;
+}
 
 function stripLatexComment(line: string): string {
   let backslashes = 0;
@@ -39,9 +62,16 @@ export function extractLatexOutline(source: string): LatexOutlineItem[] {
     const cleanLine = stripLatexComment(lines[index]);
     if (!cleanLine.includes('\\')) continue;
 
-    for (const match of cleanLine.matchAll(HEADING_PATTERN)) {
+    HEADING_PREFIX_PATTERN.lastIndex = 0;
+    for (;;) {
+      const match = HEADING_PREFIX_PATTERN.exec(cleanLine);
+      if (!match) break;
       const command = match[1] as LatexOutlineItem['command'];
-      const title = match[2].trim();
+      const contentStart = match.index + match[0].length;
+      const scanned = extractBalancedBraceContent(cleanLine, contentStart);
+      if (!scanned) break;
+      HEADING_PREFIX_PATTERN.lastIndex = scanned.endIndex;
+      const title = scanned.title.trim();
       if (!title) continue;
       items.push({
         level: OUTLINE_LEVELS[command],

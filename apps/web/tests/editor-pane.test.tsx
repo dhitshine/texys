@@ -732,6 +732,18 @@ describe('EditorPane', () => {
     await user.click(detailsItem);
     expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(5);
     expect(screen.getByTestId('editor-cursor-pos')).toHaveTextContent('Ln 5, Col 1');
+    await vi.waitFor(() => {
+      expect(view.contentDOM).toHaveFocus();
+    });
+
+    // Pressing Escape restores focus to the Outline trigger instead of hijacking to the editor
+    const outlineTrigger = screen.getByRole('button', { name: /outline/i });
+    await user.click(outlineTrigger);
+    expect(await screen.findByRole('menuitem', { name: /introduction/i })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(outlineTrigger).toHaveFocus();
+    });
 
     rerender(<EditorPane {...props} content="Plain text without headings.\n" />);
     await user.click(screen.getByRole('button', { name: /outline/i }));
@@ -799,6 +811,26 @@ describe('latex-outline', () => {
       { level: 2, command: 'section', title: 'Introduction', line: 4 },
       { level: 3, command: 'subsection', title: '100\\% Coverage', line: 6 },
       { level: 4, command: 'subsubsection', title: 'Deep Dive', line: 7 },
+    ]);
+  });
+
+  it('scans balanced nested braces and escaped braces in heading titles', () => {
+    const source = [
+      '\\section{Results for \\emph{TeXys}}',
+      '\\subsection{Bounds on $O(n^{2})$}',
+      '\\subsubsection{Set \\{a, b\\} and \\textbf{\\textit{deep}}}',
+      '\\section{Unclosed heading',
+    ].join('\n');
+
+    expect(extractLatexOutline(source)).toEqual([
+      { level: 2, command: 'section', title: 'Results for \\emph{TeXys}', line: 1 },
+      { level: 3, command: 'subsection', title: 'Bounds on $O(n^{2})$', line: 2 },
+      {
+        level: 4,
+        command: 'subsubsection',
+        title: 'Set \\{a, b\\} and \\textbf{\\textit{deep}}',
+        line: 3,
+      },
     ]);
   });
 

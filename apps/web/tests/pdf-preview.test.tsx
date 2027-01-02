@@ -1262,6 +1262,108 @@ describe('PdfPreviewPane', () => {
     expect(onInverseJump).not.toHaveBeenCalled();
   });
 
+  it('keeps wrapped multi-line link continuation rects clickable while excluding them from tab order and screen readers', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+
+    try {
+      const page2Ref = { num: 20, gen: 0 };
+      const doc = createMockDoc(2, {
+        widthPt: 600,
+        heightPt: 800,
+        destinations: {
+          'sec:wrapped': [page2Ref, { name: 'XYZ' }, 0, 600, null],
+        },
+        pageIndexByRef: new Map([[page2Ref, 1]]),
+        annotationsByPage: {
+          1: [
+            {
+              id: 'wrapped-dest',
+              subtype: 'Link',
+              dest: 'sec:wrapped',
+              title: 'Wrapped Section',
+              quadPoints: [
+                72, 700, 200, 700, 72, 686, 200, 686, 50, 680, 150, 680, 50, 666, 150, 666,
+              ],
+            },
+            {
+              id: 'broken-dest',
+              subtype: 'Link',
+              dest: 'sec:throws',
+              title: 'Broken Section',
+              rect: [72, 600, 180, 614],
+            },
+          ],
+        },
+      });
+      doc.getDestination.mockImplementation(async (id: string) => {
+        if (id === 'sec:throws') throw new Error('corrupt destination');
+        if (id === 'sec:wrapped') return [page2Ref, { name: 'XYZ' }, 0, 600, null];
+        return null;
+      });
+      const task = queueLoadingTask();
+
+      render(
+        <PdfPreviewPane
+          pdfBytes={new Uint8Array([1, 2, 3])}
+          syncTexDoc={null}
+          isCompiling={false}
+          onInverseJump={vi.fn()}
+          onDownloadPdf={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        task.deferred.resolve(doc);
+      });
+
+      const page1 = await screen.findByTestId('pdf-page-1');
+      const wrappedBoxes = Array.from(
+        page1.querySelectorAll('.pdf-link-layer a[href="#pdf-dest-wrapped-dest"]'),
+      ) as HTMLAnchorElement[];
+      expect(wrappedBoxes).toHaveLength(2);
+
+      // First rect is the single keyboard stop and screen-reader target
+      expect(wrappedBoxes[0]).not.toHaveAttribute('tabindex');
+      expect(wrappedBoxes[0]).not.toHaveAttribute('aria-hidden');
+      expect(wrappedBoxes[0]?.querySelector('.sr-only')).toHaveTextContent('Wrapped Section');
+
+      // Continuation rect stays clickable but omits tab stop, ARIA exposure, and duplicate label
+      expect(wrappedBoxes[1]).toHaveAttribute('tabindex', '-1');
+      expect(wrappedBoxes[1]).toHaveAttribute('aria-hidden', 'true');
+      expect(wrappedBoxes[1]?.querySelector('.sr-only')).toBeNull();
+      expect(screen.getAllByRole('link', { name: 'Wrapped Section' })).toHaveLength(1);
+
+      const scrollContainer = screen.getByTestId('pdf-scroll-container');
+      const scrollToMock = vi.fn();
+      scrollContainer.scrollTo = scrollToMock;
+      const page2 = screen.getByTestId('pdf-page-2');
+      Object.defineProperty(page2, 'offsetTop', { value: 840, configurable: true });
+
+      fireEvent.click(wrappedBoxes[0]!);
+      await waitFor(() => {
+        expect(scrollToMock).toHaveBeenCalledTimes(1);
+      });
+
+      fireEvent.click(wrappedBoxes[1]!);
+      await waitFor(() => {
+        expect(scrollToMock).toHaveBeenCalledTimes(2);
+      });
+
+      // Rejected destination lookup fails silently with no unhandled rejection
+      const brokenLink = screen.getByRole('link', { name: 'Broken Section' });
+      fireEvent.click(brokenLink);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(unhandled).toHaveLength(0);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
   it('opens the zoom preset menu and supports Fit Width, Fit Page, and explicit percentage presets', async () => {
     const user = userEvent.setup();
     const originalClientWidth = Object.getOwnPropertyDescriptor(
@@ -1756,6 +1858,19 @@ describe('pdf-links helpers', () => {
         rects: [{ leftPt: 10, topPt: 760, widthPt: 100, heightPt: 20 }],
       },
     ]);
+
+    // Non-numeric rect entries must be rejected instead of coerced via Number(...)
+    const invalidRectLinks = extractPageLinks(
+      [
+        { id: 'null-rect', subtype: 'Link', dest: 's1', rect: [null, 10, 100, 20] },
+        { id: 'empty-str-rect', subtype: 'Link', dest: 's2', rect: ['', 10, 100, 20] },
+        { id: 'bool-rect', subtype: 'Link', dest: 's3', rect: [false, 10, true, 20] },
+        { id: 'str-num-rect', subtype: 'Link', dest: 's4', rect: ['10', '20', '100', '40'] },
+      ],
+      baseViewport,
+      3,
+    );
+    expect(invalidRectLinks).toEqual([]);
   });
 
   it('resolves named and explicit PDF destinations and clamps yPt', async () => {
@@ -1801,7 +1916,13 @@ describe('pdf-links helpers', () => {
       yPt: 0,
     });
 
-    // Missing and out-of-range targets return null
+    // Missing, throwing, and out-of-range targets return null
+    const throwingDoc = {
+      getDestination: vi.fn(async () => {
+        throw new Error('destroyed document');
+      }),
+    };
+    expect(await resolvePdfDestination(throwingDoc, 'sec:boom', pages)).toBeNull();
     expect(await resolvePdfDestination(doc, 'sec:missing', pages)).toBeNull();
     expect(await resolvePdfDestination(doc, [5, { name: 'XYZ' }, 0, 700, null], pages)).toBeNull();
     expect(
@@ -1817,5 +1938,8 @@ describe('pdf-links helpers', () => {
     expect(resolveNamedActionPage('FirstPage', 4, 5)).toBe(1);
     expect(resolveNamedActionPage('LastPage', 2, 5)).toBe(5);
     expect(resolveNamedActionPage('NextPage', 1, 0)).toBeNull();
+    expect(resolveNamedActionPage('NextPage', Number.NaN, 5)).toBeNull();
+    expect(resolveNamedActionPage('PrevPage', Number.POSITIVE_INFINITY, 5)).toBeNull();
+    expect(resolveNamedActionPage('FirstPage', Number.NEGATIVE_INFINITY, 5)).toBeNull();
   });
 });

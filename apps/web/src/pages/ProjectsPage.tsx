@@ -1593,31 +1593,32 @@ function ProjectsDashboard({
                 {theme === 'dark' ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
               </Button>
 
-              {projects.length === 0 ? (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={openCreateDialog}
-                  className="hidden sm:inline-flex"
-                >
-                  <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
-                  New project
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  onClick={() => {
-                    const latest = projects[0];
-                    if (latest) onOpenProject(latest.meta.id);
-                  }}
-                  className="hidden sm:inline-flex"
-                >
-                  Open Editor
-                </Button>
-              )}
+              {!loading &&
+                (projects.length === 0 ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={openCreateDialog}
+                    className="hidden sm:inline-flex"
+                  >
+                    <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
+                    New project
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      const latest = projects[0];
+                      if (latest) onOpenProject(latest.meta.id);
+                    }}
+                    className="hidden sm:inline-flex"
+                  >
+                    Open Editor
+                  </Button>
+                ))}
             </div>
           </header>
 

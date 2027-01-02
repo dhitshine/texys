@@ -274,8 +274,8 @@ export function DocsPage({
                       Open <code className="font-mono text-foreground">/projects</code> via{' '}
                       <strong className="font-semibold text-foreground">Open Projects</strong>. On a
                       fresh browser, choose{' '}
-                      <strong className="font-semibold text-foreground">New project</strong> (name
-                      it and pick a blank file or optional starter),{' '}
+                      <strong className="font-semibold text-foreground">New project</strong> (enter
+                      a project name and choose the default TeX engine),{' '}
                       <strong className="font-semibold text-foreground">Import .zip</strong>, or{' '}
                       <strong className="font-semibold text-foreground">Import from GitHub</strong>.
                     </li>
@@ -285,9 +285,10 @@ export function DocsPage({
                       contents.
                     </li>
                     <li>
-                      Repeat body edits reuse the cached{' '}
-                      <code className="font-mono text-foreground">.fmt</code> preamble snapshot for
-                      fast rebuilds while line numbers stay aligned 1-to-1 with your editor.
+                      Repeat <code className="font-mono text-foreground">pdfLaTeX</code> body edits
+                      reuse the cached <code className="font-mono text-foreground">.fmt</code>{' '}
+                      preamble snapshot for fast rebuilds while line numbers stay aligned 1-to-1
+                      with your editor.
                     </li>
                     <li>
                       Export a <code className="font-mono text-foreground">.zip</code> archive at
@@ -1082,8 +1083,8 @@ export function DocsPage({
               </Card>
 
               <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-                All <code className="font-mono text-foreground">VITE_TEXYS_*</code> URLs are
-                embedded at build time and hashed into cached{' '}
+                Runtime and bundle <code className="font-mono text-foreground">VITE_TEXYS_*</code>{' '}
+                URLs are embedded at build time and hashed into cached{' '}
                 <code className="font-mono text-foreground">.fmt</code> keys so runtime changes
                 invalidate stale formats automatically. Serve{' '}
                 <code className="font-mono text-foreground">/sw.js</code> with{' '}

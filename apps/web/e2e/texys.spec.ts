@@ -172,7 +172,9 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await assertNoHorizontalOverflow(page, '/ @ 375x812');
 
     const heavyRequests = requestedUrls.filter((url) =>
-      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-/i.test(url),
+      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-|DocsPage-/i.test(
+        url,
+      ),
     );
     expect(
       heavyRequests,

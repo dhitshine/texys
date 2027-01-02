@@ -1133,15 +1133,20 @@ export function PdfPreviewPane({
     const doc = activeDocRef.current;
     const docVer = docVersionRef.current;
     if (!doc) return;
-    const resolved = await resolvePdfDestination(
-      {
-        getDestination: (id) => doc.getDestination(id),
-        getPageIndex: (ref) =>
-          doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0]),
-      },
-      dest,
-      pages,
-    );
+    let resolved: Awaited<ReturnType<typeof resolvePdfDestination>>;
+    try {
+      resolved = await resolvePdfDestination(
+        {
+          getDestination: (id) => doc.getDestination(id),
+          getPageIndex: (ref) =>
+            doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0]),
+        },
+        dest,
+        pages,
+      );
+    } catch {
+      return;
+    }
     if (!resolved || !mountedRef.current || docVersionRef.current !== docVer) {
       return;
     }
@@ -1468,54 +1473,58 @@ export function PdfPreviewPane({
                             height: `${rect.heightPt * effectiveScale}px`,
                           };
                           const key = `${link.id}-${rectIndex}`;
-                          if (link.kind === 'external') {
-                            const label = link.title ?? link.url;
-                            return (
-                              <a
-                                key={key}
-                                href={link.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title={label}
-                                style={rectStyle}
-                                className="pdf-link-box"
-                                onDoubleClick={(event) => event.stopPropagation()}
-                              >
-                                <span className="sr-only">{label}</span>
-                              </a>
-                            );
-                          }
-                          if (link.kind === 'destination') {
-                            const label = link.title ?? 'Jump to destination';
-                            return (
-                              <a
-                                key={key}
-                                href={`#pdf-dest-${encodeURIComponent(link.id)}`}
-                                title={label}
-                                style={rectStyle}
-                                className="pdf-link-box"
-                                onClick={(event) => {
+                          const isContinuationRect = rectIndex > 0;
+                          const isExternal = link.kind === 'external';
+                          const isDestination = link.kind === 'destination';
+                          const label = isExternal
+                            ? (link.title ?? link.url)
+                            : isDestination
+                              ? (link.title ?? 'Jump to destination')
+                              : (link.title ?? link.action);
+                          const href = isExternal
+                            ? link.url
+                            : isDestination
+                              ? `#pdf-dest-${encodeURIComponent(link.id)}`
+                              : `#pdf-action-${link.action}`;
+                          const onClick = isExternal
+                            ? undefined
+                            : isDestination
+                              ? (event: MouseEvent<HTMLAnchorElement>) => {
                                   event.preventDefault();
                                   void handleInternalDestinationClick(link.dest);
-                                }}
+                                }
+                              : (event: MouseEvent<HTMLAnchorElement>) => {
+                                  event.preventDefault();
+                                  handleNamedActionClick(link.action);
+                                };
+                          if (isContinuationRect) {
+                            return (
+                              // biome-ignore lint/a11y/useAnchorContent: continuation hitbox for wrapped PDF link; primary rect carries accessible label and tab stop
+                              <a
+                                key={key}
+                                href={href}
+                                target={isExternal ? '_blank' : undefined}
+                                rel={isExternal ? 'noopener noreferrer' : undefined}
+                                title={label}
+                                tabIndex={-1}
+                                aria-hidden="true"
+                                style={rectStyle}
+                                className="pdf-link-box"
+                                onClick={onClick}
                                 onDoubleClick={(event) => event.stopPropagation()}
-                              >
-                                <span className="sr-only">{label}</span>
-                              </a>
+                              />
                             );
                           }
-                          const label = link.title ?? link.action;
                           return (
                             <a
                               key={key}
-                              href={`#pdf-action-${link.action}`}
+                              href={href}
+                              target={isExternal ? '_blank' : undefined}
+                              rel={isExternal ? 'noopener noreferrer' : undefined}
                               title={label}
                               style={rectStyle}
                               className="pdf-link-box"
-                              onClick={(event) => {
-                                event.preventDefault();
-                                handleNamedActionClick(link.action);
-                              }}
+                              onClick={onClick}
                               onDoubleClick={(event) => event.stopPropagation()}
                             >
                               <span className="sr-only">{label}</span>
