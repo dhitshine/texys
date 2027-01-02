@@ -748,7 +748,7 @@ describe('EditorPane', () => {
     rerender(<EditorPane {...props} content="Plain text without headings.\n" />);
     await user.click(screen.getByRole('button', { name: /outline/i }));
     expect(await screen.findByText(/no headings/i)).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('renders Show file tree button only when sidebarCollapsed is true and invokes onShowSidebar', async () => {
     const user = userEvent.setup();

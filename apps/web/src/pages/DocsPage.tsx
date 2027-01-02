@@ -513,7 +513,7 @@ export function DocsPage({
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       Click internal <code className="font-mono text-foreground">\ref</code>,{' '}
                       <code className="font-mono text-foreground">\cite</code>, and table-of-content
-                      links to scroll smoothly with reduced-motion support, or open safe external{' '}
+                      links to jump directly to the destination, or open safe external{' '}
                       <code className="font-mono text-foreground">\href</code> links in a new tab.
                       Use the PDF zoom menu for <strong className="font-semibold">Fit Width</strong>
                       , <strong className="font-semibold">Fit Page</strong>, or 50%–200% presets.

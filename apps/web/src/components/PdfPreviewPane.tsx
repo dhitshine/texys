@@ -98,13 +98,17 @@ const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
 const VIEWPORT_VERTICAL_PADDING_PX = 32;
 const EAGER_SIZE_SCAN_LIMIT = 30;
-const MIN_OUTPUT_SCALE = 2;
+const MIN_DPR = 0.5;
 const MAX_DPR = 3;
+const PHYSICAL_SUPERSAMPLE = 1.5;
+const FRACTION_APPROX_LIMIT = 12;
 const MAX_CANVAS_PIXELS = 16_777_216;
 const HIGHLIGHT_DURATION_MS = 2200;
 const LINK_ARRIVAL_DURATION_MS = 1200;
 const LINK_ARRIVAL_TOP_OFFSET_PX = 24;
 const RESIZE_RENDER_DEBOUNCE_MS = 120;
+const WHEEL_RENDER_DEBOUNCE_MS = 100;
+const WHEEL_PINCH_SENSITIVITY = 0.005;
 const MIN_POINT_BOX_WIDTH_PX = 24;
 const MIN_POINT_BOX_HEIGHT_PX = 14;
 const DEFAULT_PAGE_WIDTH_PT = 612;
@@ -112,6 +116,7 @@ const DEFAULT_PAGE_HEIGHT_PT = 792;
 
 interface ZoomAnchor {
   prevScale: number;
+  targetScale: number;
   cursorOffsetX: number;
   cursorOffsetY: number;
   contentX: number;
@@ -125,16 +130,108 @@ function clampScale(scale: number): number {
 function getSafeDpr(): number {
   if (typeof window === 'undefined') return 1;
   const raw = window.devicePixelRatio || 1;
-  return Math.max(1, Math.min(raw, MAX_DPR));
+  if (!Number.isFinite(raw) || raw <= 0) return 1;
+  return Math.max(MIN_DPR, Math.min(raw, MAX_DPR));
 }
 
-function computeOutputScale(cssWidth: number, cssHeight: number, dpr: number): number {
-  // Supersample at >= 2x so fine TeX serifs stay sharp even on 1x monitors and Fit Width < 100%,
-  // while staying within safe GPU canvas pixel limits at high zoom (e.g. 400%).
-  const desired = Math.max(MIN_OUTPUT_SCALE, Math.min(dpr, MAX_DPR));
-  const area = Math.max(1, cssWidth * cssHeight);
+function approximateFraction(x: number): [number, number] {
+  if (!Number.isFinite(x) || x <= 0) return [1, 1];
+  if (Math.floor(x) === x) return [x, 1];
+  const xinv = 1 / x;
+  if (xinv > FRACTION_APPROX_LIMIT) return [1, FRACTION_APPROX_LIMIT];
+  if (Math.floor(xinv) === xinv) return [1, xinv];
+
+  const target = x > 1 ? xinv : x;
+  let a = 0;
+  let b = 1;
+  let c = 1;
+  let d = 1;
+  while (true) {
+    const p = a + c;
+    const q = b + d;
+    if (q > FRACTION_APPROX_LIMIT) break;
+    if (target <= p / q) {
+      c = p;
+      d = q;
+    } else {
+      a = p;
+      b = q;
+    }
+  }
+  const lowerCloser = target - a / b < c / d - target;
+  if (lowerCloser) {
+    return target === x ? [Math.max(1, a), b] : [b, Math.max(1, a)];
+  }
+  return target === x ? [c, d] : [d, c];
+}
+
+function floorToDivide(value: number, divisor: number): number {
+  if (divisor <= 1) return value;
+  const aligned = value - (value % divisor);
+  return aligned >= divisor ? aligned : value;
+}
+
+interface PageCanvasLayout {
+  cssWidth: number;
+  cssHeight: number;
+  backingWidth: number;
+  backingHeight: number;
+  scaleRoundPx: number;
+}
+
+function computePageCanvasLayout(
+  rawWidth: number,
+  rawHeight: number,
+  dpr: number,
+): PageCanvasLayout {
+  const roundedCssWidth = Math.max(1, Math.round(rawWidth));
+  const roundedCssHeight = Math.max(1, Math.round(rawHeight));
+  // Target 1.5x physical pixels when dpr < 1.5 (matching Overleaf's ~1.38x-1.5x golden zone):
+  // high enough that fractional (left, top) compositor positions and Firefox's 60-AppUnit zoom
+  // ratios (e.g. 90% = 60/67 = 0.8955) never blur a 1x canvas, yet below 2x so font hinting and
+  // stem darkening keep thin Computer Modern hairlines (e, a, t) solid instead of pixelated.
+  // On >= 1.5x HiDPI/Retina displays, match native physical pixels 1:1.
+  const desired = dpr < 1.5 ? dpr * PHYSICAL_SUPERSAMPLE : dpr;
+  const area = Math.max(1, roundedCssWidth * roundedCssHeight);
   const maxSafe = Math.sqrt(MAX_CANVAS_PIXELS / area);
-  return Math.max(1, Math.min(desired, maxSafe));
+  const outputScale = Math.max(MIN_DPR, Math.min(desired, maxSafe));
+
+  const [num, den] = approximateFraction(outputScale);
+  // Only snap CSS dimensions to the fraction denominator when the fraction matches outputScale
+  // accurately. Firefox 60-AppUnit zoom ratios (e.g. 60/67 = 0.8955) are not small fractions;
+  // forcing them to a coarse fraction causes multi-pixel stretch blur.
+  const isExactFraction = Math.abs(num / den - outputScale) < 1e-4;
+  const cssWidth = isExactFraction
+    ? Math.max(1, floorToDivide(roundedCssWidth, den))
+    : roundedCssWidth;
+  const cssHeight = isExactFraction
+    ? Math.max(1, floorToDivide(roundedCssHeight, den))
+    : roundedCssHeight;
+
+  let backingWidth: number;
+  let backingHeight: number;
+  if (isExactFraction && cssWidth % den === 0 && cssHeight % den === 0) {
+    const exactW = Math.max(1, Math.round((cssWidth / den) * num));
+    const exactH = Math.max(1, Math.round((cssHeight / den) * num));
+    if (exactW * exactH <= MAX_CANVAS_PIXELS) {
+      backingWidth = exactW;
+      backingHeight = exactH;
+    } else {
+      backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
+      backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+    }
+  } else {
+    backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
+    backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+  }
+
+  return {
+    cssWidth,
+    cssHeight,
+    backingWidth,
+    backingHeight,
+    scaleRoundPx: isExactFraction ? den : 1,
+  };
 }
 
 function isRenderCancelled(error: unknown): boolean {
@@ -285,7 +382,7 @@ export function PdfPreviewPane({
     zoomMode,
   ]);
 
-  const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 100)}`;
+  const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 1000)}`;
   activeKeyRef.current = currentRenderKey;
 
   const dprRef = useRef(dpr);
@@ -301,6 +398,17 @@ export function PdfPreviewPane({
   isResizingRef.current = isResizing;
 
   const resizeSettledKeyRef = useRef<string | null>(null);
+  const isWheelZoomingRef = useRef(false);
+  const wheelZoomSettledKeyRef = useRef<string | null>(null);
+  const wheelRenderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const canPumpRender = useCallback(() => {
+    const resizeBlocked =
+      isResizingRef.current && resizeSettledKeyRef.current !== activeKeyRef.current;
+    const wheelBlocked =
+      isWheelZoomingRef.current && wheelZoomSettledKeyRef.current !== activeKeyRef.current;
+    return !resizeBlocked && !wheelBlocked;
+  }, []);
 
   const cancelInFlightRender = useCallback(() => {
     const entry = inFlightRenderRef.current;
@@ -470,23 +578,26 @@ export function PdfPreviewPane({
 
         const textContentPromise = pageProxy.getTextContent().catch(() => null);
         const renderViewport = pageProxy.getViewport({ scale });
-        const cssWidth = Math.max(1, Math.round(renderViewport.width));
-        const cssHeight = Math.max(1, Math.round(renderViewport.height));
-        const outputScale = computeOutputScale(cssWidth, cssHeight, dprRef.current);
-        const backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
-        const backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+        const { backingWidth, backingHeight } = computePageCanvasLayout(
+          renderViewport.width,
+          renderViewport.height,
+          dprRef.current,
+        );
 
         const offscreenCanvas = document.createElement('canvas');
         offscreenCanvas.width = backingWidth;
         offscreenCanvas.height = backingHeight;
 
-        const scaleX = backingWidth / renderViewport.width;
-        const scaleY = backingHeight / renderViewport.height;
+        // Keep scale strictly uniform (sx === sy) and omit identity transforms so Firefox/Skia
+        // retain full pixel-grid font hinting (non-uniform A4 rounding matrices disable hinting).
+        const uniformScale = backingWidth / renderViewport.width;
+        const transform =
+          Math.abs(uniformScale - 1) < 1e-3 ? undefined : [uniformScale, 0, 0, uniformScale, 0, 0];
         const background = getPdfPageBackgroundColor();
         const renderTask = pageProxy.render({
           canvas: offscreenCanvas,
           viewport: renderViewport,
-          transform: [scaleX, 0, 0, scaleY, 0, 0],
+          transform,
           background,
         });
         entry.task = renderTask;
@@ -504,7 +615,7 @@ export function PdfPreviewPane({
 
         const visibleCanvas = canvasRefs.current.get(next.pageNumber);
         if (visibleCanvas) {
-          const visibleCtx = visibleCanvas.getContext('2d');
+          const visibleCtx = visibleCanvas.getContext('2d', { alpha: false });
           if (visibleCtx) {
             // Avoid buffer reallocation on same-size redraws; resize + 1:1 blit execute in one paint turn.
             if (visibleCanvas.width !== offscreenCanvas.width) {
@@ -557,13 +668,13 @@ export function PdfPreviewPane({
           !entry.cancelled &&
           mountedRef.current &&
           docVersionRef.current === docVer &&
-          (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current)
+          canPumpRender()
         ) {
           pumpRenderQueue();
         }
       }
     })();
-  }, [cancelInFlightRender, getPriorityQueue]);
+  }, [canPumpRender, cancelInFlightRender, getPriorityQueue]);
 
   // Measure scroll viewport dimensions for Fit Width and Fit Page modes.
   useEffect(() => {
@@ -628,16 +739,29 @@ export function PdfPreviewPane({
       const rect = container.getBoundingClientRect();
       const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
       const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
-      pendingZoomAnchorRef.current = {
-        prevScale: effectiveScaleRef.current,
-        cursorOffsetX,
-        cursorOffsetY,
-        contentX: container.scrollLeft + cursorOffsetX,
-        contentY: container.scrollTop + cursorOffsetY,
-      };
+      const existing = pendingZoomAnchorRef.current;
+      pendingZoomAnchorRef.current = existing
+        ? { ...existing, targetScale: clamped, cursorOffsetX, cursorOffsetY }
+        : {
+            prevScale: effectiveScaleRef.current,
+            targetScale: clamped,
+            cursorOffsetX,
+            cursorOffsetY,
+            contentX: container.scrollLeft + cursorOffsetX,
+            contentY: container.scrollTop + cursorOffsetY,
+          };
     }
     setZoomMode('custom');
     setCustomScale(clamped);
+  }, []);
+
+  const clearWheelZoomDeferral = useCallback(() => {
+    isWheelZoomingRef.current = false;
+    wheelZoomSettledKeyRef.current = null;
+    if (wheelRenderTimerRef.current) {
+      clearTimeout(wheelRenderTimerRef.current);
+      wheelRenderTimerRef.current = null;
+    }
   }, []);
 
   // Intercept Ctrl/Cmd + scroll wheel (and trackpad pinch) inside the PDF viewport.
@@ -648,12 +772,26 @@ export function PdfPreviewPane({
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      if (pagesCountRef.current <= 0) return;
+      if (pagesCountRef.current <= 0 || event.deltaY === 0) return;
 
-      const current = effectiveScaleRef.current;
+      isWheelZoomingRef.current = true;
+      wheelZoomSettledKeyRef.current = null;
+      if (wheelRenderTimerRef.current) {
+        clearTimeout(wheelRenderTimerRef.current);
+      }
+      wheelRenderTimerRef.current = setTimeout(() => {
+        wheelRenderTimerRef.current = null;
+        isWheelZoomingRef.current = false;
+        wheelZoomSettledKeyRef.current = activeKeyRef.current;
+        if (mountedRef.current && canPumpRender()) {
+          pumpRenderQueue();
+        }
+      }, WHEEL_RENDER_DEBOUNCE_MS);
+
+      const current = pendingZoomAnchorRef.current?.targetScale ?? effectiveScaleRef.current;
       const isFinePinch = event.deltaMode === 0 && Math.abs(event.deltaY) < 40;
       const next = isFinePinch
-        ? clampScale(current * Math.exp(-event.deltaY * 0.01))
+        ? clampScale(current * Math.exp(-event.deltaY * WHEEL_PINCH_SENSITIVITY))
         : stepZoom(current, event.deltaY < 0 ? 'in' : 'out');
       applyAnchoredZoom(next, event.clientX, event.clientY);
     };
@@ -662,7 +800,7 @@ export function PdfPreviewPane({
     return () => {
       container.removeEventListener('wheel', handleWheel);
     };
-  }, [applyAnchoredZoom]);
+  }, [applyAnchoredZoom, canPumpRender, pumpRenderQueue]);
 
   // Intercept Ctrl/Cmd + / - / 0 when PDF preview is focused or hovered (without stealing editor focus).
   useEffect(() => {
@@ -690,10 +828,13 @@ export function PdfPreviewPane({
       if (pagesCountRef.current <= 0) return;
 
       if (isReset) {
+        clearWheelZoomDeferral();
         setZoomMode('fit-width');
       } else if (isZoomIn) {
+        clearWheelZoomDeferral();
         applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'in'));
       } else {
+        clearWheelZoomDeferral();
         applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'out'));
       }
     };
@@ -702,7 +843,7 @@ export function PdfPreviewPane({
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [applyAnchoredZoom]);
+  }, [applyAnchoredZoom, clearWheelZoomDeferral]);
 
   // Load new PDF documents offscreen and swap cleanly once metadata is ready.
   useEffect(() => {
@@ -739,7 +880,8 @@ export function PdfPreviewPane({
     }
 
     // Pass an explicit copy because pdfjs-dist transfers/detaches the ArrayBuffer to its worker.
-    const loadingTask = getDocument({ data: new Uint8Array(pdfBytes) });
+    // Enable hardware-accelerated canvas rendering (matches Mozilla PDF.js viewer default).
+    const loadingTask = getDocument({ data: new Uint8Array(pdfBytes), enableHWA: true });
     loadingTaskRef.current = loadingTask;
 
     void (async () => {
@@ -875,7 +1017,7 @@ export function PdfPreviewPane({
 
     if (typeof IntersectionObserver === 'undefined') {
       hasIoRef.current = false;
-      if (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current) {
+      if (canPumpRender()) {
         pumpRenderQueue();
       }
       return;
@@ -910,7 +1052,7 @@ export function PdfPreviewPane({
           setCurrentPage(bestPage);
         }
 
-        if (!isResizingRef.current || resizeSettledKeyRef.current === activeKeyRef.current) {
+        if (canPumpRender()) {
           pumpRenderQueue();
         }
       },
@@ -929,10 +1071,10 @@ export function PdfPreviewPane({
     return () => {
       observer.disconnect();
     };
-  }, [pages, pumpRenderQueue]);
+  }, [canPumpRender, pages, pumpRenderQueue]);
 
   // Trigger priority re-rendering whenever the loaded document version or zoom scale changes.
-  // While actively resizing splitters, keep scaling the existing bitmap and defer re-rasterization.
+  // While actively resizing splitters or wheel-zooming, keep scaling the existing bitmap and defer re-rasterization.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentRenderKey triggers re-render on zoom or DPR changes
   useEffect(() => {
     resizeSettledKeyRef.current = null;
@@ -947,7 +1089,9 @@ export function PdfPreviewPane({
       resizeRenderTimerRef.current = setTimeout(() => {
         resizeRenderTimerRef.current = null;
         resizeSettledKeyRef.current = activeKeyRef.current;
-        pumpRenderQueue();
+        if (canPumpRender()) {
+          pumpRenderQueue();
+        }
       }, RESIZE_RENDER_DEBOUNCE_MS);
       return () => {
         if (resizeRenderTimerRef.current) {
@@ -957,8 +1101,12 @@ export function PdfPreviewPane({
       };
     }
 
+    if (isWheelZoomingRef.current && wheelZoomSettledKeyRef.current !== activeKeyRef.current) {
+      return;
+    }
+
     pumpRenderQueue();
-  }, [currentRenderKey, docVersion, isResizing, pages.length, pumpRenderQueue]);
+  }, [canPumpRender, currentRenderKey, docVersion, isResizing, pages.length, pumpRenderQueue]);
 
   // Forward SyncTeX highlight & scroll behavior.
   useEffect(() => {
@@ -1068,6 +1216,10 @@ export function PdfPreviewPane({
         clearTimeout(resizeRenderTimerRef.current);
         resizeRenderTimerRef.current = null;
       }
+      if (wheelRenderTimerRef.current) {
+        clearTimeout(wheelRenderTimerRef.current);
+        wheelRenderTimerRef.current = null;
+      }
       if (loadingTaskRef.current) {
         const task = loadingTaskRef.current;
         loadingTaskRef.current = null;
@@ -1085,18 +1237,22 @@ export function PdfPreviewPane({
   }, [cancelInFlightRender, cancelTextLayers]);
 
   const handleZoomIn = () => {
+    clearWheelZoomDeferral();
     applyAnchoredZoom(stepZoom(effectiveScale, 'in'));
   };
 
   const handleZoomOut = () => {
+    clearWheelZoomDeferral();
     applyAnchoredZoom(stepZoom(effectiveScale, 'out'));
   };
 
   const handleFitWidth = () => {
+    clearWheelZoomDeferral();
     setZoomMode('fit-width');
   };
 
   const handleFitPage = () => {
+    clearWheelZoomDeferral();
     setZoomMode('fit-page');
   };
 
@@ -1114,9 +1270,8 @@ export function PdfPreviewPane({
             pageEl.offsetTop + yPt * effectiveScaleRef.current - LINK_ARRIVAL_TOP_OFFSET_PX,
           ),
         );
-        const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth';
         if (typeof scrollContainer.scrollTo === 'function') {
-          scrollContainer.scrollTo({ top: targetTop, behavior });
+          scrollContainer.scrollTo({ top: targetTop, behavior: 'auto' });
         } else {
           scrollContainer.scrollTop = targetTop;
         }
@@ -1265,7 +1420,10 @@ export function PdfPreviewPane({
                   return (
                     <DropdownMenuItem
                       key={preset}
-                      onClick={() => applyAnchoredZoom(preset)}
+                      onClick={() => {
+                        clearWheelZoomDeferral();
+                        applyAnchoredZoom(preset);
+                      }}
                       className="justify-between rounded-lg px-2.5 py-1.5 font-mono text-xs tabular-nums"
                     >
                       <span>{Math.round(preset * 100)}%</span>
@@ -1405,8 +1563,15 @@ export function PdfPreviewPane({
         ) : (
           <div className="mx-auto flex w-fit flex-col items-center gap-4">
             {pages.map((page) => {
-              const displayWidth = Math.max(1, Math.round(page.widthPt * effectiveScale));
-              const displayHeight = Math.max(1, Math.round(page.heightPt * effectiveScale));
+              const {
+                cssWidth: displayWidth,
+                cssHeight: displayHeight,
+                scaleRoundPx,
+              } = computePageCanvasLayout(
+                page.widthPt * effectiveScale,
+                page.heightPt * effectiveScale,
+                dpr,
+              );
               const highlightBox =
                 activeHighlight && activeHighlight.box.page === page.pageNumber
                   ? activeHighlight.box
@@ -1432,6 +1597,7 @@ export function PdfPreviewPane({
                   className="relative shrink-0 overflow-hidden rounded-sm bg-pdf-page shadow-md ring-1 ring-border-subtle"
                 >
                   <canvas
+                    data-page-number={page.pageNumber}
                     ref={(el) => {
                       if (el) {
                         canvasRefs.current.set(page.pageNumber, el);
@@ -1456,8 +1622,8 @@ export function PdfPreviewPane({
                     style={
                       {
                         '--total-scale-factor': String(effectiveScale),
-                        '--scale-round-x': '1px',
-                        '--scale-round-y': '1px',
+                        '--scale-round-x': `${scaleRoundPx}px`,
+                        '--scale-round-y': `${scaleRoundPx}px`,
                       } as CSSProperties
                     }
                   />

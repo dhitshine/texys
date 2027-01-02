@@ -359,11 +359,15 @@ describe('PdfPreviewPane', () => {
       />,
     );
 
-    // Must pass a copy so PDF.js cannot detach the caller's Uint8Array buffer
-    const firstArg = pdfjsMocks.getDocument.mock.calls[0]?.[0] as { data: Uint8Array };
+    // Must pass a copy so PDF.js cannot detach the caller's Uint8Array buffer, and enable HWA
+    const firstArg = pdfjsMocks.getDocument.mock.calls[0]?.[0] as {
+      data: Uint8Array;
+      enableHWA?: boolean;
+    };
     expect(firstArg.data).toBeInstanceOf(Uint8Array);
     expect(firstArg.data).not.toBe(v1Bytes);
     expect(firstArg.data.buffer).not.toBe(v1Bytes.buffer);
+    expect(firstArg.enableHWA).toBe(true);
     expect(Array.from(firstArg.data)).toEqual([1, 2, 3, 4]);
 
     await act(async () => {
@@ -913,7 +917,7 @@ describe('PdfPreviewPane', () => {
     }
   });
 
-  it('supersamples canvas backing store at >= 2x without border-box shrinking and supports Ctrl+wheel and Ctrl+/-/0 zoom', async () => {
+  it('supersamples canvas backing store at 1.5x on 1x DPR without border-box shrinking and supports Ctrl+wheel and Ctrl+/-/0 zoom', async () => {
     const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
     const task = queueLoadingTask();
 
@@ -938,9 +942,10 @@ describe('PdfPreviewPane', () => {
       expect(doc.renderCalls).toHaveLength(1);
     });
 
-    // Supersampled >= 2x even when devicePixelRatio is 1, and wrapper uses ring-1 (no border squish).
-    expect(doc.renderCalls[0]!.canvas.width).toBe(1200);
-    expect(doc.renderCalls[0]!.canvas.height).toBe(1600);
+    // 1.5x physical supersampling on 1x DPR (avoids 1x fractional-offset blur and 2x hairline loss),
+    // and ring-1 so border-box padding does not shrink the inner canvas.
+    expect(doc.renderCalls[0]!.canvas.width).toBe(900);
+    expect(doc.renderCalls[0]!.canvas.height).toBe(1200);
     expect(pageEl.className).toContain('ring-1');
     expect(pageEl.className.split(/\s+/)).not.toContain('border');
     expect(canvas.style.width).toBe('600px');
@@ -1017,7 +1022,7 @@ describe('PdfPreviewPane', () => {
     );
   });
 
-  it('scrolls smoothly to internal destination links and clears arrival indicator after 1200ms', async () => {
+  it('jumps directly to internal destination links and clears arrival indicator after 1200ms', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const page2Ref = { num: 2, gen: 0 };
     const doc = createMockDoc(2, {
@@ -1068,7 +1073,7 @@ describe('PdfPreviewPane', () => {
     await waitFor(() => {
       expect(scrollToMock).toHaveBeenCalledWith({
         top: 1076,
-        behavior: 'smooth',
+        behavior: 'auto',
       });
     });
 
@@ -1148,7 +1153,7 @@ describe('PdfPreviewPane', () => {
     });
   });
 
-  it('scrolls smoothly to page 2 when clicking a NextPage named action link', async () => {
+  it('jumps directly to page 2 when clicking a NextPage named action link', async () => {
     const doc = createMockDoc(2, {
       widthPt: 600,
       heightPt: 800,
@@ -1193,7 +1198,7 @@ describe('PdfPreviewPane', () => {
     await waitFor(() => {
       expect(scrollToMock).toHaveBeenCalledWith({
         top: 876,
-        behavior: 'smooth',
+        behavior: 'auto',
       });
     });
     expect(page2).toContainElement(await screen.findByTestId('pdf-link-arrival'));
@@ -1740,6 +1745,194 @@ describe('PdfPreviewPane', () => {
         Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
       } else {
         delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    }
+  });
+
+  it('defers 2x re-render for 100ms during rapid wheel zoom bursts while keeping preset steps immediate', async () => {
+    vi.useFakeTimers();
+    const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+    const task = queueLoadingTask();
+
+    const flushMicrotasks = async () => {
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve();
+      }
+    };
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+      await flushMicrotasks();
+    });
+
+    const zoomReadout = screen.getByTestId('pdf-zoom-percent');
+    const scrollContainer = screen.getByTestId('pdf-scroll-container');
+    expect(doc.renderCalls).toHaveLength(1);
+
+    // Two quick wheel notches step immediately (100% -> 110% -> 125%) without mid-burst re-render
+    await act(async () => {
+      scrollContainer.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      scrollContainer.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await flushMicrotasks();
+    });
+
+    expect(zoomReadout).toHaveTextContent('125%');
+    expect(doc.renderCalls).toHaveLength(1);
+
+    // After 100ms idle, re-renders once at the settled 125% scale
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+      await flushMicrotasks();
+    });
+    expect(doc.renderCalls).toHaveLength(2);
+    expect(doc.renderCalls[1]!.scale).toBeCloseTo(1.25, 2);
+
+    // Fine trackpad pinch uses calmer 0.005 sensitivity (-10px -> +5%)
+    await act(async () => {
+      scrollContainer.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: -10, ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await flushMicrotasks();
+    });
+    expect(zoomReadout).toHaveTextContent('131%');
+    expect(doc.renderCalls).toHaveLength(2);
+
+    // Ctrl+0 clears wheel deferral and renders immediately
+    const section = screen.getByRole('region', { name: 'PDF preview' });
+    fireEvent.mouseDown(section);
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '0', ctrlKey: true, bubbles: true, cancelable: true }),
+      );
+      await flushMicrotasks();
+    });
+    expect(doc.renderCalls).toHaveLength(3);
+  });
+
+  it('keeps 1.5x physical backing pixels when zoomed out to 50% on 1x DPR', async () => {
+    const user = userEvent.setup();
+    const doc = createMockDoc(1, { widthPt: 600, heightPt: 800 });
+    const task = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([1, 2, 3])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      task.deferred.resolve(doc);
+    });
+
+    const zoomTrigger = await screen.findByTestId('pdf-zoom-percent');
+    await user.click(zoomTrigger);
+    await user.click(await screen.findByRole('menuitem', { name: '50%' }));
+
+    await waitFor(() => {
+      const fiftyCall = doc.renderCalls.find((call) => Math.abs(call.scale - 0.5) < 0.01);
+      expect(fiftyCall).toBeDefined();
+      expect(fiftyCall!.canvas.width).toBe(450);
+      expect(fiftyCall!.canvas.height).toBe(600);
+    });
+  });
+
+  it('targets 1.5x physical supersampling on fractional DPR (< 1.5, incl. Firefox 60/67) and 1:1 on >= 1.5x HiDPI', async () => {
+    const originalDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const scenarios = [
+      // 90% Chrome zoom: 0.9 * 1.5 = 1.35 -> 1.5x physical
+      {
+        dpr: 0.9,
+        widthPt: 595,
+        heightPt: 842,
+        expectedCssW: 595,
+        expectedBufW: 803,
+        physRatio: 1.5,
+      },
+      // 90% Firefox zoom (60/67 AppUnit ratio): (60/67) * 1.5 = 1.3433 -> 1.5x physical (matches Overleaf golden zone)
+      {
+        dpr: 60 / 67,
+        widthPt: 595,
+        heightPt: 842,
+        expectedCssW: 595,
+        expectedBufW: 799,
+        physRatio: 1.5,
+      },
+      // 125% Windows scaling: 1.25 * 1.5 = 1.875 -> 1.5x physical
+      {
+        dpr: 1.25,
+        widthPt: 595,
+        heightPt: 842,
+        expectedCssW: 595,
+        expectedBufW: 1116,
+        physRatio: 1.5,
+      },
+      // 150% HiDPI: 1.5 native (3/2 exact) -> 1.0x native physical
+      { dpr: 1.5, widthPt: 595, heightPt: 842, expectedCssW: 594, expectedBufW: 891, physRatio: 1 },
+      // 200% Retina display: 2.0 native -> 1.0x native physical
+      { dpr: 2, widthPt: 595, heightPt: 842, expectedCssW: 595, expectedBufW: 1190, physRatio: 1 },
+    ];
+
+    try {
+      for (const scenario of scenarios) {
+        Object.defineProperty(window, 'devicePixelRatio', {
+          configurable: true,
+          value: scenario.dpr,
+        });
+        const doc = createMockDoc(1, { widthPt: scenario.widthPt, heightPt: scenario.heightPt });
+        const task = queueLoadingTask();
+
+        const { unmount } = render(
+          <PdfPreviewPane
+            pdfBytes={new Uint8Array([1, 2, 3])}
+            syncTexDoc={null}
+            isCompiling={false}
+            onInverseJump={vi.fn()}
+            onDownloadPdf={vi.fn()}
+          />,
+        );
+
+        await act(async () => {
+          task.deferred.resolve(doc);
+        });
+
+        await waitFor(() => {
+          expect(doc.renderCalls).toHaveLength(1);
+        });
+        const pageEl = screen.getByTestId('pdf-page-1');
+        const canvas = pageEl.querySelector('canvas') as HTMLCanvasElement;
+        expect(canvas.style.width).toBe(`${scenario.expectedCssW}px`);
+        expect(doc.renderCalls[0]!.canvas.width).toBe(scenario.expectedBufW);
+        expect(
+          Math.abs(
+            doc.renderCalls[0]!.canvas.width -
+              scenario.expectedCssW * scenario.dpr * scenario.physRatio,
+          ),
+        ).toBeLessThanOrEqual(0.5);
+        unmount();
+      }
+    } finally {
+      if (originalDpr) {
+        Object.defineProperty(window, 'devicePixelRatio', originalDpr);
+      } else {
+        delete (window as { devicePixelRatio?: number }).devicePixelRatio;
       }
     }
   });

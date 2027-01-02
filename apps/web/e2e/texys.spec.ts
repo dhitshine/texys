@@ -282,21 +282,24 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       detachedDuringCompile: false,
     });
 
-    // Verify supersampled crisp canvas backing store (>= 2x CSS width) and isolated pane zoom
+    // Verify 1.5x physical supersampling on dpr < 1.5 (and 1:1 on >= 1.5x HiDPI)
     const canvasResolution = await page.evaluate(() => {
       const canvas = document.querySelector(
         '[data-testid="pdf-page-1"] canvas',
       ) as HTMLCanvasElement | null;
       if (!canvas) return null;
       const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const expectedRatio = dpr < 1.5 ? dpr * 1.5 : dpr;
       return {
         backingWidth: canvas.width,
         cssWidth: Math.round(rect.width),
+        expectedRatio,
         ratio: rect.width > 0 ? canvas.width / rect.width : 0,
       };
     });
     expect(canvasResolution).not.toBeNull();
-    expect(canvasResolution!.ratio).toBeGreaterThanOrEqual(1.9);
+    expect(Math.abs(canvasResolution!.ratio - canvasResolution!.expectedRatio)).toBeLessThan(0.05);
 
     // Verify editor status bar (cursor position + font zoom) and isolated pane zoom
     await editor.click();
