@@ -1,6 +1,6 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { XIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
+import { X } from 'lucide-react';
 import type * as React from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -25,7 +25,7 @@ function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props) 
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/30 duration-100 supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+        'fixed inset-0 isolate z-50 bg-black/30 duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] data-closed:duration-[var(--duration-quick)] supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
         className,
       )}
       {...props}
@@ -48,7 +48,7 @@ function DialogContent({
         data-slot="dialog-content"
         aria-modal="true"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 duration-100 outline-none sm:max-w-md dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overscroll-contain rounded-4xl border border-transparent bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 duration-[var(--duration-fast)] ease-[var(--ease-out-expo)] data-closed:duration-[var(--duration-quick)] outline-none sm:max-w-md dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[var(--scale-modal-open)] data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-[var(--scale-modal-close)]',
           className,
         )}
         {...props}
@@ -65,7 +65,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon />
+            <X />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

@@ -1,20 +1,21 @@
+import type { TexEngine } from '@texys/compiler-core';
 import {
-  ArrowClockwise,
   BookOpen,
-  CloudArrowUp,
+  CloudUpload,
   Cpu,
   Crosshair,
   FileCode,
   FolderOpen,
   GitBranch,
   House,
+  LayoutGrid,
   Moon,
+  PanelLeft,
   Play,
-  SquaresFour,
+  RotateCw,
   Sun,
-  TerminalWindow,
-} from '@phosphor-icons/react';
-import type { TexEngine } from '@texys/compiler-core';
+  Terminal,
+} from 'lucide-react';
 import { type ReactElement, useEffect, useMemo } from 'react';
 import {
   Command,
@@ -54,7 +55,8 @@ export interface EditorCommandPaletteProps {
   onOpenSync: () => void;
   onToggleDiagnostics: () => void;
   onToggleTheme: () => void;
-  onNavigate: (path: '/' | '/projects' | '/guide') => void;
+  onNavigate: (path: '/' | '/projects' | '/docs') => void;
+  onToggleSidebar?: () => void;
 }
 
 export function EditorCommandPalette({
@@ -75,6 +77,7 @@ export function EditorCommandPalette({
   onToggleDiagnostics,
   onToggleTheme,
   onNavigate,
+  onToggleSidebar,
 }: EditorCommandPaletteProps): ReactElement {
   const sortedFiles = useMemo(() => [...files].sort((a, b) => a.localeCompare(b)), [files]);
 
@@ -118,7 +121,7 @@ export function EditorCommandPalette({
           <DialogDescription>Search files, projects, and editor actions.</DialogDescription>
         </DialogHeader>
         <Command className="rounded-3xl bg-card p-1 text-foreground">
-          <CommandInput placeholder="Search files, projects, or actions..." />
+          <CommandInput placeholder="Search files, projects, or actions…" />
           <CommandList>
             <CommandEmpty className="py-6 text-center text-xs text-muted-foreground">
               No matching commands or files.
@@ -129,7 +132,7 @@ export function EditorCommandPalette({
                 value="Compile document"
                 onSelect={() => runCommand(() => onCompile(false))}
               >
-                <Play weight="fill" aria-hidden="true" />
+                <Play className="fill-current" aria-hidden="true" />
                 <span>Compile document</span>
                 <CommandShortcut>
                   <KbdGroup>
@@ -142,7 +145,7 @@ export function EditorCommandPalette({
                 value="Force full rebuild"
                 onSelect={() => runCommand(() => onCompile(true))}
               >
-                <ArrowClockwise aria-hidden="true" />
+                <RotateCw aria-hidden="true" />
                 <span>Force full rebuild</span>
               </CommandItem>
               <CommandItem value="Jump to PDF SyncTeX" onSelect={() => runCommand(onJumpToPdf)}>
@@ -159,15 +162,30 @@ export function EditorCommandPalette({
                 value="Toggle diagnostics drawer logs"
                 onSelect={() => runCommand(onToggleDiagnostics)}
               >
-                <TerminalWindow aria-hidden="true" />
-                <span>Toggle diagnostics</span>
+                <Terminal aria-hidden="true" />
+                <span>Show or hide diagnostics</span>
               </CommandItem>
+              {onToggleSidebar && (
+                <CommandItem
+                  value="Toggle file tree sidebar"
+                  onSelect={() => runCommand(onToggleSidebar)}
+                >
+                  <PanelLeft aria-hidden="true" />
+                  <span>Show or hide file tree</span>
+                  <CommandShortcut>
+                    <KbdGroup>
+                      <Kbd>Ctrl</Kbd>
+                      <Kbd>B</Kbd>
+                    </KbdGroup>
+                  </CommandShortcut>
+                </CommandItem>
+              )}
               <CommandItem value="Open GitHub repository" onSelect={() => runCommand(onOpenGitHub)}>
                 <GitBranch aria-hidden="true" />
                 <span>GitHub repository</span>
               </CommandItem>
               <CommandItem value="Open WebDAV cloud sync" onSelect={() => runCommand(onOpenSync)}>
-                <CloudArrowUp aria-hidden="true" />
+                <CloudUpload aria-hidden="true" />
                 <span>WebDAV sync</span>
               </CommandItem>
               <CommandItem
@@ -244,15 +262,15 @@ export function EditorCommandPalette({
                 value="Projects dashboard"
                 onSelect={() => runCommand(() => onNavigate('/projects'))}
               >
-                <SquaresFour aria-hidden="true" />
-                <span>Projects dashboard</span>
+                <LayoutGrid aria-hidden="true" />
+                <span>Open projects</span>
               </CommandItem>
               <CommandItem
-                value="Collaboration guide"
-                onSelect={() => runCommand(() => onNavigate('/guide'))}
+                value="Documentation docs guide"
+                onSelect={() => runCommand(() => onNavigate('/docs'))}
               >
                 <BookOpen aria-hidden="true" />
-                <span>Collaboration guide</span>
+                <span>Open docs</span>
               </CommandItem>
               <CommandItem value="Back to home" onSelect={() => runCommand(() => onNavigate('/'))}>
                 <House aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { FileCode } from '@phosphor-icons/react';
+import { FileCode, Pause, Play } from 'lucide-react';
 import { m } from 'motion/react';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -49,7 +49,7 @@ const DEFAULT_SCENARIO: StageScenario = {
   id: 'pdflatex',
   tabLabel: 'pdfLaTeX',
   fileName: 'chapters/method.tex',
-  doneStatus: '180 ms · cached .fmt',
+  doneStatus: 'Ready in 0.6 s',
   codeLines: [
     {
       num: 1,
@@ -100,9 +100,9 @@ const DEFAULT_SCENARIO: StageScenario = {
   paperTitle: 'Incremental Format Caching in WebAssembly',
   paperAuthor: 'TeXys Research Group',
   paperSection: '2. Incremental Compilation',
-  paperBody: 'Only changed file hashes cross the worker while the preamble stays warm:',
-  paperFooterLeft: 'Zero white flash',
-  paperFooterRight: '2× crisp canvas',
+  paperBody: 'Your setup stays ready, so only your new text rebuilds:',
+  paperFooterLeft: 'Smooth updates',
+  paperFooterRight: 'Print-sharp text',
 };
 
 const SCENARIOS: readonly StageScenario[] = [
@@ -111,7 +111,7 @@ const SCENARIOS: readonly StageScenario[] = [
     id: 'xelatex',
     tabLabel: 'XeLaTeX',
     fileName: 'main.tex',
-    doneStatus: '360 ms · XeLaTeX',
+    doneStatus: 'Ready in 360 ms',
     codeLines: [
       {
         num: 1,
@@ -138,7 +138,7 @@ const SCENARIOS: readonly StageScenario[] = [
       {
         num: 4,
         highlighted: true,
-        tokens: [{ text: 'α, β, Ω — café & Größe', tone: 'plain' }],
+        tokens: [{ text: 'α, β, Ω, café & Größe', tone: 'plain' }],
       },
       {
         num: 5,
@@ -156,15 +156,15 @@ const SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Unicode Typography with Project Fonts',
     paperAuthor: 'TeXys XeLaTeX Studio',
     paperSection: 'Custom OpenType & TrueType',
-    paperBody: 'Uploaded .ttf and .otf fonts register directly with fontconfig in the worker:',
-    paperFooterLeft: 'Warm VFS',
-    paperFooterRight: 'Final xdvipdfmx',
+    paperBody: 'Add your own font files to use them right in your paper:',
+    paperFooterLeft: 'Custom fonts',
+    paperFooterRight: 'Full Unicode',
   },
   {
     id: 'synctex',
     tabLabel: 'SyncTeX',
     fileName: 'chapters/results.tex',
-    doneStatus: 'Line 14 ⇄ p. 1',
+    doneStatus: 'Line 14 ⇄ page 1',
     codeLines: [
       {
         num: 11,
@@ -200,9 +200,9 @@ const SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Bidirectional SyncTeX',
     paperAuthor: 'TeXys SyncTeX Bridge',
     paperSection: 'Benchmarks',
-    paperBody: 'Warm edits keep exact lines for 1-to-1 source-to-PDF navigation:',
-    paperFooterLeft: 'Ctrl/Cmd+J: to PDF',
-    paperFooterRight: 'Double-click: to source',
+    paperBody: 'Jump straight between a line of code and its spot on the page:',
+    paperFooterLeft: 'Ctrl/Cmd+J goes to PDF',
+    paperFooterRight: 'Double-click goes to code',
   },
 ];
 
@@ -281,6 +281,7 @@ export function AutoTypingStage(): ReactElement {
   const [charCount, setCharCount] = useState(0);
   const [revealedBlocks, setRevealedBlocks] = useState(0);
   const [userPausedCycle, setUserPausedCycle] = useState(false);
+  const [isManuallyPaused, setIsManuallyPaused] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -304,7 +305,7 @@ export function AutoTypingStage(): ReactElement {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || isManuallyPaused) {
       return undefined;
     }
 
@@ -349,6 +350,7 @@ export function AutoTypingStage(): ReactElement {
     return undefined;
   }, [
     reducedMotion,
+    isManuallyPaused,
     phase,
     charCount,
     totalChars,
@@ -377,11 +379,22 @@ export function AutoTypingStage(): ReactElement {
         ? 'bg-accent animate-pulse'
         : 'bg-warning';
 
+  const handleTogglePause = () => {
+    if (userPausedCycle) {
+      setUserPausedCycle(false);
+      setIsManuallyPaused(false);
+    } else {
+      setUserPausedCycle(true);
+      setIsManuallyPaused(true);
+    }
+  };
+
   const handleTabChange = (nextValue: string) => {
     if (nextValue !== 'pdflatex' && nextValue !== 'xelatex' && nextValue !== 'synctex') {
       return;
     }
     setUserPausedCycle(true);
+    setIsManuallyPaused(false);
     setScenarioId(nextValue);
     if (reducedMotion) {
       setPhase('done');
@@ -431,15 +444,34 @@ export function AutoTypingStage(): ReactElement {
               </TabsList>
             </div>
 
-            <span
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums"
-            >
-              <span aria-hidden="true" className={cn('size-1.5 rounded-full', statusDotClass)} />
-              <span>{statusText}</span>
-            </span>
+            <div className="flex items-center gap-1.5">
+              {!reducedMotion && (
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  aria-pressed={userPausedCycle}
+                  aria-label={
+                    userPausedCycle ? 'Play preview animation' : 'Pause preview animation'
+                  }
+                  title={userPausedCycle ? 'Play preview animation' : 'Pause preview animation'}
+                  className="inline-flex size-6 items-center justify-center rounded-full border border-border-subtle bg-primary text-muted-foreground transition-[color,background-color] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
+                >
+                  {userPausedCycle ? (
+                    <Play size={12} className="fill-current" aria-hidden="true" />
+                  ) : (
+                    <Pause size={12} className="fill-current" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+
+              <span
+                data-testid="stage-status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums"
+              >
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', statusDotClass)} />
+                <span>{statusText}</span>
+              </span>
+            </div>
 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden">
               {!reducedMotion && displayPhase === 'compiling' && (
@@ -449,7 +481,7 @@ export function AutoTypingStage(): ReactElement {
                   initial={{ scaleX: 0, opacity: 1 }}
                   animate={{ scaleX: 1, opacity: [1, 1, 0.25] }}
                   transition={{ duration: COMPILE_DURATION_MS / 1000, ease: EASE_OUT }}
-                  className="h-full w-full origin-left bg-accent"
+                  className="h-full w-full origin-left bg-accent rtl:origin-right"
                 />
               )}
             </div>
@@ -507,7 +539,7 @@ export function AutoTypingStage(): ReactElement {
               </div>
             </div>
 
-            {/* White STIX Two Text typeset preview sheet */}
+            {/* White Literata typeset preview sheet */}
             <div className="flex min-h-[268px] flex-col bg-pdf-backdrop p-3">
               <div className="flex flex-1 flex-col justify-between gap-3 rounded-[4px] bg-pdf-page p-4 font-display text-pdf-ink shadow-sm ring-1 ring-black/10">
                 <div className="flex flex-col gap-2.5">
@@ -554,7 +586,7 @@ export function AutoTypingStage(): ReactElement {
                                 initial={{ scaleX: 0 }}
                                 animate={{ scaleX: 1 }}
                                 transition={{ duration: 0.55, ease: EASE_OUT }}
-                                className="h-full w-[8%] origin-left rounded-full bg-accent"
+                                className="h-full w-[8%] origin-left rounded-full bg-accent rtl:origin-right"
                               />
                             )}
                           </div>
@@ -565,13 +597,13 @@ export function AutoTypingStage(): ReactElement {
                     {scenarioId === 'xelatex' && (
                       <div className="rounded-[3px] bg-black/[0.03] px-2.5 py-2 text-center ring-1 ring-black/10">
                         <p className="text-[11px] font-medium text-pdf-ink">
-                          α, β, Ω — café &amp; Größe
+                          α, β, Ω, café &amp; Größe
                         </p>
                       </div>
                     )}
 
                     {scenarioId === 'synctex' && (
-                      <div className="rounded-[3px] bg-synctex-highlight px-2.5 py-1.5 ring-1 ring-synctex-highlight-border">
+                      <div className="rounded-[3px] bg-pdf-highlight px-2.5 py-1.5 ring-1 ring-pdf-highlight-border">
                         <p className="text-[11px] font-medium text-pdf-ink">after .fmt caching.</p>
                       </div>
                     )}
@@ -581,7 +613,7 @@ export function AutoTypingStage(): ReactElement {
                     <div className="text-center font-mono text-[9.5px] text-pdf-muted tabular-nums">
                       {scenarioId === 'pdflatex' && 'T_warm = T_fmt + T_body'}
                       {scenarioId === 'xelatex' && '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε'}
-                      {scenarioId === 'synctex' && 'Editor line 14 ⇄ PDF p. 1 (72pt, 214pt)'}
+                      {scenarioId === 'synctex' && 'Line 14 ⇄ page 1'}
                     </div>
                   </BlockReveal>
                 </div>

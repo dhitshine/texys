@@ -1,20 +1,20 @@
+import type { CacheStats, Diagnostic, DiagnosticSeverity } from '@texys/compiler-core';
 import {
-  CaretDown,
-  CaretUp,
   Check,
-  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
   CloudCheck,
-  CloudSlash,
+  CloudOff,
   Copy,
   Database,
   Info,
   Lightbulb,
-  TerminalWindow,
-  Trash,
-  WarningCircle,
-  XCircle,
-} from '@phosphor-icons/react';
-import type { CacheStats, Diagnostic, DiagnosticSeverity } from '@texys/compiler-core';
+  Terminal,
+  Trash2,
+} from 'lucide-react';
 import { m } from 'motion/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
@@ -31,6 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Item, ItemGroup } from '@/components/ui/item';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { pluralize } from '@/lib/pluralize';
 
 export interface DiagnosticsDrawerProps {
   diagnostics: Diagnostic[];
@@ -74,12 +75,7 @@ function renderSeverityMeta(severity: DiagnosticSeverity) {
       return {
         label: 'Error',
         icon: (
-          <XCircle
-            size={14}
-            weight="fill"
-            className="shrink-0 text-destructive-foreground"
-            aria-hidden="true"
-          />
+          <CircleX size={14} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
         ),
         labelClass: 'text-destructive-foreground',
       };
@@ -87,20 +83,15 @@ function renderSeverityMeta(severity: DiagnosticSeverity) {
       return {
         label: 'Warning',
         icon: (
-          <WarningCircle
-            size={14}
-            weight="fill"
-            className="shrink-0 text-warning-foreground"
-            aria-hidden="true"
-          />
+          <CircleAlert size={14} className="shrink-0 text-warning-foreground" aria-hidden="true" />
         ),
         labelClass: 'text-warning-foreground',
       };
     case 'info':
       return {
         label: 'Info',
-        icon: <Info size={14} weight="fill" className="shrink-0 text-ring" aria-hidden="true" />,
-        labelClass: 'text-ring',
+        icon: <Info size={14} className="shrink-0 text-info-foreground" aria-hidden="true" />,
+        labelClass: 'text-info-foreground',
       };
   }
 }
@@ -262,8 +253,8 @@ export function DiagnosticsDrawer({
     }
   }
 
-  const errorLabel = `${counts.errors} ${counts.errors === 1 ? 'error' : 'errors'}`;
-  const warningLabel = `${counts.warnings} ${counts.warnings === 1 ? 'warning' : 'warnings'}`;
+  const errorLabel = `${counts.errors} ${pluralize(counts.errors, 'error', 'errors')}`;
+  const warningLabel = `${counts.warnings} ${pluralize(counts.warnings, 'warning', 'warnings')}`;
   const infoLabel = `${counts.infos} info`;
 
   return (
@@ -291,9 +282,9 @@ export function DiagnosticsDrawer({
             className="h-7 gap-2.5 rounded-md px-2 text-xs font-medium text-foreground"
           >
             {isOpen ? (
-              <CaretDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
             ) : (
-              <CaretUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <ChevronUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
             )}
             <span>Diagnostics</span>
             <span
@@ -302,12 +293,7 @@ export function DiagnosticsDrawer({
                 counts.errors > 0 ? 'text-destructive-foreground' : 'text-muted-foreground'
               }`}
             >
-              <XCircle
-                size={13}
-                weight={counts.errors > 0 ? 'fill' : 'regular'}
-                className="shrink-0"
-                aria-hidden="true"
-              />
+              <CircleX size={13} className="shrink-0" aria-hidden="true" />
               <span>{errorLabel}</span>
             </span>
             <span
@@ -316,17 +302,12 @@ export function DiagnosticsDrawer({
                 counts.warnings > 0 ? 'text-warning-foreground' : 'text-muted-foreground'
               }`}
             >
-              <WarningCircle
-                size={13}
-                weight={counts.warnings > 0 ? 'fill' : 'regular'}
-                className="shrink-0"
-                aria-hidden="true"
-              />
+              <CircleAlert size={13} className="shrink-0" aria-hidden="true" />
               <span>{warningLabel}</span>
             </span>
             {counts.infos > 0 && (
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ring tabular-nums">
-                <Info size={13} weight="fill" className="shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-info-foreground tabular-nums">
+                <Info size={13} className="shrink-0" aria-hidden="true" />
                 <span>{infoLabel}</span>
               </span>
             )}
@@ -343,7 +324,7 @@ export function DiagnosticsDrawer({
                 value="problems"
                 className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
               >
-                <WarningCircle className="size-3.5" aria-hidden="true" />
+                <CircleAlert className="size-3.5" aria-hidden="true" />
                 <span>Problems</span>
                 <Badge
                   variant="secondary"
@@ -365,8 +346,8 @@ export function DiagnosticsDrawer({
                 value="logs"
                 className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
               >
-                <TerminalWindow className="size-3.5" aria-hidden="true" />
-                <span>Raw Log</span>
+                <Terminal className="size-3.5" aria-hidden="true" />
+                <span>Build log</span>
                 {activeTab === 'logs' && (
                   <m.span
                     layoutId="diag-tab-indicator"
@@ -382,7 +363,7 @@ export function DiagnosticsDrawer({
                 className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
               >
                 <Database className="size-3.5" aria-hidden="true" />
-                <span>Engine Cache</span>
+                <span>Saved data</span>
                 {activeTab === 'cache' && (
                   <m.span
                     layoutId="diag-tab-indicator"
@@ -399,18 +380,13 @@ export function DiagnosticsDrawer({
         {isOpen && (
           <div
             id={panelId}
-            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto border-t border-border-subtle bg-background duration-150"
+            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-[var(--duration-slow)] ease-[var(--ease-out-expo)]"
           >
             <TabsContent value="problems" className="p-2">
               {diagnostics.length === 0 ? (
                 <div className="flex h-36 flex-col items-center justify-center gap-1.5 text-muted-foreground">
-                  <CheckCircle
-                    size={22}
-                    weight="fill"
-                    className="text-accent-foreground"
-                    aria-hidden="true"
-                  />
-                  <p className="text-xs font-medium text-foreground">No problems detected.</p>
+                  <CircleCheck size={22} className="text-success" aria-hidden="true" />
+                  <p className="text-xs font-medium text-foreground">No problems found.</p>
                 </div>
               ) : (
                 <ItemGroup className="gap-1.5">
@@ -453,7 +429,6 @@ export function DiagnosticsDrawer({
                             <div className="flex items-start gap-2 border-t border-border-subtle bg-primary px-2.5 py-1.5 text-[11px] leading-relaxed text-foreground">
                               <Lightbulb
                                 size={13}
-                                weight="fill"
                                 className="mt-0.5 shrink-0 text-warning-foreground"
                                 aria-hidden="true"
                               />
@@ -477,8 +452,8 @@ export function DiagnosticsDrawer({
               <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2.5 text-[11px] text-muted-foreground">
                 <span className="font-mono tabular-nums">
                   {truncatedCount > 0
-                    ? `Showing last ${MAX_LOG_LINES.toLocaleString()} lines (${truncatedCount.toLocaleString()} earlier truncated)`
-                    : `${visibleLogs.length.toLocaleString()} ${visibleLogs.length === 1 ? 'line' : 'lines'}`}
+                    ? `Showing last ${MAX_LOG_LINES.toLocaleString()} lines. ${truncatedCount.toLocaleString()} earlier lines hidden.`
+                    : `${visibleLogs.length.toLocaleString()} ${pluralize(visibleLogs.length, 'line', 'lines')}`}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -513,7 +488,7 @@ export function DiagnosticsDrawer({
                     onClick={handleClearLogView}
                     className="h-6 rounded-sm border-border-subtle bg-primary px-2 text-[11px] font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                   >
-                    <Trash data-icon="inline-start" aria-hidden="true" />
+                    <Trash2 data-icon="inline-start" aria-hidden="true" />
                     <span>Clear log</span>
                   </Button>
                 </div>
@@ -546,24 +521,20 @@ export function DiagnosticsDrawer({
                         <>
                           <CloudCheck
                             size={16}
-                            weight="fill"
-                            className="shrink-0 text-accent-foreground"
+                            className="shrink-0 text-success"
                             aria-hidden="true"
                           />
-                          <span className="text-accent-foreground">
-                            Offline ready (this session)
-                          </span>
+                          <span className="text-success">Ready offline</span>
                         </>
                       ) : (
                         <>
-                          <CloudSlash
+                          <CloudOff
                             size={16}
-                            weight="fill"
                             className="shrink-0 text-warning-foreground"
                             aria-hidden="true"
                           />
                           <span className="text-warning-foreground">
-                            Online required to finish caching
+                            Go online to finish saving packages
                           </span>
                         </>
                       )}
@@ -577,8 +548,8 @@ export function DiagnosticsDrawer({
                         onClick={() => onClearCache('formats')}
                         className="h-7 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                       >
-                        <Trash data-icon="inline-start" aria-hidden="true" />
-                        <span>Clear .fmt cache</span>
+                        <Trash2 data-icon="inline-start" aria-hidden="true" />
+                        <span>Reset preamble cache</span>
                       </Button>
                       <Button
                         ref={clearAllTriggerRef}
@@ -588,8 +559,8 @@ export function DiagnosticsDrawer({
                         onClick={() => setConfirmClearAllOpen(true)}
                         className="h-7 rounded-md border-destructive/50 bg-primary px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive hover:text-on-destructive dark:bg-primary dark:hover:bg-destructive"
                       >
-                        <Trash data-icon="inline-start" aria-hidden="true" />
-                        <span>Clear all caches</span>
+                        <Trash2 data-icon="inline-start" aria-hidden="true" />
+                        <span>Clear saved data</span>
                       </Button>
                     </div>
                   </div>
@@ -597,20 +568,20 @@ export function DiagnosticsDrawer({
                   <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        Precompiled formats (.fmt)
+                        Saved preamble setup
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.formatBytes)}
                       </dd>
                       <dd className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {cacheStats.formatCount} cached{' '}
-                        {cacheStats.formatCount === 1 ? 'format' : 'formats'}
+                        {cacheStats.formatCount} saved{' '}
+                        {pluralize(cacheStats.formatCount, 'item', 'items')}
                       </dd>
                     </div>
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        TeX Live bundles
+                        Core LaTeX files
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.bundleBytes)}
@@ -619,7 +590,7 @@ export function DiagnosticsDrawer({
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        CTAN packages
+                        Extra packages
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.packageBytes)}
@@ -627,9 +598,7 @@ export function DiagnosticsDrawer({
                     </div>
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
-                      <dt className="text-[11px] font-medium text-muted-foreground">
-                        Total cache size
-                      </dt>
+                      <dt className="text-[11px] font-medium text-muted-foreground">Total saved</dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.totalBytes)}
                       </dd>
@@ -653,10 +622,10 @@ export function DiagnosticsDrawer({
           className="rounded-3xl"
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Clear all engine caches?</AlertDialogTitle>
+            <AlertDialogTitle>Clear all saved data?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes precompiled formats (.fmt), TeX Live bundles, and cached CTAN packages.
-              Your next compile will re-download runtime assets when online.
+              This removes saved setup and packages. Your projects stay safe. TeXys downloads
+              packages again on the next build.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -673,8 +642,8 @@ export function DiagnosticsDrawer({
                 onClearCache('all');
               }}
             >
-              <Trash data-icon="inline-start" aria-hidden="true" />
-              <span>Clear all caches</span>
+              <Trash2 data-icon="inline-start" aria-hidden="true" />
+              <span>Clear saved data</span>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

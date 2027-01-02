@@ -144,11 +144,11 @@ describe('FileTree', () => {
     const input = screen.getByRole('textbox', { name: 'New file path' });
 
     await user.keyboard('{Enter}');
-    createFileInputErrorAssertion(input, /empty/i);
+    createFileInputErrorAssertion(input, /enter a file or folder name/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     await user.type(input, '   {Enter}');
-    createFileInputErrorAssertion(input, /empty/i);
+    createFileInputErrorAssertion(input, /enter a file or folder name/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     await user.clear(input);
@@ -158,7 +158,7 @@ describe('FileTree', () => {
 
     await user.clear(input);
     await user.type(input, '/abs.tex{Enter}');
-    createFileInputErrorAssertion(input, /absolute/i);
+    createFileInputErrorAssertion(input, /leading slash/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: 'bad\0name.tex' } });
@@ -219,7 +219,7 @@ describe('FileTree', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete figures/plot.png' }));
     const confirmDialog = screen.getByRole('alertdialog');
-    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete file' }));
     expect(props.onDeletePath).toHaveBeenCalledWith('figures/plot.png');
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
@@ -238,7 +238,9 @@ describe('FileTree', () => {
     await user.click(screen.getByRole('button', { name: 'Delete src/only.tex' }));
     const fileDialog = screen.getByRole('alertdialog');
     expect(fileDialog).toHaveTextContent(/only \.tex file/i);
-    expect(within(fileDialog).queryByRole('button', { name: /^Delete$/i })).not.toBeInTheDocument();
+    expect(
+      within(fileDialog).queryByRole('button', { name: /^Delete (?:file|folder)$/i }),
+    ).not.toBeInTheDocument();
     await user.click(within(fileDialog).getByRole('button', { name: 'Keep file' }));
     expect(props.onDeletePath).not.toHaveBeenCalled();
 
@@ -246,7 +248,7 @@ describe('FileTree', () => {
     const folderDialog = screen.getByRole('alertdialog');
     expect(folderDialog).toHaveTextContent(/only \.tex file/i);
     expect(
-      within(folderDialog).queryByRole('button', { name: /^Delete$/i }),
+      within(folderDialog).queryByRole('button', { name: /^Delete (?:file|folder)$/i }),
     ).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(props.onDeletePath).not.toHaveBeenCalled();
@@ -440,6 +442,43 @@ describe('FileTree', () => {
     expect(fileDelete).not.toHaveClass('hover:bg-secondary');
     expect(fileDelete).not.toHaveClass('hover:text-foreground');
   });
+
+  it('uses an h-10 header and triggers onCollapseSidebar from the Hide file tree button', async () => {
+    const user = userEvent.setup();
+    const onCollapseSidebar = vi.fn();
+    renderFileTree({ onCollapseSidebar });
+
+    const heading = screen.getByRole('heading', { name: 'Files' });
+    const header = heading.closest('div');
+    expect(header).toHaveClass('h-10');
+
+    const collapseBtn = screen.getByRole('button', { name: 'Hide file tree' });
+    await user.click(collapseBtn);
+    expect(onCollapseSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces touch-safe row actions, 24px upload warning dismiss target, logical indentation, and mobile-safe inline inputs', async () => {
+    const user = userEvent.setup();
+    renderFileTree();
+
+    const chaptersItem = screen.getByRole('treeitem', { name: 'chapters' });
+    expect(chaptersItem.style.paddingInlineStart).toBe('8px');
+    const renameChaptersBtn = screen.getByRole('button', { name: 'Rename chapters' });
+    expect(renameChaptersBtn.parentElement?.className).toContain(
+      '[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'New file' }));
+    const input = screen.getByRole('textbox', { name: 'New file path' });
+    expect(input).toHaveClass('text-base', 'sm:text-xs');
+    expect(input).toHaveAttribute('placeholder', 'chapters/method.tex');
+
+    const dropzone = screen.getByTestId('file-tree-dropzone');
+    const macJunk = new File(['junk'], '.DS_Store', { type: 'application/octet-stream' });
+    fireEvent.drop(dropzone, { dataTransfer: { files: [macJunk] } });
+    const dismissBtn = await screen.findByRole('button', { name: 'Dismiss upload warning' });
+    expect(dismissBtn).toHaveClass('size-6');
+  });
 });
 
 describe('AssetPreview', () => {
@@ -455,6 +494,8 @@ describe('AssetPreview', () => {
 
     const img = screen.getByRole('img', { name: 'plot.png' });
     expect(img).toHaveAttribute('src', 'blob:texys-1');
+    expect(img).toHaveClass('max-h-[70dvh]', 'outline', '-outline-offset-1');
+    expect(img.parentElement).toHaveClass('rounded-2xl');
     expect(screen.getByText('figures/plot.png')).toBeInTheDocument();
     expect(screen.getByText('4 B')).toBeInTheDocument();
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
@@ -564,6 +605,24 @@ describe('AssetPreview', () => {
     expect(deleted[0]).toBe(added[0]);
   });
 
+  it('provides XeLaTeX recovery guidance when FontFace fails to decode a font', async () => {
+    class FailingFontFace {
+      load = vi.fn().mockRejectedValue(new Error('Invalid SFNT header'));
+    }
+
+    vi.stubGlobal('FontFace', FailingFontFace);
+    Object.defineProperty(document, 'fonts', {
+      value: { add: vi.fn(), delete: vi.fn() },
+      configurable: true,
+    });
+
+    render(<AssetPreview path="fonts/BadFont.ttf" content={new Uint8Array([0, 1, 2])} />);
+
+    expect(
+      await screen.findByText(/Check that the file is a valid \.ttf or \.otf font.*XeLaTeX/i),
+    ).toBeInTheDocument();
+  });
+
   it('renders generic metadata fallback for unsupported binary assets', () => {
     const createObjectURL = vi.fn(() => 'blob:texys-bin-1');
     const revokeObjectURL = vi.fn();
@@ -575,7 +634,7 @@ describe('AssetPreview', () => {
 
     expect(screen.getByText('data/archive.bin')).toBeInTheDocument();
     expect(screen.getByText('1.5 KB')).toBeInTheDocument();
-    expect(screen.getByText(/no inline preview/i)).toBeInTheDocument();
+    expect(screen.getByText(/preview is not supported for this file/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /download/i })).toHaveAttribute(
       'download',
       'archive.bin',

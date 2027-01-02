@@ -1,7 +1,7 @@
 import { mergeProps } from '@base-ui/react/merge-props';
 import { useRender } from '@base-ui/react/use-render';
-import { CaretRightIcon, DotsThreeIcon } from '@phosphor-icons/react';
 import { cn } from 'cn';
+import { ChevronRight, Ellipsis } from 'lucide-react';
 import type * as React from 'react';
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<'nav'>) {
@@ -69,7 +69,7 @@ function BreadcrumbSeparator({ children, className, ...props }: React.ComponentP
       className={cn('[&>svg]:size-3.5', className)}
       {...props}
     >
-      {children ?? <CaretRightIcon />}
+      {children ?? <ChevronRight />}
     </li>
   );
 }
@@ -83,7 +83,7 @@ function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<'span'
       className={cn('flex size-5 items-center justify-center [&>svg]:size-4', className)}
       {...props}
     >
-      <DotsThreeIcon />
+      <Ellipsis />
       <span className="sr-only">More</span>
     </span>
   );

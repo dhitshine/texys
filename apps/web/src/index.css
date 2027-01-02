@@ -19,6 +19,7 @@
   --color-foreground: var(--color-foreground);
   --color-muted-foreground: var(--color-muted-foreground);
   --color-border: var(--color-border);
+  --color-input-border: var(--color-input-border);
   --color-border-subtle: var(--color-border-subtle);
   --color-input: var(--color-border);
   --color-accent: var(--color-accent);
@@ -26,6 +27,7 @@
   --color-accent-foreground: var(--color-accent-foreground);
   --color-accent-soft: var(--color-accent-soft);
   --color-success: var(--color-success);
+  --color-info-foreground: var(--color-info-foreground);
   --color-destructive: var(--color-destructive);
   --color-on-destructive: var(--color-on-destructive);
   --color-destructive-foreground: var(--color-destructive-foreground);
@@ -36,6 +38,10 @@
   --color-pdf-ink: var(--color-pdf-ink);
   --color-pdf-muted: var(--color-pdf-muted);
   --color-pdf-backdrop: var(--color-pdf-backdrop);
+  --color-pdf-link-ring: var(--color-pdf-link-ring);
+  --color-pdf-link-hover: var(--color-pdf-link-hover);
+  --color-pdf-highlight: var(--color-pdf-highlight);
+  --color-pdf-highlight-border: var(--color-pdf-highlight-border);
   --color-synctex-highlight: var(--color-synctex-highlight);
   --color-synctex-highlight-border: var(--color-synctex-highlight-border);
   --color-pdf-selection: var(--color-pdf-selection);
@@ -69,6 +75,12 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-block-start: 4.5rem;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   html,
   body {
     background-color: var(--color-background);
@@ -76,6 +88,6 @@
     font-family: var(--font-sans);
   }
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 }

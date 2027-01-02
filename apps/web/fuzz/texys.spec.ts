@@ -25,7 +25,7 @@ export {
   noUnhandledPromiseRejections,
 } from '@antithesishq/bombadil/browser/defaults/properties';
 
-const ALLOWED_ROUTES = ['/', '/projects', '/editor', '/guide'];
+const ALLOWED_ROUTES = ['/', '/projects', '/editor', '/docs'];
 
 const EXTERNAL_HREF_RE = /^https?:\/\//i;
 const DESTRUCTIVE_OR_EXTERNAL_LABELS = [

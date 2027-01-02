@@ -31,7 +31,7 @@ describe('sync-config', () => {
   it('validates required fields with exact messages', () => {
     expect(validateSyncConfig({ url: 'ftp://x', username: 'u', password: 'p' })).toEqual({
       config: null,
-      error: 'Enter a valid HTTP(S) WebDAV URL.',
+      error: 'Enter a WebDAV URL starting with http:// or https://.',
     });
     expect(
       validateSyncConfig({ url: 'https://cloud.example/x', username: ' ', password: 'p' }),

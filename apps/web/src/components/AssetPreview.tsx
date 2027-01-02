@@ -1,20 +1,24 @@
 import {
   Check,
+  CircleAlert,
   Copy,
-  DownloadSimple,
+  Download,
   File,
   FileImage,
-  FilePdf,
-  TextAa,
-  WarningCircle,
-} from '@phosphor-icons/react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+  FileText,
+  PanelLeft,
+  Type,
+} from 'lucide-react';
+import { type Ref, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 
 export interface AssetPreviewProps {
   path: string;
   content: Uint8Array;
+  sidebarCollapsed?: boolean;
+  onShowSidebar?: () => void;
+  showSidebarButtonRef?: Ref<HTMLButtonElement>;
 }
 
 type AssetKind = 'image' | 'pdf' | 'font' | 'binary';
@@ -75,19 +79,25 @@ function formatByteSize(bytes: number): string {
 function renderKindIcon(kind: AssetKind) {
   switch (kind) {
     case 'image':
-      return <FileImage size={16} className="shrink-0 text-ring" aria-hidden="true" />;
+      return <FileImage size={16} className="shrink-0 text-info-foreground" aria-hidden="true" />;
     case 'pdf':
       return (
-        <FilePdf size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
+        <FileText size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
       );
     case 'font':
-      return <TextAa size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
+      return <Type size={16} className="shrink-0 text-warning-foreground" aria-hidden="true" />;
     case 'binary':
       return <File size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   }
 }
 
-export function AssetPreview({ path, content }: AssetPreviewProps) {
+export function AssetPreview({
+  path,
+  content,
+  sidebarCollapsed,
+  onShowSidebar,
+  showSidebarButtonRef,
+}: AssetPreviewProps) {
   const { dir, fileName, baseName, ext } = useMemo(() => getPathParts(path), [path]);
   const kind = getAssetKind(ext);
   const mimeType = getMimeType(ext);
@@ -131,7 +141,8 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
     if (ext === '.pfb') {
       setFontState({
         status: 'unavailable',
-        reason: 'Type 1 (.pfb) fonts cannot be previewed live in the browser.',
+        reason:
+          'Preview is not supported for .pfb fonts. You can still use this font with XeLaTeX.',
       });
       return;
     }
@@ -167,7 +178,8 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         if (cancelled) return;
         setFontState({
           status: 'error',
-          reason: 'Could not decode this font file for live preview.',
+          reason:
+            'Could not preview this font. Check that the file is a valid .ttf or .otf font. You can still try compiling with XeLaTeX.',
         });
       });
 
@@ -213,6 +225,20 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-card px-3">
         <div className="flex min-w-0 items-center gap-2">
+          {sidebarCollapsed && onShowSidebar && (
+            <Button
+              ref={showSidebarButtonRef}
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={onShowSidebar}
+              aria-label="Show file tree"
+              title="Show file tree, Ctrl/Cmd+B"
+              className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+            >
+              <PanelLeft size={15} aria-hidden="true" />
+            </Button>
+          )}
           {renderKindIcon(kind)}
           <span className="truncate font-mono text-xs font-medium text-foreground">{path}</span>
         </div>
@@ -237,7 +263,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                   'h-7 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:border-border hover:bg-secondary dark:bg-primary dark:hover:bg-secondary',
               })}
             >
-              <DownloadSimple data-icon="inline-start" aria-hidden="true" />
+              <Download data-icon="inline-start" aria-hidden="true" />
               <span>Download</span>
             </a>
           )}
@@ -248,11 +274,11 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         {kind === 'image' && (
           <div className="flex min-h-full items-center justify-center">
             {objectUrl ? (
-              <div className="rounded-lg border border-border-subtle bg-card p-3 shadow-[var(--shadow-sm)]">
+              <div className="rounded-2xl border border-border-subtle bg-card p-3 shadow-[var(--shadow-sm)]">
                 <img
                   src={objectUrl}
                   alt={fileName}
-                  className="max-h-[70vh] max-w-full rounded-sm object-contain"
+                  className="max-h-[70dvh] max-w-full rounded-sm object-contain outline -outline-offset-1 outline-border-subtle"
                 />
               </div>
             ) : (
@@ -271,7 +297,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 className="h-full min-h-[360px] w-full flex-1 rounded-lg border border-border-subtle bg-card"
               >
                 <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                  <FilePdf size={32} className="text-destructive-foreground" aria-hidden="true" />
+                  <FileText size={32} className="text-destructive-foreground" aria-hidden="true" />
                   <p className="text-xs text-muted-foreground">
                     Inline PDF preview is unavailable in this browser.
                   </p>
@@ -283,7 +309,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                       className: 'h-8 rounded-md px-3 text-xs font-semibold',
                     })}
                   >
-                    <DownloadSimple data-icon="inline-start" aria-hidden="true" />
+                    <Download data-icon="inline-start" aria-hidden="true" />
                     <span>Download PDF</span>
                   </a>
                 </div>
@@ -299,7 +325,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
             <div className="rounded-lg border border-border-subtle bg-card p-4 shadow-[var(--shadow-sm)]">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  XeLaTeX Usage
+                  How to use this font
                 </h3>
                 <Button
                   type="button"
@@ -312,7 +338,6 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                     <>
                       <Check
                         data-icon="inline-start"
-                        weight="bold"
                         className="text-accent-foreground"
                         aria-hidden="true"
                       />
@@ -333,21 +358,16 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
 
             <div className="rounded-lg border border-border-subtle bg-card p-5 shadow-[var(--shadow-sm)]">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Specimen Preview
+                Font preview
               </h3>
 
               {fontState.status === 'loading' && (
-                <p className="text-xs text-muted-foreground">Loading font preview...</p>
+                <p className="text-xs text-muted-foreground">Loading font preview…</p>
               )}
 
               {(fontState.status === 'unavailable' || fontState.status === 'error') && (
                 <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-primary px-3 py-2.5 text-xs text-warning-foreground">
-                  <WarningCircle
-                    size={15}
-                    weight="fill"
-                    className="mt-0.5 shrink-0"
-                    aria-hidden="true"
-                  />
+                  <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                   <span>{fontState.reason}</span>
                 </div>
               )}
@@ -384,7 +404,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 </p>
               </div>
               <p className="text-xs text-muted-foreground">
-                No inline preview available for this binary asset.
+                Preview is not supported for this file. Download it to view.
               </p>
             </div>
           </div>

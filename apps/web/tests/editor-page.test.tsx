@@ -310,13 +310,29 @@ vi.mock('../src/components/EditorPane', () => ({
     content,
     onChange,
     onCompileShortcut,
+    sidebarCollapsed,
+    onShowSidebar,
+    showSidebarButtonRef,
   }: {
     activePath: string | null;
     content: string;
     onChange: (path: string, text: string) => void;
     onCompileShortcut: () => void;
+    sidebarCollapsed?: boolean;
+    onShowSidebar?: () => void;
+    showSidebarButtonRef?: import('react').Ref<HTMLButtonElement>;
   }) => (
     <div data-testid="mock-editor">
+      {sidebarCollapsed && onShowSidebar && (
+        <button
+          ref={showSidebarButtonRef}
+          type="button"
+          aria-label="Show file tree"
+          onClick={onShowSidebar}
+        >
+          Show
+        </button>
+      )}
       <span data-testid="active-path">{activePath ?? ''}</span>
       <textarea
         aria-label="Mock LaTeX editor"
@@ -711,7 +727,7 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete paper.tex' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete file' }),
     );
 
     expect(storeState.deleteFileSpy).not.toHaveBeenCalled();
@@ -747,12 +763,12 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('main.tex');
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('main.tex');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete file' }),
     );
 
     await waitFor(() => {
@@ -760,14 +776,12 @@ describe('EditorPage regressions', () => {
     });
 
     // After deleting main.tex, fallback mainFile becomes alt.tex (alphabetically before intro.tex).
-    expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('alt.tex');
+    expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('alt.tex');
 
     // User manually picks intro.tex before clicking Undo.
-    await selectComboboxOption('Main TeX file', 'intro.tex');
+    await selectComboboxOption('Main file', 'intro.tex');
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
-        'intro.tex',
-      );
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('intro.tex');
     });
 
     storeState.upsertFileSpy.mockClear();
@@ -776,9 +790,7 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
-        'intro.tex',
-      );
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('intro.tex');
       expect(within(screen.getByRole('tree')).getByText('main.tex')).toBeInTheDocument();
     });
 
@@ -890,11 +902,13 @@ describe('EditorPage regressions', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    fireEvent.click(screen.getByRole('button', { name: 'WebDAV sync' }));
     expect(screen.getByRole('heading', { name: 'WebDAV sync' })).toBeInTheDocument();
     expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://cloud.example/dav');
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull();
@@ -996,8 +1010,10 @@ describe('EditorPage regressions', () => {
       isBinary: false,
     };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    fireEvent.click(screen.getByRole('button', { name: 'WebDAV sync' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
     await waitFor(() => expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull());
     expect(syncMocks.engineDispose).toHaveBeenCalled();
 
@@ -1288,7 +1304,7 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'GitHub repository' })).toBeInTheDocument();
-    expect(within(dialog).getByText(/Remote ahead/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/New edits are on GitHub/i)).toBeInTheDocument();
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close dialog' })[0]);
 
     // Switching projects ignores stale passive status response from previous project.
@@ -1696,7 +1712,7 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/Empty repository/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/This repo is empty/i)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Push' }));
 
@@ -1704,7 +1720,7 @@ describe('EditorPage regressions', () => {
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
         'Tree upload failed after bootstrap commit',
       );
-      expect(within(dialog).queryByText(/Empty repository/i)).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/This repo is empty/i)).not.toBeInTheDocument();
     });
   });
 
@@ -1750,9 +1766,7 @@ describe('EditorPage regressions', () => {
       expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
         'Project B',
       );
-      expect(
-        screen.getByText(/failed to remove its local GitHub binding metadata/i),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/could not clear its saved GitHub link/i)).toBeInTheDocument();
     });
     expect(storeState.projects.has('proj-a')).toBe(false);
   });
@@ -1805,7 +1819,8 @@ describe('EditorPage regressions', () => {
     expect(screen.queryByRole('dialog', { name: /Command palette/i })).not.toBeInTheDocument();
   });
 
-  it('renders an h1 heading on the workspace load-error screen', async () => {
+  it('renders an h1 heading and Retry recovery action on the workspace load-error screen', async () => {
+    const user = userEvent.setup();
     storeState.projects.clear();
     storeState.saveProjectSpy.mockImplementationOnce(() => {
       throw new Error('IndexedDB unavailable');
@@ -1815,9 +1830,187 @@ describe('EditorPage regressions', () => {
 
     const heading = await screen.findByRole('heading', {
       level: 1,
-      name: 'Could not open workspace',
+      name: 'Could not open editor',
     });
     expect(heading).toBeInTheDocument();
     expect(screen.getByText('IndexedDB unavailable')).toBeInTheDocument();
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    await user.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('main', { name: 'Editor workspace' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: /, TeXys editor$/ }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: 'Skip to editor' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    );
+  });
+
+  it('formats WebDAV sync error and conflict counts with Intl.PluralRules and actionable guidance', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+
+    syncMocks.engineSyncAll.mockResolvedValueOnce({
+      ...EMPTY_SYNC_SUMMARY,
+      errors: ['Timeout'],
+    });
+    await act(async () => {
+      await syncMocks.schedulerCallback!();
+    });
+    expect(
+      screen.getByText(/1 sync error\. Open WebDAV sync settings to check your connection\./),
+    ).toBeInTheDocument();
+
+    syncMocks.engineSyncAll.mockResolvedValueOnce({
+      ...EMPTY_SYNC_SUMMARY,
+      pushedProjects: 1,
+      conflictCount: 2,
+    });
+    await act(async () => {
+      await syncMocks.schedulerCallback!();
+    });
+    expect(screen.getByText(/Synced: 1 pushed, 0 pulled, 2 conflicts\./)).toBeInTheDocument();
+  });
+
+  it('toggles sidebar collapse with Ctrl+B, restores via Show file tree, and persists texys-sidebar-collapsed', async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
+        'Project A',
+      );
+    });
+
+    const leftPaneOpen = screen.getByRole('complementary', { name: 'Project files' });
+    expect(leftPaneOpen).not.toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
+
+    const ctrlB = new KeyboardEvent('keydown', {
+      key: 'b',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(ctrlB);
+    expect(ctrlB.defaultPrevented).toBe(true);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('complementary', { name: 'Project files' })).toBeNull();
+      const leftPane = container.querySelector('aside[aria-label="Project files"]');
+      expect(leftPane).toHaveAttribute('aria-hidden', 'true');
+      expect(leftPane).toHaveStyle({ width: '0px' });
+      expect(window.localStorage.getItem('texys-sidebar-collapsed')).toBe('true');
+    });
+
+    const showBtn = screen.getByRole('button', { name: 'Show file tree' });
+    await user.click(showBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: 'Project files' })).not.toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+      expect(window.localStorage.getItem('texys-sidebar-collapsed')).toBe('false');
+    });
+    expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
+
+    const hideBtn = screen.getByRole('button', { name: 'Hide file tree' });
+    expect(hideBtn).toHaveFocus();
+
+    await user.click(hideBtn);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show file tree' })).toHaveFocus();
+    });
+
+    // Toggling via Ctrl+B while editing keeps focus in the editor
+    const editorInput = screen.getByRole('textbox', { name: 'Mock LaTeX editor' });
+    editorInput.focus();
+    expect(editorInput).toHaveFocus();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'b',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('complementary', { name: 'Project files' })).not.toHaveAttribute(
+        'aria-hidden',
+        'true',
+      );
+    });
+    expect(editorInput).toHaveFocus();
+  });
+
+  it('renders and focuses Show file tree inside AssetPreview when collapsing the sidebar on a binary asset', async () => {
+    const user = userEvent.setup();
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const projA = storeState.projects.get('proj-a')!;
+    projA.files['figure.png'] = {
+      content: pngBytes,
+      hash: await sha256Hex(pngBytes),
+      isBinary: true,
+    };
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole('treeitem', { name: /figure\.png/i })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('treeitem', { name: /figure\.png/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Image preview unavailable.')).toBeInTheDocument();
+      expect(screen.queryByRole('textbox', { name: 'Mock LaTeX editor' })).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Hide file tree' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Show file tree' })).toHaveFocus();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Show file tree' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Hide file tree' })).toHaveFocus();
+    });
   });
 });

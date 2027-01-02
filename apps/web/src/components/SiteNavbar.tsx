@@ -1,7 +1,8 @@
-import { ArrowRight, GithubLogo, List, Moon, Sun } from '@phosphor-icons/react';
+import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
 import { m } from 'motion/react';
-import { type ReactElement, useState } from 'react';
+import { type MouseEvent, type ReactElement, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
+import { GitHubIcon } from '@/components/GitHubIcon';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Sheet,
@@ -15,14 +16,14 @@ import { resolveTeXysLinks } from '@/config/links';
 import { cn } from '@/lib/utils';
 import { type AppRoutePath, Link } from '@/router';
 
-export type SiteNavActive = 'overview' | 'speed' | 'compare' | 'guide' | 'projects';
+export type SiteNavActive = 'overview' | 'speed' | 'compare' | 'docs';
 
 export interface SiteNavbarProps {
   active: SiteNavActive;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onPrefetchEditor?: () => void;
   onPrefetchProjects?: () => void;
+  onPrefetchDocs?: () => void;
   onPrefetchGuide?: () => void;
 }
 
@@ -41,8 +42,8 @@ export function SiteNavbar({
   active,
   theme,
   onToggleTheme,
-  onPrefetchEditor,
   onPrefetchProjects,
+  onPrefetchDocs,
   onPrefetchGuide,
 }: SiteNavbarProps): ReactElement {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -50,20 +51,42 @@ export function SiteNavbar({
   const isLanding = active === 'overview' || active === 'speed' || active === 'compare';
   const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
 
+  function handleBrandClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      !isLanding
+    ) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof window === 'undefined') return;
+    if (window.location.hash) {
+      window.history.replaceState(window.history.state, '', '/');
+    }
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+  }
+
   const navItems: NavItemConfig[] = [
     isLanding
       ? { id: 'overview', label: 'Overview', href: '#overview' }
       : { id: 'overview', label: 'Overview', to: '/' },
     { id: 'speed', label: 'Speed', href: isLanding ? '#speed' : '/#speed' },
     { id: 'compare', label: 'Compare', href: isLanding ? '#compare' : '/#compare' },
-    { id: 'guide', label: 'Guide', to: '/guide', prefetch: onPrefetchGuide },
-    { id: 'projects', label: 'Projects', to: '/projects', prefetch: onPrefetchProjects },
+    { id: 'docs', label: 'Docs', to: '/docs', prefetch: onPrefetchDocs ?? onPrefetchGuide },
   ];
 
   const renderDesktopItem = (item: NavItemConfig) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'relative inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      'relative inline-flex items-center rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     );
     const inner = (
@@ -112,7 +135,7 @@ export function SiteNavbar({
   const renderMobileItem = (item: NavItemConfig, index: number) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      'flex h-10 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
       isActive
         ? 'bg-secondary text-foreground'
         : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground',
@@ -123,9 +146,9 @@ export function SiteNavbar({
     return (
       <m.div
         key={item.id}
-        initial={{ opacity: 0, x: 10 }}
+        initial={{ opacity: 0, x: 8 }}
         animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.2, delay: index * 0.035, ease: ITEM_EASE }}
+        transition={{ duration: 0.25, delay: index * 0.04, ease: ITEM_EASE }}
       >
         {item.to ? (
           <Link
@@ -156,10 +179,17 @@ export function SiteNavbar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border-subtle bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
+      <div className="mx-auto flex min-h-16 max-w-[1280px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
         <Link
           to="/"
           aria-label="TeXys home"
+          onClick={handleBrandClick}
           className="inline-flex shrink-0 items-center rounded-md px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <BrandWordmark variant="navbar" />
@@ -167,22 +197,22 @@ export function SiteNavbar({
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-0.5 rounded-full border border-border-subtle bg-card/80 p-1 shadow-sm md:flex"
+          className="hidden max-w-full flex-wrap items-center justify-center gap-0.5 rounded-full border border-border-subtle bg-card/80 p-1 shadow-sm md:flex"
         >
           {navItems.map(renderDesktopItem)}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
           {links.repoUrl && (
             <a
               href={links.repoUrl}
               target="_blank"
               rel="noreferrer"
-              aria-label="GitHub repository"
-              title="GitHub repository"
+              aria-label="View TeXys on GitHub"
+              title="View TeXys on GitHub"
               className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
             >
-              <GithubLogo size={18} aria-hidden="true" />
+              <GitHubIcon size={18} aria-hidden="true" />
             </a>
           )}
 
@@ -201,12 +231,12 @@ export function SiteNavbar({
           </Button>
 
           <Link
-            to="/editor"
-            onPointerEnter={onPrefetchEditor}
-            onFocus={onPrefetchEditor}
+            to="/projects"
+            onPointerEnter={onPrefetchProjects}
+            onFocus={onPrefetchProjects}
             className={cn(buttonVariants({ size: 'sm' }), 'hidden sm:inline-flex')}
           >
-            <span>Open Editor</span>
+            <span>Open projects</span>
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Link>
 
@@ -217,7 +247,7 @@ export function SiteNavbar({
                   <Button variant="outline" size="icon-sm" aria-label="Open navigation menu" />
                 }
               >
-                <List size={18} aria-hidden="true" />
+                <Menu size={18} aria-hidden="true" />
               </SheetTrigger>
               <SheetContent
                 side="right"
@@ -227,9 +257,7 @@ export function SiteNavbar({
                   <SheetTitle className="font-display text-xl font-semibold text-foreground">
                     Navigation
                   </SheetTitle>
-                  <SheetDescription className="sr-only">
-                    Browse TeXys sections and application pages
-                  </SheetDescription>
+                  <SheetDescription className="sr-only">Browse TeXys pages</SheetDescription>
                 </SheetHeader>
 
                 <nav aria-label="Mobile" className="flex flex-col gap-1 p-4">
@@ -238,13 +266,13 @@ export function SiteNavbar({
 
                 <div className="mt-auto flex flex-col gap-2 border-t border-border-subtle p-4">
                   <Link
-                    to="/editor"
-                    onPointerEnter={onPrefetchEditor}
-                    onFocus={onPrefetchEditor}
+                    to="/projects"
+                    onPointerEnter={onPrefetchProjects}
+                    onFocus={onPrefetchProjects}
                     onClick={() => setMobileOpen(false)}
                     className={cn(buttonVariants(), 'w-full')}
                   >
-                    <span>Open Editor</span>
+                    <span>Open projects</span>
                     <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
                   {links.repoUrl && (
@@ -255,7 +283,7 @@ export function SiteNavbar({
                       onClick={() => setMobileOpen(false)}
                       className={cn(buttonVariants({ variant: 'outline' }), 'w-full')}
                     >
-                      <GithubLogo data-icon="inline-start" aria-hidden="true" />
+                      <GitHubIcon data-icon="inline-start" aria-hidden="true" />
                       <span>GitHub</span>
                     </a>
                   )}

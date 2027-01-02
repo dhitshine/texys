@@ -217,12 +217,12 @@ describe('GitHubConnectionForm', () => {
   it('shows localStorage security warning covering Fine-grained vs Classic PATs', () => {
     const { container } = renderConnectionForm();
 
-    const warning = screen.getByText(/localStorage/i).closest('p');
+    const warning = screen.getByText(/stays only in this browser/i).closest('p');
     expect(warning).not.toBeNull();
-    expect(warning?.textContent).toMatch(/Fine-grained PAT/i);
-    expect(warning?.textContent).toMatch(/Contents: Read and write/i);
-    expect(warning?.textContent).toMatch(/single resource owner/i);
-    expect(warning?.textContent).toMatch(/Classic PAT/i);
+    expect(warning?.textContent).toMatch(/fine-grained token/i);
+    expect(warning?.textContent).toMatch(/Contents read and write/i);
+    expect(warning?.textContent).toMatch(/selected repos/i);
+    expect(warning?.textContent).toMatch(/classic token/i);
     expect(warning?.textContent).toMatch(/\brepo\b/i);
     assertNoEmoji(container);
     assertNoIconOnlyMissingLabels(container);
@@ -250,9 +250,10 @@ describe('GitHubConnectionForm', () => {
     );
     expect(classicLink).toHaveAttribute('target', '_blank');
     expect(classicLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(
-      screen.getByRole('link', { name: /Read full GitHub collaboration guide/i }),
-    ).toHaveAttribute('href', '/guide');
+    expect(screen.getByRole('link', { name: /Read GitHub docs/i })).toHaveAttribute(
+      'href',
+      '/docs',
+    );
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -311,6 +312,14 @@ describe('GitHubConnectionForm', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/saved/i));
 
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const cancelDialog = await screen.findByRole('alertdialog');
+    expect(cancelDialog).toHaveTextContent('Disconnect GitHub account?');
+    await user.click(within(cancelDialog).getByRole('button', { name: 'Cancel' }));
+    expect(props.onDisconnect).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Disconnect GitHub' }));
     await waitFor(() => expect(props.onDisconnect).toHaveBeenCalledTimes(1));
   });
 
@@ -343,7 +352,7 @@ describe('ImportGitHubDialog', () => {
     expect(screen.getByLabelText('Owner')).toHaveValue('lab-ai');
     expect(screen.getByLabelText('Repository')).toHaveValue('icml-2026');
     await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
-    expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+    expect(screen.getByLabelText('Subfolder')).toHaveValue('paper');
 
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
     await waitFor(() =>
@@ -372,7 +381,7 @@ describe('ImportGitHubDialog', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('paper');
     });
   });
 
@@ -392,7 +401,7 @@ describe('ImportGitHubDialog', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('paper');
     });
 
     fireEvent.change(urlInput, {
@@ -401,7 +410,7 @@ describe('ImportGitHubDialog', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
       expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('');
       expect(screen.getByLabelText('Branch')).toHaveTextContent('trunk');
     });
     expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
@@ -571,7 +580,7 @@ describe('ImportGitHubDialog', () => {
         createIfMissingBasePath: true,
       }),
     );
-    expect(screen.getByRole('status')).toHaveTextContent(/Initialized starter project in "paper"/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Created starter project in "paper"/i);
 
     unmount();
 
@@ -671,9 +680,7 @@ describe('ImportGitHubDialog', () => {
     });
     await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Importing…' })).toBeDisabled());
 
     const closeButton = screen.getByRole('button', { name: 'Close dialog' });
     const overlay = document.querySelector('[data-slot="dialog-overlay"]');
@@ -700,7 +707,7 @@ describe('ImportGitHubDialog', () => {
     renderImportDialog({ connection: null });
 
     const importTab = screen.getByRole('tab', { name: 'Import repository' });
-    const connectionTab = screen.getByRole('tab', { name: 'GitHub Connection' });
+    const connectionTab = screen.getByRole('tab', { name: 'GitHub account' });
 
     const checkTabPanelLinkage = (activeTab: HTMLElement, inactiveTab: HTMLElement) => {
       expect(activeTab).toHaveAttribute('aria-selected', 'true');
@@ -752,7 +759,7 @@ describe('GitHubProjectDialog', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('paper');
     });
 
     await user.click(screen.getByRole('button', { name: 'Link repository' }));
@@ -765,8 +772,8 @@ describe('GitHubProjectDialog', () => {
       }),
     );
 
-    await user.click(screen.getByRole('tab', { name: 'GitHub Connection' }));
-    expect(screen.getByText(/localStorage/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'GitHub account' }));
+    expect(screen.getByText(/stays only in this browser/i)).toBeInTheDocument();
 
     assertNoEmoji(container);
     assertNoIconOnlyMissingLabels(container);
@@ -788,7 +795,7 @@ describe('GitHubProjectDialog', () => {
     });
     await waitFor(() => {
       expect(screen.getByLabelText('Branch')).toHaveTextContent('feat/intro');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('paper');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('paper');
     });
 
     fireEvent.change(urlInput, {
@@ -797,7 +804,7 @@ describe('GitHubProjectDialog', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Owner')).toHaveValue('alice');
       expect(screen.getByLabelText('Repository', { selector: 'input' })).toHaveValue('thesis');
-      expect(screen.getByLabelText('Base Path')).toHaveValue('');
+      expect(screen.getByLabelText('Subfolder')).toHaveValue('');
       expect(screen.getByLabelText('Branch')).toHaveTextContent('trunk');
     });
     expect(screen.queryByRole('option', { name: 'feat/intro' })).not.toBeInTheDocument();
@@ -844,7 +851,7 @@ describe('GitHubProjectDialog', () => {
 
     expect(screen.getByText('lab-ai/icml-2026@main')).toBeInTheDocument();
     expect(screen.getByText('paper')).toBeInTheDocument();
-    expect(screen.getByText(/Remote ahead/i)).toBeInTheDocument();
+    expect(screen.getByText(/New edits are on GitHub/i)).toBeInTheDocument();
 
     const pushButton = screen.getByRole('button', { name: 'Push' });
     expect(pushButton).toBeDisabled();
@@ -863,7 +870,9 @@ describe('GitHubProjectDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     const confirmUnlinkDialog = await screen.findByRole('alertdialog');
-    await user.click(within(confirmUnlinkDialog).getByRole('button', { name: 'Unlink' }));
+    await user.click(
+      within(confirmUnlinkDialog).getByRole('button', { name: 'Unlink repository' }),
+    );
     expect(props.onUnlink).toHaveBeenCalledTimes(1);
 
     assertNoEmoji(container);
@@ -933,7 +942,7 @@ describe('GitHubProjectDialog', () => {
     const guard = await screen.findByRole('alertdialog');
     expect(within(guard).getByRole('button', { name: 'Push first' })).toBeInTheDocument();
     expect(within(guard).getByRole('button', { name: 'Create new branch' })).toBeInTheDocument();
-    await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
+    await user.click(within(guard).getByRole('button', { name: 'Discard edits and switch' }));
 
     await waitFor(() =>
       expect(props.onSwitchBranch).toHaveBeenCalledWith('feat/intro', {
@@ -1035,7 +1044,7 @@ describe('GitHubProjectDialog', () => {
     await user.click(await screen.findByRole('option', { name: 'feat/intro' }));
     await user.click(screen.getByRole('button', { name: 'Switch branch' }));
     const guard = await screen.findByRole('alertdialog');
-    await user.click(within(guard).getByRole('button', { name: 'Discard local changes & switch' }));
+    await user.click(within(guard).getByRole('button', { name: 'Discard edits and switch' }));
 
     await waitFor(() =>
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -1089,7 +1098,7 @@ describe('GitHubProjectDialog', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Pull' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling...' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling…' })).toBeDisabled());
 
     const closeButton = screen.getByRole('button', { name: 'Close dialog' });
     const overlay = document.querySelector('[data-slot="dialog-overlay"]');
@@ -1114,7 +1123,7 @@ describe('GitHubProjectDialog', () => {
     renderProjectDialog({ project: CLEAN_PROJECT, binding: BINDING });
 
     const repoTab = screen.getByRole('tab', { name: 'Repository' });
-    const connectionTab = screen.getByRole('tab', { name: 'GitHub Connection' });
+    const connectionTab = screen.getByRole('tab', { name: 'GitHub account' });
 
     const checkTabPanelLinkage = (activeTab: HTMLElement, inactiveTab: HTMLElement) => {
       expect(activeTab).toHaveAttribute('aria-selected', 'true');

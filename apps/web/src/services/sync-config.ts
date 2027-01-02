@@ -26,7 +26,7 @@ export function validateSyncConfig(input: {
   autoSync?: boolean;
 }): { config: WebDavConfig | null; error: string | null } {
   const url = normalizeWebDavUrl(input.url);
-  if (!url) return { config: null, error: 'Enter a valid HTTP(S) WebDAV URL.' };
+  if (!url) return { config: null, error: 'Enter a WebDAV URL starting with http:// or https://.' };
   const username = input.username.trim();
   if (!username) return { config: null, error: 'Username is required.' };
   if (input.password.trim().length === 0) {

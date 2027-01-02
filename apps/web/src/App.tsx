@@ -1,13 +1,22 @@
-import { ArrowLeft, SpinnerGap } from '@phosphor-icons/react';
+import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { domMax, LazyMotion, MotionConfig } from 'motion/react';
-import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
+import {
+  Component,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
 import { RouteTransition } from '@/components/RouteTransition';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LandingPage } from './pages/LandingPage';
-import { navigate, useRoute } from './router';
+import { type AppRoutePath, navigate, useRoute } from './router';
 import { warmEditorServiceWorkerAssets } from './services/service-worker';
 
 export type AppThemeMode = 'dark' | 'light';
@@ -16,14 +25,43 @@ const THEME_STORAGE_KEY = 'texys-theme';
 const THEME_VERSION_KEY = 'texys-theme-v';
 const CURRENT_THEME_VERSION = '3';
 
+const ROUTE_TITLES: Record<AppRoutePath, string> = {
+  '/': 'TeXys, write LaTeX in your browser',
+  '/projects': 'Projects, TeXys',
+  '/docs': 'Docs, TeXys',
+  '/editor': 'Editor, TeXys',
+};
+
+function suppressTransitionsForThemeChange(): void {
+  if (typeof document === 'undefined' || !document.head) return;
+  const style = document.createElement('style');
+  style.setAttribute('data-texys-theme-transition-guard', 'true');
+  style.textContent = '*, *::before, *::after { transition: none !important; }';
+  document.head.appendChild(style);
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    void window.getComputedStyle(document.documentElement).opacity;
+  }
+
+  const cleanup = () => {
+    style.remove();
+  };
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(cleanup);
+    });
+  } else {
+    cleanup();
+  }
+}
+
 const loadEditorPage = () => import('./pages/EditorPage.js');
 const EditorPage = lazy(loadEditorPage);
 
 const loadProjectsPage = () => import('./pages/ProjectsPage.js');
 const ProjectsPage = lazy(loadProjectsPage);
 
-const loadGuidePage = () => import('./pages/GuidePage.js');
-const GuidePage = lazy(loadGuidePage);
+const loadDocsPage = () => import('./pages/DocsPage.js');
+const DocsPage = lazy(loadDocsPage);
 
 function readInitialTheme(): AppThemeMode {
   if (typeof window === 'undefined') return 'dark';
@@ -74,8 +112,8 @@ function EditorLoadingSkeleton() {
           <Skeleton className="h-4 w-full max-w-lg rounded-sm" />
           <Skeleton className="h-4 w-full max-w-md rounded-sm" />
           <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
-            <SpinnerGap className="size-3.5 animate-spin" aria-hidden="true" />
-            <span>Loading editor workspace...</span>
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
+            <span>Loading editor…</span>
           </p>
         </div>
 
@@ -116,7 +154,7 @@ function ProjectsLoadingSkeleton({
 }
 
 interface RouteErrorBoundaryProps {
-  routeName: 'Editor' | 'Projects' | 'Guide';
+  routeName: 'Editor' | 'Projects' | 'Docs';
   children: ReactNode;
   onNavigateHome: () => void;
 }
@@ -134,9 +172,12 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 
   render() {
     if (!this.state.failed) return this.props.children;
-    const lowerName = this.props.routeName.toLowerCase();
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-dvh items-center justify-center bg-background px-6 text-foreground outline-none"
+      >
         <Card className="w-full max-w-md rounded-3xl border border-border-subtle bg-card text-center shadow-sm ring-0">
           <CardContent className="flex flex-col items-center gap-4">
             <BrandWordmark variant="navbar" />
@@ -144,12 +185,11 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
               {this.props.routeName} unavailable offline
             </h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              The {lowerName} bundle is not cached yet. Open TeXys online once, then try again
-              offline.
+              This page is not ready offline yet. Open TeXys online once, then try again.
             </p>
             <Button size="lg" onClick={this.props.onNavigateHome}>
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Back to Home</span>
+              <span>Back to home</span>
             </Button>
           </CardContent>
         </Card>
@@ -161,6 +201,7 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 export function App() {
   const route = useRoute();
   const [theme, setTheme] = useState<AppThemeMode>(readInitialTheme);
+  const prevRoutePathRef = useRef<AppRoutePath>(route.path);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -171,14 +212,64 @@ export function App() {
     }
   }, [theme]);
 
-  const handleToggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = ROUTE_TITLES[route.path];
+    }
+  }, [route.path]);
 
-  const handlePrefetchEditor = useCallback(() => {
-    void loadEditorPage().catch(() => {
-      // Prefetch is opportunistic; route load will retry if needed.
-    });
+  useEffect(() => {
+    if (prevRoutePathRef.current === route.path) {
+      return;
+    }
+    prevRoutePathRef.current = route.path;
+    if (typeof document === 'undefined') return;
+
+    const focusMainTarget = (): boolean => {
+      const target =
+        document.getElementById('main-content') ??
+        document.querySelector<HTMLElement>('main') ??
+        document.querySelector<HTMLElement>('h1');
+      if (!target) return false;
+      if (!target.hasAttribute('tabindex')) {
+        target.setAttribute('tabindex', '-1');
+      }
+      target.focus({ preventScroll: true });
+      return true;
+    };
+
+    let observer: MutationObserver | null = null;
+    let frameId: number | null = null;
+
+    const tryFocusOrObserve = () => {
+      if (focusMainTarget()) return;
+      if (typeof MutationObserver === 'undefined') return;
+      observer = new MutationObserver(() => {
+        if (focusMainTarget()) {
+          observer?.disconnect();
+          observer = null;
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    };
+
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      frameId = window.requestAnimationFrame(tryFocusOrObserve);
+    } else {
+      tryFocusOrObserve();
+    }
+
+    return () => {
+      if (frameId !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(frameId);
+      }
+      observer?.disconnect();
+    };
+  }, [route.path]);
+
+  const handleToggleTheme = useCallback(() => {
+    suppressTransitionsForThemeChange();
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   const handlePrefetchProjects = useCallback(() => {
@@ -187,8 +278,8 @@ export function App() {
     });
   }, []);
 
-  const handlePrefetchGuide = useCallback(() => {
-    void loadGuidePage().catch(() => {
+  const handlePrefetchDocs = useCallback(() => {
+    void loadDocsPage().catch(() => {
       // Prefetch is opportunistic; route load will retry if needed.
     });
   }, []);
@@ -240,14 +331,13 @@ export function App() {
         </Suspense>
       </RouteErrorBoundary>
     );
-  } else if (route.path === '/guide') {
+  } else if (route.path === '/docs') {
     content = (
-      <RouteErrorBoundary key={route.path} routeName="Guide" onNavigateHome={handleNavigateHome}>
-        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys guide" />}>
-          <GuidePage
+      <RouteErrorBoundary key={route.path} routeName="Docs" onNavigateHome={handleNavigateHome}>
+        <Suspense fallback={<ProjectsLoadingSkeleton routeLabel="Loading TeXys documentation" />}>
+          <DocsPage
             theme={theme}
             onToggleTheme={handleToggleTheme}
-            onPrefetchEditor={handlePrefetchEditor}
             onPrefetchProjects={handlePrefetchProjects}
           />
         </Suspense>
@@ -258,9 +348,8 @@ export function App() {
       <LandingPage
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onPrefetchEditor={handlePrefetchEditor}
         onPrefetchProjects={handlePrefetchProjects}
-        onPrefetchGuide={handlePrefetchGuide}
+        onPrefetchDocs={handlePrefetchDocs}
       />
     );
   }

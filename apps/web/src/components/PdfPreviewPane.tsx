@@ -1,13 +1,16 @@
-import {
-  ArrowsHorizontal,
-  DownloadSimple,
-  FilePdf,
-  MagnifyingGlassMinus,
-  MagnifyingGlassPlus,
-  SpinnerGap,
-  WarningCircle,
-} from '@phosphor-icons/react';
 import { type SyncTexBox, type SyncTexDocument, syncTexInverse } from '@texys/compiler-core';
+import {
+  Check,
+  ChevronDown,
+  CircleAlert,
+  Download,
+  FileText,
+  LoaderCircle,
+  MoveHorizontal,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   GlobalWorkerOptions,
   getDocument,
@@ -31,7 +34,21 @@ import {
 } from 'react';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import {
+  extractPageLinks,
+  type PdfLinkItem,
+  type PdfNamedAction,
+  resolveNamedActionPage,
+  resolvePdfDestination,
+} from './pdf-links';
 
 if (pdfWorkerUrl) {
   GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -47,8 +64,10 @@ export interface PdfPreviewPaneProps {
   syncTexDoc: SyncTexDocument | null;
   highlightTarget?: SyncTexHighlightTarget | null;
   isCompiling: boolean;
+  isResizing?: boolean;
   onInverseJump: (file: string, line: number) => void;
   onDownloadPdf: () => void;
+  onRetryCompile?: () => void;
 }
 
 interface PageDimension {
@@ -66,24 +85,91 @@ interface InFlightRender {
   cancelled: boolean;
 }
 
-type ZoomMode = 'fit-width' | 'custom';
+type ZoomMode = 'fit-width' | 'fit-page' | 'custom';
+
+interface LinkArrivalIndicator {
+  pageNumber: number;
+  yPt: number;
+  nonce: number;
+}
 
 const ZOOM_PRESETS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+const ZOOM_MENU_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const MIN_ZOOM = ZOOM_PRESETS[0];
 const MAX_ZOOM = ZOOM_PRESETS[ZOOM_PRESETS.length - 1];
 const VIEWPORT_HORIZONTAL_PADDING_PX = 32;
+const VIEWPORT_VERTICAL_PADDING_PX = 32;
 const EAGER_SIZE_SCAN_LIMIT = 30;
-const MIN_OUTPUT_SCALE = 2;
+const MIN_DPR = 0.5;
 const MAX_DPR = 3;
+const PHYSICAL_SUPERSAMPLE = 1.5;
+const FRACTION_APPROX_LIMIT = 12;
 const MAX_CANVAS_PIXELS = 16_777_216;
 const HIGHLIGHT_DURATION_MS = 2200;
+const LINK_ARRIVAL_DURATION_MS = 1200;
+const LINK_ARRIVAL_TOP_OFFSET_PX = 24;
+const RESIZE_RENDER_DEBOUNCE_MS = 120;
+const WHEEL_RENDER_DEBOUNCE_MS = 100;
+const WHEEL_PINCH_SENSITIVITY = 0.005;
 const MIN_POINT_BOX_WIDTH_PX = 24;
 const MIN_POINT_BOX_HEIGHT_PX = 14;
 const DEFAULT_PAGE_WIDTH_PT = 612;
 const DEFAULT_PAGE_HEIGHT_PT = 792;
+const NAMED_ACTION_LABELS: Record<PdfNamedAction, string> = {
+  NextPage: 'Next page',
+  PrevPage: 'Previous page',
+  FirstPage: 'First page',
+  LastPage: 'Last page',
+};
+
+function getPdfLinkAnchorProps(
+  link: PdfLinkItem,
+  onDestinationClick: (dest: string | unknown[]) => void,
+  onNamedActionClick: (action: PdfNamedAction) => void,
+): {
+  label: string;
+  href: string;
+  target: '_blank' | undefined;
+  rel: string | undefined;
+  onClick: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+} {
+  switch (link.kind) {
+    case 'external':
+      return {
+        label: link.title ?? link.url,
+        href: link.url,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        onClick: undefined,
+      };
+    case 'destination':
+      return {
+        label: link.title ?? 'Jump to destination',
+        href: `#pdf-dest-${encodeURIComponent(link.id)}`,
+        target: undefined,
+        rel: undefined,
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onDestinationClick(link.dest);
+        },
+      };
+    case 'action':
+      return {
+        label: link.title ?? NAMED_ACTION_LABELS[link.action],
+        href: `#pdf-action-${link.action}`,
+        target: undefined,
+        rel: undefined,
+        onClick: (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onNamedActionClick(link.action);
+        },
+      };
+  }
+}
 
 interface ZoomAnchor {
   prevScale: number;
+  targetScale: number;
   cursorOffsetX: number;
   cursorOffsetY: number;
   contentX: number;
@@ -97,16 +183,108 @@ function clampScale(scale: number): number {
 function getSafeDpr(): number {
   if (typeof window === 'undefined') return 1;
   const raw = window.devicePixelRatio || 1;
-  return Math.max(1, Math.min(raw, MAX_DPR));
+  if (!Number.isFinite(raw) || raw <= 0) return 1;
+  return Math.max(MIN_DPR, Math.min(raw, MAX_DPR));
 }
 
-function computeOutputScale(cssWidth: number, cssHeight: number, dpr: number): number {
-  // Supersample at >= 2x so fine TeX serifs stay sharp even on 1x monitors and Fit Width < 100%,
-  // while staying within safe GPU canvas pixel limits at high zoom (e.g. 400%).
-  const desired = Math.max(MIN_OUTPUT_SCALE, Math.min(dpr, MAX_DPR));
-  const area = Math.max(1, cssWidth * cssHeight);
+function approximateFraction(x: number): [number, number] {
+  if (!Number.isFinite(x) || x <= 0) return [1, 1];
+  if (Math.floor(x) === x) return [x, 1];
+  const xinv = 1 / x;
+  if (xinv > FRACTION_APPROX_LIMIT) return [1, FRACTION_APPROX_LIMIT];
+  if (Math.floor(xinv) === xinv) return [1, xinv];
+
+  const target = x > 1 ? xinv : x;
+  let a = 0;
+  let b = 1;
+  let c = 1;
+  let d = 1;
+  while (true) {
+    const p = a + c;
+    const q = b + d;
+    if (q > FRACTION_APPROX_LIMIT) break;
+    if (target <= p / q) {
+      c = p;
+      d = q;
+    } else {
+      a = p;
+      b = q;
+    }
+  }
+  const lowerCloser = target - a / b < c / d - target;
+  if (lowerCloser) {
+    return target === x ? [Math.max(1, a), b] : [b, Math.max(1, a)];
+  }
+  return target === x ? [c, d] : [d, c];
+}
+
+function floorToDivide(value: number, divisor: number): number {
+  if (divisor <= 1) return value;
+  const aligned = value - (value % divisor);
+  return aligned >= divisor ? aligned : value;
+}
+
+interface PageCanvasLayout {
+  cssWidth: number;
+  cssHeight: number;
+  backingWidth: number;
+  backingHeight: number;
+  scaleRoundPx: number;
+}
+
+function computePageCanvasLayout(
+  rawWidth: number,
+  rawHeight: number,
+  dpr: number,
+): PageCanvasLayout {
+  const roundedCssWidth = Math.max(1, Math.round(rawWidth));
+  const roundedCssHeight = Math.max(1, Math.round(rawHeight));
+  // Target 1.5x physical pixels when dpr < 1.5 (matching Overleaf's ~1.38x-1.5x golden zone):
+  // high enough that fractional (left, top) compositor positions and Firefox's 60-AppUnit zoom
+  // ratios (e.g. 90% = 60/67 = 0.8955) never blur a 1x canvas, yet below 2x so font hinting and
+  // stem darkening keep thin Computer Modern hairlines (e, a, t) solid instead of pixelated.
+  // On >= 1.5x HiDPI/Retina displays, match native physical pixels 1:1.
+  const desired = dpr < 1.5 ? dpr * PHYSICAL_SUPERSAMPLE : dpr;
+  const area = Math.max(1, roundedCssWidth * roundedCssHeight);
   const maxSafe = Math.sqrt(MAX_CANVAS_PIXELS / area);
-  return Math.max(1, Math.min(desired, maxSafe));
+  const outputScale = Math.max(MIN_DPR, Math.min(desired, maxSafe));
+
+  const [num, den] = approximateFraction(outputScale);
+  // Only snap CSS dimensions to the fraction denominator when the fraction matches outputScale
+  // accurately. Firefox 60-AppUnit zoom ratios (e.g. 60/67 = 0.8955) are not small fractions;
+  // forcing them to a coarse fraction causes multi-pixel stretch blur.
+  const isExactFraction = Math.abs(num / den - outputScale) < 1e-4;
+  const cssWidth = isExactFraction
+    ? Math.max(1, floorToDivide(roundedCssWidth, den))
+    : roundedCssWidth;
+  const cssHeight = isExactFraction
+    ? Math.max(1, floorToDivide(roundedCssHeight, den))
+    : roundedCssHeight;
+
+  let backingWidth: number;
+  let backingHeight: number;
+  if (isExactFraction && cssWidth % den === 0 && cssHeight % den === 0) {
+    const exactW = Math.max(1, Math.round((cssWidth / den) * num));
+    const exactH = Math.max(1, Math.round((cssHeight / den) * num));
+    if (exactW * exactH <= MAX_CANVAS_PIXELS) {
+      backingWidth = exactW;
+      backingHeight = exactH;
+    } else {
+      backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
+      backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+    }
+  } else {
+    backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
+    backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+  }
+
+  return {
+    cssWidth,
+    cssHeight,
+    backingWidth,
+    backingHeight,
+    scaleRoundPx: isExactFraction ? den : 1,
+  };
 }
 
 function isRenderCancelled(error: unknown): boolean {
@@ -154,8 +332,10 @@ export function PdfPreviewPane({
   syncTexDoc,
   highlightTarget = null,
   isCompiling,
+  isResizing = false,
   onInverseJump,
   onDownloadPdf,
+  onRetryCompile,
 }: PdfPreviewPaneProps) {
   const [pages, setPages] = useState<PageDimension[]>([]);
   const [docVersion, setDocVersion] = useState(0);
@@ -163,9 +343,14 @@ export function PdfPreviewPane({
   const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
   const [customScale, setCustomScale] = useState(1);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
   const [dpr, setDpr] = useState<number>(() => getSafeDpr());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeHighlight, setActiveHighlight] = useState<SyncTexHighlightTarget | null>(null);
+  const [pageLinksByPage, setPageLinksByPage] = useState<Map<number, PdfLinkItem[]>>(
+    () => new Map(),
+  );
+  const [linkArrival, setLinkArrival] = useState<LinkArrivalIndicator | null>(null);
 
   const mountedRef = useRef(true);
   const sectionRef = useRef<HTMLElement>(null);
@@ -196,6 +381,10 @@ export function PdfPreviewPane({
   const lastScrolledNonceRef = useRef<number | null>(null);
   const activatedHighlightNonceRef = useRef<number | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fetchedAnnotationPagesRef = useRef<Set<number>>(new Set());
+  const linkArrivalNonceRef = useRef(0);
+  const linkArrivalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resizeRenderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const widestPageWidthPt = useMemo(() => {
     if (pages.length === 0) return DEFAULT_PAGE_WIDTH_PT;
@@ -206,19 +395,48 @@ export function PdfPreviewPane({
     return maxWidth > 0 ? maxWidth : DEFAULT_PAGE_WIDTH_PT;
   }, [pages]);
 
+  const activePage = useMemo(() => {
+    return (
+      pages.find((page) => page.pageNumber === currentPage) ??
+      pages[0] ?? {
+        pageNumber: 1,
+        widthPt: DEFAULT_PAGE_WIDTH_PT,
+        heightPt: DEFAULT_PAGE_HEIGHT_PT,
+      }
+    );
+  }, [currentPage, pages]);
+
   const effectiveScale = useMemo(() => {
     if (zoomMode === 'custom') {
       return clampScale(customScale);
     }
     const availableWidth = containerWidth - VIEWPORT_HORIZONTAL_PADDING_PX;
+    if (zoomMode === 'fit-page') {
+      const availableHeight = containerHeight - VIEWPORT_VERTICAL_PADDING_PX;
+      if (availableWidth <= 0 || availableHeight <= 0) {
+        return 1;
+      }
+      const rawFit = clampScale(
+        Math.min(availableWidth / activePage.widthPt, availableHeight / activePage.heightPt),
+      );
+      return Math.round(rawFit * 100) / 100;
+    }
     if (availableWidth <= 0) {
       return 1;
     }
     const rawFit = clampScale(availableWidth / widestPageWidthPt);
     return Math.round(rawFit * 100) / 100;
-  }, [containerWidth, customScale, widestPageWidthPt, zoomMode]);
+  }, [
+    activePage.heightPt,
+    activePage.widthPt,
+    containerHeight,
+    containerWidth,
+    customScale,
+    widestPageWidthPt,
+    zoomMode,
+  ]);
 
-  const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 100)}`;
+  const currentRenderKey = `${docVersion}:${Math.round(effectiveScale * 1000)}:${Math.round(dpr * 1000)}`;
   activeKeyRef.current = currentRenderKey;
 
   const dprRef = useRef(dpr);
@@ -229,6 +447,22 @@ export function PdfPreviewPane({
 
   const pagesCountRef = useRef(pages.length);
   pagesCountRef.current = pages.length;
+
+  const isResizingRef = useRef(isResizing);
+  isResizingRef.current = isResizing;
+
+  const resizeSettledKeyRef = useRef<string | null>(null);
+  const isWheelZoomingRef = useRef(false);
+  const wheelZoomSettledKeyRef = useRef<string | null>(null);
+  const wheelRenderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const canPumpRender = useCallback(() => {
+    const resizeBlocked =
+      isResizingRef.current && resizeSettledKeyRef.current !== activeKeyRef.current;
+    const wheelBlocked =
+      isWheelZoomingRef.current && wheelZoomSettledKeyRef.current !== activeKeyRef.current;
+    return !resizeBlocked && !wheelBlocked;
+  }, []);
 
   const cancelInFlightRender = useCallback(() => {
     const entry = inFlightRenderRef.current;
@@ -350,6 +584,33 @@ export function PdfPreviewPane({
         }
 
         const baseViewport = pageProxy.getViewport({ scale: 1 });
+        if (
+          typeof pageProxy.getAnnotations === 'function' &&
+          !fetchedAnnotationPagesRef.current.has(next.pageNumber)
+        ) {
+          fetchedAnnotationPagesRef.current.add(next.pageNumber);
+          void pageProxy
+            .getAnnotations({ intent: 'display' })
+            .then((rawAnnotations) => {
+              if (
+                !mountedRef.current ||
+                docVersionRef.current !== docVer ||
+                !Array.isArray(rawAnnotations)
+              ) {
+                return;
+              }
+              const extracted = extractPageLinks(rawAnnotations, baseViewport, next.pageNumber);
+              if (extracted.length === 0) return;
+              setPageLinksByPage((prev) => {
+                const nextMap = new Map(prev);
+                nextMap.set(next.pageNumber, extracted);
+                return nextMap;
+              });
+            })
+            .catch(() => {
+              // Ignore annotation extraction failures so page rendering stays unaffected.
+            });
+        }
         setPages((prev) => {
           const idx = next.pageNumber - 1;
           const existing = prev[idx];
@@ -371,23 +632,26 @@ export function PdfPreviewPane({
 
         const textContentPromise = pageProxy.getTextContent().catch(() => null);
         const renderViewport = pageProxy.getViewport({ scale });
-        const cssWidth = Math.max(1, Math.round(renderViewport.width));
-        const cssHeight = Math.max(1, Math.round(renderViewport.height));
-        const outputScale = computeOutputScale(cssWidth, cssHeight, dprRef.current);
-        const backingWidth = Math.max(1, Math.round(cssWidth * outputScale));
-        const backingHeight = Math.max(1, Math.round(cssHeight * outputScale));
+        const { backingWidth, backingHeight } = computePageCanvasLayout(
+          renderViewport.width,
+          renderViewport.height,
+          dprRef.current,
+        );
 
         const offscreenCanvas = document.createElement('canvas');
         offscreenCanvas.width = backingWidth;
         offscreenCanvas.height = backingHeight;
 
-        const scaleX = backingWidth / renderViewport.width;
-        const scaleY = backingHeight / renderViewport.height;
+        // Keep scale strictly uniform (sx === sy) and omit identity transforms so Firefox/Skia
+        // retain full pixel-grid font hinting (non-uniform A4 rounding matrices disable hinting).
+        const uniformScale = backingWidth / renderViewport.width;
+        const transform =
+          Math.abs(uniformScale - 1) < 1e-3 ? undefined : [uniformScale, 0, 0, uniformScale, 0, 0];
         const background = getPdfPageBackgroundColor();
         const renderTask = pageProxy.render({
           canvas: offscreenCanvas,
           viewport: renderViewport,
-          transform: [scaleX, 0, 0, scaleY, 0, 0],
+          transform,
           background,
         });
         entry.task = renderTask;
@@ -405,7 +669,7 @@ export function PdfPreviewPane({
 
         const visibleCanvas = canvasRefs.current.get(next.pageNumber);
         if (visibleCanvas) {
-          const visibleCtx = visibleCanvas.getContext('2d');
+          const visibleCtx = visibleCanvas.getContext('2d', { alpha: false });
           if (visibleCtx) {
             // Avoid buffer reallocation on same-size redraws; resize + 1:1 blit execute in one paint turn.
             if (visibleCanvas.width !== offscreenCanvas.width) {
@@ -454,30 +718,36 @@ export function PdfPreviewPane({
         if (inFlightRenderRef.current === entry) {
           inFlightRenderRef.current = null;
         }
-        if (!entry.cancelled && mountedRef.current && docVersionRef.current === docVer) {
+        if (
+          !entry.cancelled &&
+          mountedRef.current &&
+          docVersionRef.current === docVer &&
+          canPumpRender()
+        ) {
           pumpRenderQueue();
         }
       }
     })();
-  }, [cancelInFlightRender, getPriorityQueue]);
+  }, [canPumpRender, cancelInFlightRender, getPriorityQueue]);
 
-  // Measure scroll viewport width for Fit Width mode.
+  // Measure scroll viewport dimensions for Fit Width and Fit Page modes.
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
-    const updateWidth = () => {
+    const updateSize = () => {
       setContainerWidth(container.clientWidth);
+      setContainerHeight(container.clientHeight);
     };
-    updateWidth();
+    updateSize();
 
     if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', updateWidth);
-      return () => window.removeEventListener('resize', updateWidth);
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
     }
 
     const observer = new ResizeObserver(() => {
-      updateWidth();
+      updateSize();
     });
     observer.observe(container);
     return () => observer.disconnect();
@@ -519,20 +789,38 @@ export function PdfPreviewPane({
   const applyAnchoredZoom = useCallback((nextScale: number, clientX?: number, clientY?: number) => {
     const clamped = Math.round(clampScale(nextScale) * 1000) / 1000;
     const container = scrollContainerRef.current;
-    if (container && pagesCountRef.current > 0) {
-      const rect = container.getBoundingClientRect();
-      const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
-      const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
-      pendingZoomAnchorRef.current = {
-        prevScale: effectiveScaleRef.current,
-        cursorOffsetX,
-        cursorOffsetY,
-        contentX: container.scrollLeft + cursorOffsetX,
-        contentY: container.scrollTop + cursorOffsetY,
-      };
+    const existing = pendingZoomAnchorRef.current;
+    const anchorPrevScale = existing ? existing.prevScale : effectiveScaleRef.current;
+    if (!container || pagesCountRef.current <= 0 || clamped === anchorPrevScale) {
+      pendingZoomAnchorRef.current = null;
+      setZoomMode('custom');
+      setCustomScale(clamped);
+      return;
     }
+    const rect = container.getBoundingClientRect();
+    const cursorOffsetX = clientX !== undefined ? clientX - rect.left : container.clientWidth / 2;
+    const cursorOffsetY = clientY !== undefined ? clientY - rect.top : container.clientHeight / 2;
+    pendingZoomAnchorRef.current = existing
+      ? { ...existing, targetScale: clamped, cursorOffsetX, cursorOffsetY }
+      : {
+          prevScale: effectiveScaleRef.current,
+          targetScale: clamped,
+          cursorOffsetX,
+          cursorOffsetY,
+          contentX: container.scrollLeft + cursorOffsetX,
+          contentY: container.scrollTop + cursorOffsetY,
+        };
     setZoomMode('custom');
     setCustomScale(clamped);
+  }, []);
+
+  const clearWheelZoomDeferral = useCallback(() => {
+    isWheelZoomingRef.current = false;
+    wheelZoomSettledKeyRef.current = null;
+    if (wheelRenderTimerRef.current) {
+      clearTimeout(wheelRenderTimerRef.current);
+      wheelRenderTimerRef.current = null;
+    }
   }, []);
 
   // Intercept Ctrl/Cmd + scroll wheel (and trackpad pinch) inside the PDF viewport.
@@ -543,12 +831,26 @@ export function PdfPreviewPane({
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      if (pagesCountRef.current <= 0) return;
+      if (pagesCountRef.current <= 0 || event.deltaY === 0) return;
 
-      const current = effectiveScaleRef.current;
+      isWheelZoomingRef.current = true;
+      wheelZoomSettledKeyRef.current = null;
+      if (wheelRenderTimerRef.current) {
+        clearTimeout(wheelRenderTimerRef.current);
+      }
+      wheelRenderTimerRef.current = setTimeout(() => {
+        wheelRenderTimerRef.current = null;
+        isWheelZoomingRef.current = false;
+        wheelZoomSettledKeyRef.current = activeKeyRef.current;
+        if (mountedRef.current && canPumpRender()) {
+          pumpRenderQueue();
+        }
+      }, WHEEL_RENDER_DEBOUNCE_MS);
+
+      const current = pendingZoomAnchorRef.current?.targetScale ?? effectiveScaleRef.current;
       const isFinePinch = event.deltaMode === 0 && Math.abs(event.deltaY) < 40;
       const next = isFinePinch
-        ? clampScale(current * Math.exp(-event.deltaY * 0.01))
+        ? clampScale(current * Math.exp(-event.deltaY * WHEEL_PINCH_SENSITIVITY))
         : stepZoom(current, event.deltaY < 0 ? 'in' : 'out');
       applyAnchoredZoom(next, event.clientX, event.clientY);
     };
@@ -557,7 +859,7 @@ export function PdfPreviewPane({
     return () => {
       container.removeEventListener('wheel', handleWheel);
     };
-  }, [applyAnchoredZoom]);
+  }, [applyAnchoredZoom, canPumpRender, pumpRenderQueue]);
 
   // Intercept Ctrl/Cmd + / - / 0 when PDF preview is focused or hovered (without stealing editor focus).
   useEffect(() => {
@@ -585,10 +887,13 @@ export function PdfPreviewPane({
       if (pagesCountRef.current <= 0) return;
 
       if (isReset) {
+        clearWheelZoomDeferral();
         setZoomMode('fit-width');
       } else if (isZoomIn) {
+        clearWheelZoomDeferral();
         applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'in'));
       } else {
+        clearWheelZoomDeferral();
         applyAnchoredZoom(stepZoom(effectiveScaleRef.current, 'out'));
       }
     };
@@ -597,7 +902,7 @@ export function PdfPreviewPane({
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
     };
-  }, [applyAnchoredZoom]);
+  }, [applyAnchoredZoom, clearWheelZoomDeferral]);
 
   // Load new PDF documents offscreen and swap cleanly once metadata is ready.
   useEffect(() => {
@@ -618,12 +923,15 @@ export function PdfPreviewPane({
       pageCacheRef.current.clear();
       renderedKeysRef.current.clear();
       failedKeysRef.current.clear();
+      fetchedAnnotationPagesRef.current.clear();
       visiblePagesRef.current.clear();
       intersectionRatiosRef.current.clear();
       priorityPageRef.current = null;
       if (prevDoc) {
         void prevDoc.destroy().catch(() => {});
       }
+      setPageLinksByPage(new Map());
+      setLinkArrival(null);
       setPages([]);
       setCurrentPage(1);
       setLoadError(null);
@@ -631,7 +939,8 @@ export function PdfPreviewPane({
     }
 
     // Pass an explicit copy because pdfjs-dist transfers/detaches the ArrayBuffer to its worker.
-    const loadingTask = getDocument({ data: new Uint8Array(pdfBytes) });
+    // Enable hardware-accelerated canvas rendering (matches Mozilla PDF.js viewer default).
+    const loadingTask = getDocument({ data: new Uint8Array(pdfBytes), enableHWA: true });
     loadingTaskRef.current = loadingTask;
 
     void (async () => {
@@ -712,6 +1021,7 @@ export function PdfPreviewPane({
         pageCacheRef.current = nextPageCache;
         renderedKeysRef.current.clear();
         failedKeysRef.current.clear();
+        fetchedAnnotationPagesRef.current.clear();
 
         for (const pageNum of Array.from(visiblePagesRef.current)) {
           if (pageNum > numPages) {
@@ -732,6 +1042,8 @@ export function PdfPreviewPane({
           void prevDoc.destroy().catch(() => {});
         }
 
+        setPageLinksByPage(new Map());
+        setLinkArrival(null);
         setLoadError(null);
         setPages(nextPages);
         setCurrentPage((prev) => (numPages === 0 ? 1 : Math.min(Math.max(1, prev), numPages)));
@@ -748,8 +1060,8 @@ export function PdfPreviewPane({
         }
         setLoadError(
           activeDocRef.current
-            ? 'Could not load updated PDF preview. Showing the last valid build.'
-            : 'Could not load PDF preview. Check the build logs for details.',
+            ? 'Could not update the PDF. Showing your last good build.'
+            : 'Could not show PDF. Open Diagnostics to check for errors.',
         );
       }
     })();
@@ -764,7 +1076,9 @@ export function PdfPreviewPane({
 
     if (typeof IntersectionObserver === 'undefined') {
       hasIoRef.current = false;
-      pumpRenderQueue();
+      if (canPumpRender()) {
+        pumpRenderQueue();
+      }
       return;
     }
 
@@ -797,7 +1111,9 @@ export function PdfPreviewPane({
           setCurrentPage(bestPage);
         }
 
-        pumpRenderQueue();
+        if (canPumpRender()) {
+          pumpRenderQueue();
+        }
       },
       {
         root: scrollContainerRef.current,
@@ -814,14 +1130,42 @@ export function PdfPreviewPane({
     return () => {
       observer.disconnect();
     };
-  }, [pages, pumpRenderQueue]);
+  }, [canPumpRender, pages, pumpRenderQueue]);
 
   // Trigger priority re-rendering whenever the loaded document version or zoom scale changes.
+  // While actively resizing splitters or wheel-zooming, keep scaling the existing bitmap and defer re-rasterization.
   // biome-ignore lint/correctness/useExhaustiveDependencies: currentRenderKey triggers re-render on zoom or DPR changes
   useEffect(() => {
+    resizeSettledKeyRef.current = null;
+    if (resizeRenderTimerRef.current) {
+      clearTimeout(resizeRenderTimerRef.current);
+      resizeRenderTimerRef.current = null;
+    }
+
     if (docVersion === 0 || pages.length === 0) return;
+
+    if (isResizing) {
+      resizeRenderTimerRef.current = setTimeout(() => {
+        resizeRenderTimerRef.current = null;
+        resizeSettledKeyRef.current = activeKeyRef.current;
+        if (canPumpRender()) {
+          pumpRenderQueue();
+        }
+      }, RESIZE_RENDER_DEBOUNCE_MS);
+      return () => {
+        if (resizeRenderTimerRef.current) {
+          clearTimeout(resizeRenderTimerRef.current);
+          resizeRenderTimerRef.current = null;
+        }
+      };
+    }
+
+    if (isWheelZoomingRef.current && wheelZoomSettledKeyRef.current !== activeKeyRef.current) {
+      return;
+    }
+
     pumpRenderQueue();
-  }, [currentRenderKey, docVersion, pages.length, pumpRenderQueue]);
+  }, [canPumpRender, currentRenderKey, docVersion, isResizing, pages.length, pumpRenderQueue]);
 
   // Forward SyncTeX highlight & scroll behavior.
   useEffect(() => {
@@ -891,6 +1235,28 @@ export function PdfPreviewPane({
     };
   }, [activeHighlight]);
 
+  // Clear active PDF link arrival indicator after its display window (StrictMode-safe).
+  useEffect(() => {
+    if (!linkArrival) return;
+    const { pageNumber, nonce } = linkArrival;
+    const timerId = setTimeout(() => {
+      if (priorityPageRef.current === pageNumber) {
+        priorityPageRef.current = null;
+      }
+      if (mountedRef.current) {
+        setLinkArrival((current) => (current?.nonce === nonce ? null : current));
+      }
+    }, LINK_ARRIVAL_DURATION_MS);
+    linkArrivalTimerRef.current = timerId;
+
+    return () => {
+      clearTimeout(timerId);
+      if (linkArrivalTimerRef.current === timerId) {
+        linkArrivalTimerRef.current = null;
+      }
+    };
+  }, [linkArrival]);
+
   // Final cleanup on unmount: cancel loading/render tasks and destroy the active document cleanly.
   useEffect(() => {
     mountedRef.current = true;
@@ -900,6 +1266,18 @@ export function PdfPreviewPane({
       if (highlightTimerRef.current) {
         clearTimeout(highlightTimerRef.current);
         highlightTimerRef.current = null;
+      }
+      if (linkArrivalTimerRef.current) {
+        clearTimeout(linkArrivalTimerRef.current);
+        linkArrivalTimerRef.current = null;
+      }
+      if (resizeRenderTimerRef.current) {
+        clearTimeout(resizeRenderTimerRef.current);
+        resizeRenderTimerRef.current = null;
+      }
+      if (wheelRenderTimerRef.current) {
+        clearTimeout(wheelRenderTimerRef.current);
+        wheelRenderTimerRef.current = null;
       }
       if (loadingTaskRef.current) {
         const task = loadingTaskRef.current;
@@ -918,15 +1296,81 @@ export function PdfPreviewPane({
   }, [cancelInFlightRender, cancelTextLayers]);
 
   const handleZoomIn = () => {
+    clearWheelZoomDeferral();
     applyAnchoredZoom(stepZoom(effectiveScale, 'in'));
   };
 
   const handleZoomOut = () => {
+    clearWheelZoomDeferral();
     applyAnchoredZoom(stepZoom(effectiveScale, 'out'));
   };
 
   const handleFitWidth = () => {
+    clearWheelZoomDeferral();
     setZoomMode('fit-width');
+  };
+
+  const handleFitPage = () => {
+    clearWheelZoomDeferral();
+    setZoomMode('fit-page');
+  };
+
+  const scrollToPdfTarget = useCallback(
+    (targetPage: number, yPt: number) => {
+      priorityPageRef.current = targetPage;
+      pumpRenderQueue();
+
+      const scrollContainer = scrollContainerRef.current;
+      const pageEl = pageElementRefs.current.get(targetPage);
+      if (scrollContainer && pageEl) {
+        const targetTop = Math.max(
+          0,
+          Math.round(
+            pageEl.offsetTop + yPt * effectiveScaleRef.current - LINK_ARRIVAL_TOP_OFFSET_PX,
+          ),
+        );
+        if (typeof scrollContainer.scrollTo === 'function') {
+          scrollContainer.scrollTo({ top: targetTop, behavior: 'auto' });
+        } else {
+          scrollContainer.scrollTop = targetTop;
+        }
+      }
+
+      const nonce = linkArrivalNonceRef.current + 1;
+      linkArrivalNonceRef.current = nonce;
+      setLinkArrival({ pageNumber: targetPage, yPt, nonce });
+    },
+    [pumpRenderQueue],
+  );
+
+  const handleInternalDestinationClick = async (dest: string | unknown[]) => {
+    const doc = activeDocRef.current;
+    const docVer = docVersionRef.current;
+    if (!doc) return;
+    let resolved: Awaited<ReturnType<typeof resolvePdfDestination>>;
+    try {
+      resolved = await resolvePdfDestination(
+        {
+          getDestination: (id) => doc.getDestination(id),
+          getPageIndex: (ref) =>
+            doc.getPageIndex(ref as Parameters<PDFDocumentProxy['getPageIndex']>[0]),
+        },
+        dest,
+        pages,
+      );
+    } catch {
+      return;
+    }
+    if (!resolved || !mountedRef.current || docVersionRef.current !== docVer) {
+      return;
+    }
+    scrollToPdfTarget(resolved.pageNumber, resolved.yPt);
+  };
+
+  const handleNamedActionClick = (action: PdfNamedAction) => {
+    const targetPage = resolveNamedActionPage(action, currentPage, pages.length);
+    if (targetPage === null) return;
+    scrollToPdfTarget(targetPage, 0);
   };
 
   const handlePageDoubleClick = (page: PageDimension, event: MouseEvent<HTMLDivElement>) => {
@@ -972,7 +1416,7 @@ export function PdfPreviewPane({
           data-testid="pdf-page-counter"
           className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
         >
-          {hasPages ? `p. ${currentPage} / ${pages.length}` : 'p. — / —'}
+          {hasPages ? `p. ${currentPage} / ${pages.length}` : 'No pages'}
         </span>
 
         <fieldset className="flex items-center gap-1" aria-label="Zoom controls">
@@ -987,16 +1431,67 @@ export function PdfPreviewPane({
               title="Zoom out (Ctrl/Cmd -)"
               className="h-7 w-7 rounded-l-md rounded-r-none text-foreground hover:bg-secondary"
             >
-              <MagnifyingGlassMinus aria-hidden="true" />
+              <ZoomOut aria-hidden="true" />
             </Button>
 
-            <span
-              data-slot="zoom-readout"
-              data-testid="pdf-zoom-percent"
-              className="inline-flex h-7 w-11 items-center justify-center font-mono text-xs text-foreground tabular-nums"
-            >
-              {Math.round(effectiveScale * 100)}%
-            </span>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={!hasPages}
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-slot="zoom-readout"
+                    data-testid="pdf-zoom-percent"
+                    aria-label={`Zoom presets, currently ${Math.round(effectiveScale * 100)}%`}
+                    title="Choose zoom preset"
+                    className="h-7 min-w-14 gap-1 rounded-none px-1.5 font-mono text-xs text-foreground tabular-nums hover:bg-secondary"
+                  />
+                }
+              >
+                <span>{Math.round(effectiveScale * 100)}%</span>
+                <ChevronDown
+                  size={11}
+                  className="shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" className="w-36 min-w-36 rounded-xl p-1">
+                <DropdownMenuItem
+                  onClick={handleFitWidth}
+                  className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
+                >
+                  <span>Fit width</span>
+                  {zoomMode === 'fit-width' && <Check size={13} aria-hidden="true" />}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={handleFitPage}
+                  className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
+                >
+                  <span>Fit page</span>
+                  {zoomMode === 'fit-page' && <Check size={13} aria-hidden="true" />}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {ZOOM_MENU_PRESETS.map((preset) => {
+                  const isActive =
+                    zoomMode === 'custom' && Math.abs(effectiveScale - preset) < 0.005;
+                  return (
+                    <DropdownMenuItem
+                      key={preset}
+                      onClick={() => {
+                        clearWheelZoomDeferral();
+                        applyAnchoredZoom(preset);
+                      }}
+                      className="justify-between rounded-lg px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                    >
+                      <span>{Math.round(preset * 100)}%</span>
+                      {isActive && <Check size={13} aria-hidden="true" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             <Button
               type="button"
@@ -1008,7 +1503,7 @@ export function PdfPreviewPane({
               title="Zoom in (Ctrl/Cmd +)"
               className="h-7 w-7 rounded-l-none text-foreground hover:bg-secondary"
             >
-              <MagnifyingGlassPlus aria-hidden="true" />
+              <ZoomIn aria-hidden="true" />
             </Button>
           </ButtonGroup>
 
@@ -1019,7 +1514,7 @@ export function PdfPreviewPane({
             onClick={handleFitWidth}
             disabled={!hasPages}
             aria-label="Fit width"
-            title="Fit width (Ctrl/Cmd 0)"
+            title="Fit width, Ctrl/Cmd 0"
             aria-pressed={zoomMode === 'fit-width'}
             className={`ml-0.5 h-7 rounded-md px-2 text-xs font-medium ${
               zoomMode === 'fit-width' && hasPages
@@ -1027,7 +1522,7 @@ export function PdfPreviewPane({
                 : 'border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground dark:bg-transparent dark:hover:bg-secondary'
             }`}
           >
-            <ArrowsHorizontal data-icon="inline-start" aria-hidden="true" />
+            <MoveHorizontal data-icon="inline-start" aria-hidden="true" />
             <span>Fit</span>
           </Button>
         </fieldset>
@@ -1038,7 +1533,7 @@ export function PdfPreviewPane({
               data-testid="pdf-compiling-badge"
               className="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2 py-0.5 text-xs font-medium text-foreground"
             >
-              <SpinnerGap
+              <LoaderCircle
                 size={12}
                 className="animate-spin text-accent-foreground"
                 aria-hidden="true"
@@ -1056,7 +1551,7 @@ export function PdfPreviewPane({
             aria-label="Download PDF"
             className="h-7 w-7 rounded-md text-foreground hover:bg-secondary"
           >
-            <DownloadSimple aria-hidden="true" />
+            <Download aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -1064,10 +1559,24 @@ export function PdfPreviewPane({
       {loadError && hasPages && (
         <div
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-border-subtle bg-card px-3 py-2 text-xs text-warning-foreground"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 py-2 text-xs text-warning-foreground"
         >
-          <WarningCircle size={15} weight="fill" className="shrink-0" aria-hidden="true" />
-          <span>{loadError}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <CircleAlert size={15} className="shrink-0" aria-hidden="true" />
+            <span>{loadError} Try compiling again or open Diagnostics to check for errors.</span>
+          </div>
+          {onRetryCompile && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onRetryCompile}
+              className="shrink-0 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+            >
+              <RotateCw data-icon="inline-start" aria-hidden="true" />
+              <span>Retry compile</span>
+            </Button>
+          )}
         </div>
       )}
 
@@ -1082,44 +1591,48 @@ export function PdfPreviewPane({
               role="alert"
               className="flex h-full flex-col items-center justify-center gap-2.5 px-6 text-center"
             >
-              <WarningCircle
-                size={36}
-                weight="duotone"
-                className="text-destructive-foreground"
-                aria-hidden="true"
-              />
+              <CircleAlert size={36} className="text-destructive-foreground" aria-hidden="true" />
               <p className="text-sm font-medium text-foreground">{loadError}</p>
+              <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+                Try compiling again or open Diagnostics to check for errors.
+              </p>
+              {onRetryCompile && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onRetryCompile}
+                  className="mt-1 bg-card dark:bg-card"
+                >
+                  <RotateCw data-icon="inline-start" aria-hidden="true" />
+                  <span>Retry compile</span>
+                </Button>
+              )}
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-              <FilePdf
-                size={42}
-                weight="duotone"
-                className="text-muted-foreground"
-                aria-hidden="true"
-              />
+              <FileText size={42} className="text-muted-foreground" aria-hidden="true" />
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium text-foreground">No PDF rendered yet</p>
                 <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-                  Press Compile or edit a LaTeX source file with auto-compile enabled to preview
-                  your document here.
+                  Select Compile, or edit your .tex file with Auto on, to see your PDF.
                 </p>
                 <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <KbdGroup>
                     <Kbd>Ctrl</Kbd>
                     <Kbd>Enter</Kbd>
                   </KbdGroup>
-                  <span>to build</span>
+                  <span>to compile</span>
                 </div>
               </div>
               {isCompiling && (
                 <div className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2.5 py-1 text-xs text-muted-foreground">
-                  <SpinnerGap
+                  <LoaderCircle
                     size={13}
                     className="animate-spin text-accent-foreground"
                     aria-hidden="true"
                   />
-                  <span>Compiling first preview…</span>
+                  <span>Building preview…</span>
                 </div>
               )}
             </div>
@@ -1127,12 +1640,20 @@ export function PdfPreviewPane({
         ) : (
           <div className="mx-auto flex w-fit flex-col items-center gap-4">
             {pages.map((page) => {
-              const displayWidth = Math.max(1, Math.round(page.widthPt * effectiveScale));
-              const displayHeight = Math.max(1, Math.round(page.heightPt * effectiveScale));
+              const {
+                cssWidth: displayWidth,
+                cssHeight: displayHeight,
+                scaleRoundPx,
+              } = computePageCanvasLayout(
+                page.widthPt * effectiveScale,
+                page.heightPt * effectiveScale,
+                dpr,
+              );
               const highlightBox =
                 activeHighlight && activeHighlight.box.page === page.pageNumber
                   ? activeHighlight.box
                   : null;
+              const pageLinks = pageLinksByPage.get(page.pageNumber);
 
               return (
                 // biome-ignore lint/a11y/noStaticElementInteractions: double-click SyncTeX inverse search requires 2D pointer coordinates on the PDF page
@@ -1153,6 +1674,7 @@ export function PdfPreviewPane({
                   className="relative shrink-0 overflow-hidden rounded-sm bg-pdf-page shadow-md ring-1 ring-border-subtle"
                 >
                   <canvas
+                    data-page-number={page.pageNumber}
                     ref={(el) => {
                       if (el) {
                         canvasRefs.current.set(page.pageNumber, el);
@@ -1177,11 +1699,61 @@ export function PdfPreviewPane({
                     style={
                       {
                         '--total-scale-factor': String(effectiveScale),
-                        '--scale-round-x': '1px',
-                        '--scale-round-y': '1px',
+                        '--scale-round-x': `${scaleRoundPx}px`,
+                        '--scale-round-y': `${scaleRoundPx}px`,
                       } as CSSProperties
                     }
                   />
+
+                  {pageLinks && pageLinks.length > 0 && (
+                    <div className="pdf-link-layer">
+                      {pageLinks.flatMap((link) =>
+                        link.rects.map((rect, rectIndex) => {
+                          const rectStyle: CSSProperties = {
+                            left: `${rect.leftPt * effectiveScale}px`,
+                            top: `${rect.topPt * effectiveScale}px`,
+                            width: `${rect.widthPt * effectiveScale}px`,
+                            height: `${rect.heightPt * effectiveScale}px`,
+                          };
+                          const key = `${link.id}-${rectIndex}`;
+                          const isContinuationRect = rectIndex > 0;
+                          const { label, href, target, rel, onClick } = getPdfLinkAnchorProps(
+                            link,
+                            (dest) => {
+                              void handleInternalDestinationClick(dest);
+                            },
+                            handleNamedActionClick,
+                          );
+                          return (
+                            <a
+                              key={key}
+                              href={href}
+                              target={target}
+                              rel={rel}
+                              title={label}
+                              {...(isContinuationRect ? { tabIndex: -1, 'aria-hidden': true } : {})}
+                              style={rectStyle}
+                              className="pdf-link-box"
+                              onClick={onClick}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                            >
+                              {!isContinuationRect && <span className="sr-only">{label}</span>}
+                            </a>
+                          );
+                        }),
+                      )}
+                    </div>
+                  )}
+
+                  {linkArrival && linkArrival.pageNumber === page.pageNumber && (
+                    <div
+                      key={linkArrival.nonce}
+                      data-testid="pdf-link-arrival"
+                      aria-hidden="true"
+                      style={{ top: `${linkArrival.yPt * effectiveScale}px` }}
+                      className="pdf-link-arrival pointer-events-none absolute inset-x-0 z-10 h-5 border border-pdf-highlight-border bg-pdf-highlight"
+                    />
+                  )}
 
                   {highlightBox && (
                     <div
@@ -1202,7 +1774,7 @@ export function PdfPreviewPane({
                             : MIN_POINT_BOX_HEIGHT_PX
                         }px`,
                       }}
-                      className="synctex-highlight pointer-events-none absolute rounded-sm border border-synctex-highlight-border bg-synctex-highlight"
+                      className="synctex-highlight pointer-events-none absolute rounded-sm border border-pdf-highlight-border bg-pdf-highlight"
                     />
                   )}
                 </div>

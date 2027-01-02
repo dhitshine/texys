@@ -19,11 +19,13 @@ async function selectComboboxOption(page: Page, label: string, optionName: strin
   await expect(trigger).toContainText(optionName);
 }
 
-function parseCompileMs(telemetryText: string): number {
+function parseCompileMs(telemetryText: string, title = ''): number {
   const match =
-    /Compiled in (\d+) ms/.exec(telemetryText) ?? /Up to date \((\d+) ms\)/.exec(telemetryText);
+    /Built in (\d+) ms/.exec(telemetryText) ?? /No changes since last build, (\d+) ms/.exec(title);
   if (!match) {
-    throw new Error(`Could not parse compile duration from telemetry: "${telemetryText}"`);
+    throw new Error(
+      `Could not parse compile duration from telemetry: "${telemetryText}" (title: "${title}")`,
+    );
   }
   return Number.parseInt(match[1], 10);
 }
@@ -48,16 +50,19 @@ async function waitForCompileSuccess(
   ms: number;
 }> {
   const telemetry = page.locator('header [role="status"]');
-  await expect(telemetry).toHaveText(/^(?:Compiled in \d+ ms|Up to date \(\d+ ms\))/, {
-    timeout,
-  });
+  await expect(telemetry).toHaveText(
+    /^(?:Built in \d+ ms(?:, (?:setup saved|full build|\d+ pass(?:es)?))?|Up to date)$/,
+    {
+      timeout,
+    },
+  );
   await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible({
     timeout: 30_000,
   });
 
   const text = (await telemetry.textContent())?.trim() ?? '';
   const title = (await telemetry.getAttribute('title')) ?? '';
-  return { text, title, ms: parseCompileMs(text) };
+  return { text, title, ms: parseCompileMs(text, title) };
 }
 
 async function waitForFormatCacheWarm(page: Page, timeout = 60_000): Promise<void> {
@@ -172,7 +177,9 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await assertNoHorizontalOverflow(page, '/ @ 375x812');
 
     const heavyRequests = requestedUrls.filter((url) =>
-      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-/i.test(url),
+      /\/texam\/|(?:pdftex|xetex|xdvipdfmx|bibtex8)\.wasm|pdf\.worker|EditorPage-|DocsPage-/i.test(
+        url,
+      ),
     );
     expect(
       heavyRequests,
@@ -180,9 +187,31 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     ).toEqual([]);
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await page
+      .getByRole('link', { name: /Open Projects/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
+
+    await page
+      .locator('[data-slot="empty"]')
+      .getByRole('button', { name: 'Create project' })
+      .click();
+    await page.getByLabel('Project name').fill('Landing Flow Paper');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click();
+
     await expect(page).toHaveURL(/\/editor$/);
-    await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Active project' })).toContainText(
+      'Landing Flow Paper',
+    );
+  });
+
+  test('legacy /guide route redirects to /docs', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/guide');
+    await expect(page).toHaveURL(/\/docs$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
   test('pdfLaTeX multi-file .fmt cache accelerates body edits without white-flashing the PDF canvas', async ({
@@ -231,12 +260,13 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.keyboard.insertText('\nBenchmark verification edit for cached format reuse.\n');
 
     const telemetry = page.locator('header [role="status"]');
-    await expect(telemetry).toContainText(/using cached format/i, { timeout: 60_000 });
-    await expect(telemetry).toHaveAttribute('title', /L1 RAM format cache/i);
+    await expect(telemetry).toHaveAttribute('title', /Fast rebuild/i, { timeout: 60_000 });
+    await expect(telemetry).toHaveText(/^Built in \d+ ms$/);
     await expect(page.locator('[data-testid="pdf-page-1"] canvas')).toBeVisible();
 
     const warmText = (await telemetry.textContent())?.trim() ?? '';
-    const warmMs = parseCompileMs(warmText);
+    const warmTitle = (await telemetry.getAttribute('title')) ?? '';
+    const warmMs = parseCompileMs(warmText, warmTitle);
     const speedup = warmMs > 0 ? (cold.ms / warmMs).toFixed(2) : 'inf';
     console.log(`[benchmark] cold=${cold.ms}ms warm=${warmMs}ms speedup=${speedup}x`);
 
@@ -261,38 +291,50 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       detachedDuringCompile: false,
     });
 
-    // Verify supersampled crisp canvas backing store (>= 2x CSS width) and isolated pane zoom
+    // Verify 1.5x physical supersampling on dpr < 1.5 (and 1:1 on >= 1.5x HiDPI)
     const canvasResolution = await page.evaluate(() => {
       const canvas = document.querySelector(
         '[data-testid="pdf-page-1"] canvas',
       ) as HTMLCanvasElement | null;
       if (!canvas) return null;
       const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const expectedRatio = dpr < 1.5 ? dpr * 1.5 : dpr;
       return {
         backingWidth: canvas.width,
         cssWidth: Math.round(rect.width),
+        expectedRatio,
         ratio: rect.width > 0 ? canvas.width / rect.width : 0,
       };
     });
     expect(canvasResolution).not.toBeNull();
-    expect(canvasResolution!.ratio).toBeGreaterThanOrEqual(1.9);
+    expect(Math.abs(canvasResolution!.ratio - canvasResolution!.expectedRatio)).toBeLessThan(0.05);
 
-    // Editor Ctrl+= zooms editor font size only (not browser page)
+    // Verify editor status bar (cursor position + font zoom) and isolated pane zoom
     await editor.click();
+    await expect(page.getByTestId('editor-cursor-pos')).toContainText(/Ln \d+, Col \d+/);
     await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
     await page.keyboard.press('ControlOrMeta+Equal');
     await expect(page.getByTestId('editor-font-size')).toHaveText('14px');
     await page.keyboard.press('ControlOrMeta+0');
     await expect(page.getByTestId('editor-font-size')).toHaveText('13px');
 
-    // PDF preview Ctrl+wheel zooms PDF pane only
-    const pdfZoomBefore = await page.getByTestId('pdf-zoom-percent').textContent();
+    // Verify PDF zoom preset trigger menu and Ctrl+wheel isolated PDF zoom
+    const zoomTrigger = page.getByTestId('pdf-zoom-percent');
+    await expect(zoomTrigger).toBeVisible();
+    await zoomTrigger.click();
+    await expect(page.getByRole('menuitem', { name: 'Fit Width' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Fit Page' })).toBeVisible();
+    await page.getByRole('menuitem', { name: '125%' }).click();
+    await expect(zoomTrigger).toHaveText('125%');
+
+    const pdfZoomBefore = await zoomTrigger.textContent();
     await page.locator('[data-testid="pdf-scroll-container"]').evaluate((el) => {
       el.dispatchEvent(
         new WheelEvent('wheel', { deltaY: -120, ctrlKey: true, bubbles: true, cancelable: true }),
       );
     });
-    await expect(page.getByTestId('pdf-zoom-percent')).not.toHaveText(pdfZoomBefore ?? '');
+    await expect(zoomTrigger).not.toHaveText(pdfZoomBefore ?? '');
   });
 
   test('XeLaTeX compiles custom project fonts and emits an actionable diagnostic for missing OS fonts', async ({
@@ -393,7 +435,7 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
       'zip-sample',
     );
     await expect(page.getByRole('combobox', { name: 'TeX engine' })).toContainText('XeLaTeX');
-    await expect(page.getByRole('combobox', { name: 'Main TeX file' })).toContainText('main.tex');
+    await expect(page.getByRole('combobox', { name: 'Main file' })).toContainText('main.tex');
 
     await expect(page.getByRole('treeitem', { name: 'main.tex' })).toBeVisible();
     await expect(page.getByRole('treeitem', { name: 'intro.tex' })).toBeVisible();
@@ -506,7 +548,20 @@ test.describe('texys E2E & WASM compile benchmarks', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('TeXys');
 
-    await page.getByRole('link', { name: /Start Writing/i }).click();
+    await page
+      .getByRole('link', { name: /Open Projects/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'No projects yet' })).toBeVisible();
+
+    await page
+      .locator('[data-slot="empty"]')
+      .getByRole('button', { name: 'Create project' })
+      .click();
+    await page.getByLabel('Project name').fill('Warmup Flow Paper');
+    await page.getByRole('dialog').getByRole('button', { name: 'Create project' }).click();
+
     await expect(page).toHaveURL(/\/editor$/);
     await expect(page.getByRole('combobox', { name: 'Active project' })).toBeVisible();
 

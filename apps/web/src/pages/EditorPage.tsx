@@ -1,4 +1,3 @@
-import { ArrowLeft, Desktop, SpinnerGap } from '@phosphor-icons/react';
 import {
   type CacheStats,
   type CompileResult,
@@ -8,6 +7,7 @@ import {
   type TexEngine,
 } from '@texys/compiler-core';
 import { WasmCompilerAdapter } from '@texys/engine-wasm';
+import { ArrowLeft, LoaderCircle, Monitor, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrandWordmark } from '@/components/BrandWordmark';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { pluralize } from '@/lib/pluralize';
 import { AssetPreview } from '../components/AssetPreview';
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer';
 import { EditorCommandPalette } from '../components/EditorCommandPalette';
@@ -100,6 +101,25 @@ const BINARY_UPLOAD_EXTENSIONS = new Set([
 const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
 
 const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'texys-sidebar-collapsed';
+
+function readSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeSidebarCollapsed(collapsed: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
+  } catch {
+    // Storage may be disabled in private/sandboxed browsing modes.
+  }
+}
 
 function readLastProjectId(): string | null {
   if (typeof window === 'undefined') return null;
@@ -268,6 +288,7 @@ function EditorWorkspace({
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
 
@@ -282,6 +303,11 @@ function EditorWorkspace({
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [isWorkspaceResizing, setIsWorkspaceResizing] = useState(false);
+  const showSidebarButtonRef = useRef<HTMLButtonElement | null>(null);
+  const hideSidebarButtonRef = useRef<HTMLButtonElement | null>(null);
+  const pendingSidebarFocusRef = useRef<'show' | 'hide' | null>(null);
   const [highlightTarget, setHighlightTarget] = useState<SyncTexHighlightTarget | null>(null);
   const cursorLineRef = useRef(1);
   const [jumpTarget, setJumpTarget] = useState<EditorJumpTarget | undefined>(undefined);
@@ -304,6 +330,51 @@ function EditorWorkspace({
 
   activeProjectRef.current = activeProject;
   githubConfigRef.current = githubConfig;
+
+  useEffect(() => {
+    writeSidebarCollapsed(sidebarCollapsed);
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const target = pendingSidebarFocusRef.current;
+    if (!target) return;
+    pendingSidebarFocusRef.current = null;
+    if (target === 'show' && sidebarCollapsed) {
+      showSidebarButtonRef.current?.focus();
+    } else if (target === 'hide' && !sidebarCollapsed) {
+      hideSidebarButtonRef.current?.focus();
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.isComposing || event.repeat) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'b'
+      ) {
+        if (document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+          return;
+        }
+        event.preventDefault();
+        setSidebarCollapsed((prev) => {
+          const next = !prev;
+          const activeEl = document.activeElement;
+          if (next && activeEl?.closest('aside[aria-label="Project files"]')) {
+            pendingSidebarFocusRef.current = 'show';
+          } else if (!next && activeEl === showSidebarButtonRef.current) {
+            pendingSidebarFocusRef.current = 'hide';
+          }
+          return next;
+        });
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const hasPendingWrites = useCallback((projectId: string): boolean => {
     const prefix = `${projectId}:`;
@@ -448,10 +519,16 @@ function EditorWorkspace({
         await refreshAfterSync(summary);
         if (syncEngineRef.current !== engine) return;
         if (summary.errors.length > 0) {
-          showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+          const errorCount = summary.errors.length;
+          showToast({
+            message: `${errorCount} sync ${pluralize(errorCount, 'error', 'errors')}. Open WebDAV sync settings to check your connection.`,
+            variant: 'error',
+          });
         } else {
           const conflictText =
-            summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+            summary.conflictCount > 0
+              ? `, ${summary.conflictCount} ${pluralize(summary.conflictCount, 'conflict', 'conflicts')}`
+              : '';
           showToast({
             message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
             variant: 'success',
@@ -459,8 +536,10 @@ function EditorWorkspace({
         }
       } catch (err) {
         if (syncEngineRef.current !== engine) return;
+        const detail = err instanceof Error ? err.message : String(err);
+        const separator = detail.endsWith('.') ? ' ' : '. ';
         showToast({
-          message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
+          message: `Sync failed: ${detail}${separator}Open WebDAV sync settings to check your connection.`,
           variant: 'error',
         });
       } finally {
@@ -957,7 +1036,7 @@ function EditorWorkspace({
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current;
-    if (!store) return;
+    if (!store || loadAttempt < 0) return;
 
     void (async () => {
       try {
@@ -1005,7 +1084,7 @@ function EditorWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [applyLoadedProject, initialProjectId]);
+  }, [applyLoadedProject, initialProjectId, loadAttempt]);
 
   const updateProjectMeta = useCallback(
     async (
@@ -1123,7 +1202,7 @@ function EditorWorkspace({
         showToast(
           bindingDeleteFailed
             ? {
-                message: `Deleted "${deleted.name}", but failed to remove its local GitHub binding metadata.`,
+                message: `Deleted "${deleted.name}", but could not clear its saved GitHub link.`,
                 variant: 'warning',
               }
             : { message: `Deleted "${deleted.name}".`, variant: 'info' },
@@ -1530,7 +1609,7 @@ function EditorWorkspace({
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
         showToast({
-          message: `Uploaded ${items.length} file${items.length === 1 ? '' : 's'}.`,
+          message: `Uploaded ${items.length} ${pluralize(items.length, 'file', 'files')}.`,
           variant: 'success',
         });
       } catch (err) {
@@ -1593,7 +1672,7 @@ function EditorWorkspace({
   const handleSyncTexForward = useCallback(
     (file: string, line: number) => {
       if (!syncTexDoc) {
-        showToast({ message: 'Compile the document first to enable SyncTeX.', variant: 'info' });
+        showToast({ message: 'Compile once first to jump to the PDF.', variant: 'info' });
         return;
       }
       const box = syncTexForward(syncTexDoc, normalizeProjectPath(file), line);
@@ -1617,8 +1696,7 @@ function EditorWorkspace({
         await adapter.clearCache(scope);
         await refreshCacheStats();
         showToast({
-          message:
-            scope === 'formats' ? 'Cleared .fmt format cache.' : 'Cleared all engine caches.',
+          message: scope === 'formats' ? 'Preamble cache reset.' : 'All saved data cleared.',
           variant: 'success',
         });
       } catch (err) {
@@ -1667,12 +1745,32 @@ function EditorWorkspace({
               <EmptyHeader>
                 <BrandWordmark variant="navbar" />
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
-                  <h1>Could not open workspace</h1>
+                  <h1>Could not open editor</h1>
                 </EmptyTitle>
                 <EmptyDescription>{loadError}</EmptyDescription>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Allow browser storage and free some space, then retry.
+                </p>
               </EmptyHeader>
-              <EmptyContent>
-                <Button type="button" size="lg" onClick={onNavigateHome}>
+              <EmptyContent className="sm:flex-row sm:justify-center">
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={() => {
+                    setLoadError(null);
+                    setLoadAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  <RotateCw data-icon="inline-start" aria-hidden="true" />
+                  <span>Retry</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={onNavigateHome}
+                  className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                >
                   <ArrowLeft data-icon="inline-start" aria-hidden="true" />
                   <span>Back to Home</span>
                 </Button>
@@ -1693,8 +1791,12 @@ function EditorWorkspace({
       >
         <BrandWordmark variant="navbar" className="text-lg" />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <SpinnerGap size={15} className="animate-spin text-ring" aria-hidden="true" />
-          <span>Loading local projects...</span>
+          <LoaderCircle
+            size={15}
+            className="animate-spin text-accent-foreground"
+            aria-hidden="true"
+          />
+          <span>Loading local projects…</span>
         </div>
       </main>
     );
@@ -1702,9 +1804,19 @@ function EditorWorkspace({
 
   const centerPane = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <h1 className="sr-only">{activeProject.meta.name}, TeXys editor</h1>
       {activePath && activeEntry?.isBinary && activeEntry.content instanceof Uint8Array ? (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <AssetPreview path={activePath} content={activeEntry.content} />
+          <AssetPreview
+            path={activePath}
+            content={activeEntry.content}
+            sidebarCollapsed={sidebarCollapsed}
+            onShowSidebar={() => {
+              pendingSidebarFocusRef.current = 'hide';
+              setSidebarCollapsed(false);
+            }}
+            showSidebarButtonRef={showSidebarButtonRef}
+          />
         </div>
       ) : (
         <EditorPane
@@ -1723,6 +1835,12 @@ function EditorWorkspace({
           onCursorLineChange={(line) => {
             cursorLineRef.current = line;
           }}
+          sidebarCollapsed={sidebarCollapsed}
+          onShowSidebar={() => {
+            pendingSidebarFocusRef.current = 'hide';
+            setSidebarCollapsed(false);
+          }}
+          showSidebarButtonRef={showSidebarButtonRef}
         />
       )}
 
@@ -1780,6 +1898,8 @@ function EditorWorkspace({
       />
 
       <SplitWorkspace
+        leftCollapsed={sidebarCollapsed}
+        onResizingChange={setIsWorkspaceResizing}
         leftPane={
           <FileTree
             key={activeProject.meta.id}
@@ -1795,6 +1915,11 @@ function EditorWorkspace({
             onSetMainFile={(mainFile) => {
               void updateProjectMeta((meta) => ({ ...meta, mainFile }), { forceCompile: true });
             }}
+            onCollapseSidebar={() => {
+              pendingSidebarFocusRef.current = 'show';
+              setSidebarCollapsed(true);
+            }}
+            hideSidebarButtonRef={hideSidebarButtonRef}
           />
         }
         centerPane={centerPane}
@@ -1804,8 +1929,10 @@ function EditorWorkspace({
             syncTexDoc={syncTexDoc}
             highlightTarget={highlightTarget}
             isCompiling={isCompiling}
+            isResizing={isWorkspaceResizing}
             onInverseJump={jumpToSource}
             onDownloadPdf={handleDownloadPdf}
+            onRetryCompile={() => handleCompile(false)}
           />
         }
       />
@@ -1868,13 +1995,14 @@ function EditorWorkspace({
         onOpenGitHub={() => setGithubDialogOpen(true)}
         onOpenSync={() => setSyncDialogOpen(true)}
         onToggleDiagnostics={() => setDrawerOpen((open) => !open)}
+        onToggleSidebar={() => setSidebarCollapsed((prev) => !prev)}
         onToggleTheme={onToggleTheme}
         onNavigate={(path) => {
           if (path === '/') onNavigateHome();
           else if (path === '/projects') {
             if (onOpenProjects) onOpenProjects();
             else navigate('/projects');
-          } else navigate('/guide');
+          } else navigate('/docs');
         }}
       />
     </div>
@@ -1907,16 +2035,16 @@ export function EditorPage(props: EditorPageProps) {
               <EmptyHeader>
                 <EmptyMedia
                   variant="icon"
-                  className="size-12 rounded-2xl border border-border-subtle bg-primary text-ring"
+                  className="size-12 rounded-2xl border border-border-subtle bg-primary text-accent-foreground"
                 >
-                  <Desktop weight="duotone" className="size-6" aria-hidden="true" />
+                  <Monitor className="size-6" aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
-                  <h1>Desktop viewport recommended</h1>
+                  <h1>Use a wider screen</h1>
                 </EmptyTitle>
                 <EmptyDescription>
-                  The three-pane TeXys LaTeX IDE (file tree, CodeMirror editor, and live PDF
-                  preview) is designed for screens at least 1024 px wide.
+                  TeXys shows your files, code, and PDF side by side. It works best on screens 1024
+                  px wide or larger.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="sm:flex-row sm:justify-center">

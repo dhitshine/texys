@@ -13,8 +13,35 @@ import userEvent from '@testing-library/user-event';
 import type { Diagnostic } from '@texys/compiler-core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { EditorPane } from '../src/components/EditorPane';
+import { countLatexWords, extractLatexOutline } from '../src/components/latex-outline';
 
 beforeAll(() => {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    value: {
+      get length() {
+        return store.size;
+      },
+      clear() {
+        store.clear();
+      },
+      getItem(key: string) {
+        return store.has(key) ? (store.get(key) ?? null) : null;
+      },
+      key(index: number) {
+        return Array.from(store.keys())[index] ?? null;
+      },
+      removeItem(key: string) {
+        store.delete(key);
+      },
+      setItem(key: string, value: string) {
+        store.set(key, String(value));
+      },
+    },
+    configurable: true,
+    writable: true,
+  });
+
   // jsdom lacks layout methods CodeMirror 6 calls during measurement/scrolling
   if (!Range.prototype.getClientRects) {
     Range.prototype.getClientRects = () =>
@@ -41,6 +68,8 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.removeItem('texys-editor-font-size');
+  window.localStorage.removeItem('texys-editor-word-wrap');
 });
 
 function getEditorView(container: HTMLElement): EditorView {
@@ -264,7 +293,7 @@ describe('EditorPane', () => {
     expect(getEditorView(container).state.doc.toString()).toBe(original);
 
     rerender(<EditorPane {...props} openTabs={[]} activePath={null} content="" />);
-    expect(screen.getByText(/select or open a file/i)).toBeInTheDocument();
+    expect(screen.getByText('Pick a file on the left to start writing.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /jump to pdf/i })).toBeDisabled();
   });
 
@@ -615,5 +644,227 @@ describe('EditorPane', () => {
       />,
     );
     expect(onCursorLineChange).toHaveBeenLastCalledWith(1);
+  });
+
+  it('renders h-10 tab header, min-h-8 status bar with live cursor, word count, Wrap persistence, and font size readout', async () => {
+    const user = userEvent.setup();
+    const content = '% comment\n\\section{Intro}\nHello world today\n';
+    const { container, props } = renderEditor({ content });
+
+    const tablist = screen.getByRole('tablist', { name: 'Open files' });
+    const headerBar = tablist.parentElement;
+    expect(headerBar).toHaveClass('h-10');
+
+    const statusBar = screen.getByRole('region', { name: 'Editor status bar' });
+    expect(statusBar).toHaveClass('min-h-8', 'flex-wrap');
+
+    const cursorPos = screen.getByTestId('editor-cursor-pos');
+    expect(statusBar).toContainElement(cursorPos);
+    expect(cursorPos).toHaveTextContent('Ln 1, Col 1');
+
+    const fontReadout = screen.getByTestId('editor-font-size');
+    expect(statusBar).toContainElement(fontReadout);
+    expect(fontReadout).toHaveClass('h-6');
+    expect(screen.getByRole('button', { name: 'Zoom out editor' })).toHaveClass('h-6', 'w-6');
+    expect(screen.getByRole('button', { name: 'Zoom in editor' })).toHaveClass('h-6', 'w-6');
+
+    expect(statusBar).toHaveTextContent('4 words');
+
+    const view = getEditorView(container);
+    act(() => {
+      const line3 = view.state.doc.line(3);
+      view.dispatch({ selection: { anchor: line3.from + 6 } });
+    });
+    expect(cursorPos).toHaveTextContent('Ln 3, Col 7');
+
+    const wrapBtn = screen.getByRole('button', { name: 'Wrap' });
+    expect(statusBar).toContainElement(wrapBtn);
+    expect(wrapBtn).toHaveClass('h-6');
+    expect(wrapBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('.cm-lineWrapping')).not.toBeNull();
+
+    await user.click(wrapBtn);
+    expect(wrapBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('texys-editor-word-wrap')).toBe('false');
+    expect(container.querySelector('.cm-lineWrapping')).toBeNull();
+
+    // Inactive tab close button meets 24x24 target size and dims on fine pointers
+    const closeInactive = screen.getByRole('button', { name: 'Close chapters/method.tex' });
+    expect(closeInactive).toHaveClass('h-6', 'w-6');
+    expect(closeInactive.className).toContain('[@media(hover:hover)_and_(pointer:fine)]:opacity-0');
+    expect(closeInactive.className).toContain(
+      '[@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100',
+    );
+
+    const closeActive = screen.getByRole('button', { name: 'Close main.tex' });
+    expect(closeActive.className).not.toContain(
+      '[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
+    );
+
+    // Remounting honors persisted false word wrap preference and updates word count
+    cleanup();
+    const { container: remounted, rerender: rerenderRemounted } = renderEditor({
+      ...props,
+      content: 'One two three\n',
+    });
+    expect(screen.getByRole('button', { name: 'Wrap' })).toHaveAttribute('aria-pressed', 'false');
+    expect(remounted.querySelector('.cm-lineWrapping')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent('3 words');
+
+    rerenderRemounted(<EditorPane {...props} content="Alpha beta\n" />);
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent('2 words');
+
+    rerenderRemounted(<EditorPane {...props} content="Solo\n" />);
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent('1 word');
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).not.toHaveTextContent(
+      '1 words',
+    );
+
+    rerenderRemounted(<EditorPane {...props} content={`${'word '.repeat(1200)}\n`} />);
+    expect(screen.getByRole('region', { name: 'Editor status bar' })).toHaveTextContent(
+      `${new Intl.NumberFormat().format(1200)} words`,
+    );
+  });
+
+  it('lists document headings in Outline menu and jumps cursor to selected line', async () => {
+    const user = userEvent.setup();
+    const doc = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\section{Introduction}',
+      'Body text.',
+      '\\subsection*[Short]{Details}',
+      'More text.',
+      '\\end{document}',
+    ].join('\n');
+
+    const { container, props, rerender } = renderEditor({ content: doc });
+    const view = getEditorView(container);
+
+    await user.click(screen.getByRole('button', { name: /outline/i }));
+    const detailsItem = await screen.findByRole('menuitem', { name: /details/i });
+    expect(screen.getByRole('menuitem', { name: /introduction/i })).toBeInTheDocument();
+    expect(detailsItem.closest('[data-slot="dropdown-menu-content"]')).toHaveClass(
+      'overscroll-contain',
+    );
+    expect(detailsItem).toHaveClass('pe-2.5');
+    expect(detailsItem.style.paddingInlineStart).toBe('40px');
+    expect(detailsItem.querySelector('span[title="Details"]')).not.toBeNull();
+
+    await user.click(detailsItem);
+    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(5);
+    expect(screen.getByTestId('editor-cursor-pos')).toHaveTextContent('Ln 5, Col 1');
+    await vi.waitFor(() => {
+      expect(view.contentDOM).toHaveFocus();
+    });
+
+    // Pressing Escape restores focus to the Outline trigger instead of hijacking to the editor
+    const outlineTrigger = screen.getByRole('button', { name: /outline/i });
+    await user.click(outlineTrigger);
+    expect(await screen.findByRole('menuitem', { name: /introduction/i })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await vi.waitFor(() => {
+      expect(outlineTrigger).toHaveFocus();
+    });
+
+    rerender(<EditorPane {...props} content="Plain text without headings.\n" />);
+    await user.click(screen.getByRole('button', { name: /outline/i }));
+    expect(await screen.findByText(/no headings/i)).toBeInTheDocument();
+  }, 15_000);
+
+  it('renders Show file tree button only when sidebarCollapsed is true and invokes onShowSidebar', async () => {
+    const user = userEvent.setup();
+    const onShowSidebar = vi.fn();
+    const { props, rerender } = renderEditor({
+      sidebarCollapsed: false,
+      onShowSidebar,
+    });
+
+    expect(screen.queryByRole('button', { name: 'Show file tree' })).not.toBeInTheDocument();
+
+    rerender(<EditorPane {...props} sidebarCollapsed={true} onShowSidebar={onShowSidebar} />);
+    const showBtn = screen.getByRole('button', { name: 'Show file tree' });
+    await user.click(showBtn);
+    expect(onShowSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses editor active-line and selection tokens and 1.65 scroller line-height in CodeMirror theme', () => {
+    renderEditor();
+
+    const styleRules: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        for (const rule of Array.from(sheet.cssRules)) {
+          styleRules.push(rule.cssText);
+        }
+      } catch {
+        // Ignore inaccessible stylesheets
+      }
+    }
+    const combined = styleRules.join('\n');
+    expect(combined).toMatch(
+      /\.cm-activeLine\s*\{[^}]*background-color:\s*var\(--color-editor-active-line\)/i,
+    );
+    expect(combined).toMatch(
+      /\.cm-activeLineGutter\s*\{[^}]*background-color:\s*var\(--color-editor-active-line\)/i,
+    );
+    expect(combined).toMatch(
+      /\.cm-selectionBackground[^}]*background-color:\s*var\(--color-editor-selection\)/i,
+    );
+    expect(combined).toMatch(/\.cm-scroller\s*\{[^}]*line-height:\s*1\.65/i);
+  });
+});
+
+describe('latex-outline', () => {
+  it('extracts LaTeX heading hierarchy, strips * and [short], ignores % comments, and uses 1-based lines', () => {
+    const source = [
+      '\\part{Foundations}',
+      '% \\section{Commented Out}',
+      '\\chapter*{Preface}',
+      '\\section[Intro]{Introduction} % trailing comment',
+      '\\sectionmark{Ignored Macro}',
+      '\\subsection{100\\% Coverage}',
+      '\\subsubsection*[Deep]{Deep Dive}',
+    ].join('\n');
+
+    expect(extractLatexOutline(source)).toEqual([
+      { level: 0, command: 'part', title: 'Foundations', line: 1 },
+      { level: 1, command: 'chapter', title: 'Preface', line: 3 },
+      { level: 2, command: 'section', title: 'Introduction', line: 4 },
+      { level: 3, command: 'subsection', title: '100\\% Coverage', line: 6 },
+      { level: 4, command: 'subsubsection', title: 'Deep Dive', line: 7 },
+    ]);
+  });
+
+  it('scans balanced nested braces and escaped braces in heading titles', () => {
+    const source = [
+      '\\section{Results for \\emph{TeXys}}',
+      '\\subsection{Bounds on $O(n^{2})$}',
+      '\\subsubsection{Set \\{a, b\\} and \\textbf{\\textit{deep}}}',
+      '\\section{Unclosed heading',
+    ].join('\n');
+
+    expect(extractLatexOutline(source)).toEqual([
+      { level: 2, command: 'section', title: 'Results for \\emph{TeXys}', line: 1 },
+      { level: 3, command: 'subsection', title: 'Bounds on $O(n^{2})$', line: 2 },
+      {
+        level: 4,
+        command: 'subsubsection',
+        title: 'Set \\{a, b\\} and \\textbf{\\textit{deep}}',
+        line: 3,
+      },
+    ]);
+  });
+
+  it('counts words after stripping % comments and LaTeX command names', () => {
+    const source = [
+      '% this whole line is ignored',
+      '\\section{Hello world}',
+      'This uses \\cite{knuth} and \\textbf{bold} text. % ignored tail',
+    ].join('\n');
+
+    expect(countLatexWords(source)).toBe(8);
+    expect(countLatexWords('% only comment\n\\maketitle\n{}')).toBe(0);
+    expect(countLatexWords('Value is 100\\% sure')).toBe(4);
   });
 });

@@ -206,7 +206,7 @@ function extractErrorMessage(rawText: string, fallback: string): string {
         }
       }
     }
-    return parts.length > 0 ? parts.join(' — ') : fallback;
+    return parts.length > 0 ? parts.join('. ') : fallback;
   } catch {
     return trimmed;
   }

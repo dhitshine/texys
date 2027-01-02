@@ -301,7 +301,7 @@ describe('github-config', () => {
       formatGitHubErrorMessage(
         new GitHubApiError('Bad credentials', { status: 401, code: 'unauthorized' }),
       ),
-    ).toMatch(/401.*PAT.*GitHub Connection/i);
+    ).toMatch(/rejected your token.*GitHub account/i);
 
     const resetAt = Date.UTC(2026, 11, 29, 15, 30, 0);
     const rateLimitedWithReset = formatGitHubErrorMessage(
@@ -333,7 +333,7 @@ describe('github-config', () => {
           code: 'non_fast_forward',
         }),
       ),
-    ).toMatch(/Pull first/i);
+    ).toMatch(/Pull before you push/i);
 
     expect(
       formatGitHubErrorMessage(

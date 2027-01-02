@@ -1,14 +1,14 @@
 import {
-  ArrowSquareOut,
-  ArrowsClockwise,
-  CloudArrowUp,
+  CircleAlert,
+  CloudUpload,
+  ExternalLink,
   GitBranch,
-  Key,
-  MagnifyingGlass,
-  SpinnerGap,
-  WarningCircle,
+  KeyRound,
+  LoaderCircle,
+  RefreshCw,
+  Search,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { pluralizeCount } from '@/lib/pluralize';
 import { MANAGE_PAT_REPOS_URL } from '../config/links';
 import {
   formatGitHubErrorMessage,
@@ -464,11 +465,11 @@ export function ImportGitHubDialog({
       setSkippedWarnings(warned);
       setStatus(
         result?.binding.lastCommitSha === null
-          ? 'Initialized starter project from empty repository — open it and Push to create the first commit.'
+          ? 'Created starter project for the empty repository. Open it and push to make the first commit.'
           : createIfMissingBasePath && result?.binding.basePath
-            ? `Initialized starter project in "${result.binding.basePath}" — open it and Push to create the folder on GitHub.`
+            ? `Created starter project in "${result.binding.basePath}". Open it and push to create the folder on GitHub.`
             : warned.length > 0
-              ? `Imported with ${warned.length} skipped file${warned.length === 1 ? '' : 's'}.`
+              ? `Imported with ${pluralizeCount(warned.length, 'skipped file', 'skipped files')}.`
               : 'Repository imported.',
       );
     } catch (error) {
@@ -498,7 +499,7 @@ export function ImportGitHubDialog({
         aria-modal="true"
         showCloseButton={false}
         initialFocus={urlInputRef}
-        className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg"
+        className="max-h-[90dvh] gap-4 overflow-y-auto overscroll-contain sm:max-w-lg"
       >
         <DialogHeader className="flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -540,8 +541,8 @@ export function ImportGitHubDialog({
               Import repository
             </TabsTrigger>
             <TabsTrigger value="connection" className="flex-none text-xs">
-              <Key className="size-3.5" aria-hidden="true" />
-              GitHub Connection
+              <KeyRound className="size-3.5" aria-hidden="true" />
+              GitHub account
             </TabsTrigger>
           </TabsList>
 
@@ -558,10 +559,7 @@ export function ImportGitHubDialog({
             {!connection && (
               <Alert role="note" className="border-border-subtle bg-primary py-2.5">
                 <AlertDescription className="flex items-start justify-between gap-3 text-xs leading-relaxed text-muted-foreground">
-                  <span>
-                    Public read-only mode. Connect a GitHub PAT to import private repositories or
-                    push changes later.
-                  </span>
+                  <span>Read-only mode. Add a token to open private repos or push changes.</span>
                   <Button
                     type="button"
                     variant="link"
@@ -586,7 +584,7 @@ export function ImportGitHubDialog({
                 className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
               >
                 <span>Create new repo on GitHub</span>
-                <ArrowSquareOut className="size-3" aria-hidden="true" />
+                <ExternalLink className="size-3" aria-hidden="true" />
               </a>
             </div>
 
@@ -603,7 +601,7 @@ export function ImportGitHubDialog({
                   value={urlInput}
                   onChange={(event) => handleUrlChange(event.target.value)}
                   disabled={importing}
-                  className="h-8 font-mono text-xs"
+                  className="h-8 font-mono text-base sm:text-xs"
                 />
               </Field>
 
@@ -621,7 +619,7 @@ export function ImportGitHubDialog({
                       onClick={handleRefreshRepos}
                       disabled={loadingRepos || importing}
                     >
-                      <ArrowsClockwise
+                      <RefreshCw
                         className={loadingRepos ? 'animate-spin' : undefined}
                         aria-hidden="true"
                       />
@@ -629,17 +627,17 @@ export function ImportGitHubDialog({
                   </div>
                   <InputGroup className="h-8">
                     <InputGroupAddon>
-                      <MagnifyingGlass aria-hidden="true" />
+                      <Search aria-hidden="true" />
                     </InputGroupAddon>
                     <InputGroupInput
                       id={searchId}
                       type="search"
                       aria-label="Search repositories"
-                      placeholder="Filter repositories..."
+                      placeholder="Filter repositories…"
                       value={repoQuery}
                       onChange={(event) => setRepoQuery(event.target.value)}
                       disabled={importing}
-                      className="text-xs"
+                      className="text-base sm:text-xs"
                     />
                   </InputGroup>
                   {reposError && (
@@ -652,12 +650,12 @@ export function ImportGitHubDialog({
                   {loadingRepos ? (
                     <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
                       <Spinner className="size-3.5" />
-                      <span>Loading repositories...</span>
+                      <span>Loading repositories…</span>
                     </div>
                   ) : filteredRepos.length === 0 ? (
                     <p className="py-1 text-xs text-muted-foreground">No matching repositories.</p>
                   ) : (
-                    <ul className="max-h-32 overflow-y-auto rounded-lg border border-border-subtle bg-background">
+                    <ul className="max-h-32 overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-background">
                       {filteredRepos.map((item) => {
                         const selected =
                           item.owner.toLowerCase() === owner.toLowerCase() &&
@@ -705,7 +703,7 @@ export function ImportGitHubDialog({
                       setOwner(event.target.value);
                     }}
                     disabled={importing}
-                    className="h-8 font-mono text-xs"
+                    className="h-8 font-mono text-base sm:text-xs"
                   />
                 </Field>
                 <Field className="gap-1.5">
@@ -722,7 +720,7 @@ export function ImportGitHubDialog({
                       setRepo(event.target.value);
                     }}
                     disabled={importing}
-                    className="h-8 font-mono text-xs"
+                    className="h-8 font-mono text-base sm:text-xs"
                   />
                 </Field>
               </div>
@@ -746,7 +744,7 @@ export function ImportGitHubDialog({
                       }}
                       disabled={loadingBranches || importing || !owner.trim() || !repo.trim()}
                     >
-                      <ArrowsClockwise
+                      <RefreshCw
                         className={loadingBranches ? 'animate-spin' : undefined}
                         aria-hidden="true"
                       />
@@ -788,7 +786,7 @@ export function ImportGitHubDialog({
                         setBranch(event.target.value);
                       }}
                       disabled={importing}
-                      className="h-8 font-mono text-xs"
+                      className="h-8 font-mono text-base sm:text-xs"
                     />
                   )}
                 </Field>
@@ -798,12 +796,12 @@ export function ImportGitHubDialog({
                     htmlFor={basePathId}
                     className="flex h-6 items-center text-xs font-medium"
                   >
-                    Base Path
+                    Subfolder
                   </FieldLabel>
                   <Input
                     id={basePathId}
                     type="text"
-                    placeholder="Optional subfolder (e.g. paper)"
+                    placeholder="paper"
                     value={basePath}
                     onChange={(event) => {
                       activeRawTreeTailRef.current = null;
@@ -811,8 +809,11 @@ export function ImportGitHubDialog({
                       setMissingBasePath(null);
                     }}
                     disabled={importing}
-                    className="h-8 font-mono text-xs"
+                    className="h-8 font-mono text-base sm:text-xs"
                   />
+                  <FieldDescription className="text-[11px]">
+                    Optional folder inside the repo.
+                  </FieldDescription>
                 </Field>
               </div>
 
@@ -823,12 +824,15 @@ export function ImportGitHubDialog({
                 <Input
                   id={projectNameId}
                   type="text"
-                  placeholder="Defaults to repository or Base Path name"
+                  placeholder="icml-2026"
                   value={projectName}
                   onChange={(event) => setProjectName(event.target.value)}
                   disabled={importing}
-                  className="h-8 text-xs"
+                  className="h-8 text-base sm:text-xs"
                 />
+                <FieldDescription className="text-[11px]">
+                  Defaults to the repository or Base Path name.
+                </FieldDescription>
               </Field>
             </FieldGroup>
 
@@ -869,7 +873,7 @@ export function ImportGitHubDialog({
                         className="inline-flex items-center gap-1 font-medium text-accent-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span>Manage PAT repositories on GitHub</span>
-                        <ArrowSquareOut className="size-3" aria-hidden="true" />
+                        <ExternalLink className="size-3" aria-hidden="true" />
                       </a>
                       .
                     </span>
@@ -883,11 +887,16 @@ export function ImportGitHubDialog({
                 role="status"
                 className="border-warning-foreground/30 bg-primary py-2.5 text-warning-foreground"
               >
-                <WarningCircle weight="fill" aria-hidden="true" />
+                <CircleAlert aria-hidden="true" />
                 <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                   <p className="font-medium">
-                    Skipped {skippedWarnings.length} file{skippedWarnings.length === 1 ? '' : 's'}{' '}
-                    (LFS pointer or &gt; 10 MB):
+                    Skipped{' '}
+                    {pluralizeCount(
+                      skippedWarnings.length,
+                      'large or externally linked file',
+                      'large or externally linked files',
+                    )}
+                    :
                   </p>
                   <ul className="flex list-inside list-disc flex-col gap-0.5 font-mono text-[11px]">
                     {skippedWarnings.map((entry) => (
@@ -900,11 +909,17 @@ export function ImportGitHubDialog({
               </Alert>
             )}
 
-            {status && skippedWarnings.length === 0 && (
-              <p role="status" className="text-xs font-medium text-foreground">
-                {status}
-              </p>
-            )}
+            <p
+              role="status"
+              aria-live="polite"
+              className={
+                status && skippedWarnings.length === 0
+                  ? 'text-xs font-medium text-foreground'
+                  : 'sr-only'
+              }
+            >
+              {skippedWarnings.length === 0 ? (status ?? '') : ''}
+            </p>
 
             <DialogFooter className="pt-1">
               <Button
@@ -926,15 +941,15 @@ export function ImportGitHubDialog({
                 disabled={importing}
               >
                 {importing ? (
-                  <SpinnerGap
+                  <LoaderCircle
                     className="animate-spin"
                     aria-hidden="true"
                     data-icon="inline-start"
                   />
                 ) : (
-                  <CloudArrowUp aria-hidden="true" data-icon="inline-start" />
+                  <CloudUpload aria-hidden="true" data-icon="inline-start" />
                 )}
-                {importing ? 'Importing...' : 'Import repository'}
+                {importing ? 'Importing…' : 'Import repository'}
               </Button>
             </DialogFooter>
           </TabsContent>

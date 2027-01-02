@@ -127,7 +127,7 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props } = renderToolbar();
 
-    const mainTrigger = screen.getByRole('combobox', { name: 'Main TeX file' });
+    const mainTrigger = screen.getByRole('combobox', { name: 'Main file' });
     expect(mainTrigger).toHaveTextContent('main.tex');
 
     await user.click(mainTrigger);
@@ -163,7 +163,7 @@ describe('Toolbar', () => {
     const pill = statusNodes[0];
     expect(pill.tagName).toBe('SPAN');
     expect(pill).toHaveAttribute('aria-atomic', 'true');
-    expect(pill).toHaveTextContent('Compiled in 180 ms using cached format');
+    expect(pill).toHaveTextContent('Built in 180 ms');
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
 
     rerender(
@@ -173,7 +173,7 @@ describe('Toolbar', () => {
         compileStats={createStats({ totalMs: 42, pdfCacheHit: true, formatCache: 'hit-ram' })}
       />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Up to date (42 ms)');
+    expect(screen.getByRole('status')).toHaveTextContent('Up to date');
 
     rerender(
       <Toolbar
@@ -182,7 +182,7 @@ describe('Toolbar', () => {
         compileStats={createStats({ totalMs: 640, formatCache: 'miss-warming' })}
       />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Compiled in 640 ms (format warmed)');
+    expect(screen.getByRole('status')).toHaveTextContent('Built in 640 ms, setup saved');
 
     rerender(
       <Toolbar
@@ -213,7 +213,7 @@ describe('Toolbar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Warming format...');
   });
 
-  it('supports Compile and Force Full Rebuild menu action when idle', async () => {
+  it('supports Compile and Force full rebuild menu action when idle', async () => {
     const user = userEvent.setup();
     const { props } = renderToolbar({ compileStatus: 'ready' });
 
@@ -222,7 +222,7 @@ describe('Toolbar', () => {
 
     await user.click(screen.getByRole('button', { name: 'More compile options' }));
     const menu = await screen.findByRole('menu');
-    await user.click(within(menu).getByRole('menuitem', { name: 'Force Full Rebuild' }));
+    await user.click(within(menu).getByRole('menuitem', { name: 'Force full rebuild' }));
     expect(props.onCompile).toHaveBeenCalledWith(true);
   });
 
@@ -230,7 +230,7 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props, rerender } = renderToolbar({ theme: 'dark' });
 
-    const autoSwitch = screen.getByRole('switch', { name: 'Auto-compile' });
+    const autoSwitch = screen.getByRole('switch', { name: 'Compile automatically' });
     expect(autoSwitch).toHaveAttribute('aria-checked', 'true');
     await user.click(autoSwitch);
     expect(props.onAutoCompileChange).toHaveBeenCalledWith(false);
@@ -254,7 +254,7 @@ describe('Toolbar', () => {
     expect(props.onSelectProject).toHaveBeenCalledWith('proj-2');
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'New project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Create project' }));
     expect(props.onCreateProject).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
@@ -305,10 +305,12 @@ describe('Toolbar', () => {
     const describedBy = dialog.getAttribute('aria-describedby');
     expect(labelledBy).toBeTruthy();
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(labelledBy as string)).toHaveTextContent(/Delete project/i);
+    expect(document.getElementById(labelledBy as string)).toHaveTextContent(
+      /Delete "Quantum Notes"\?/i,
+    );
     expect(document.getElementById(describedBy as string)).toHaveTextContent('Quantum Notes');
     expect(document.getElementById(describedBy as string)).toHaveTextContent(
-      /permanently removed/i,
+      /permanently deletes/i,
     );
 
     const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
@@ -408,12 +410,12 @@ describe('Toolbar', () => {
       },
     });
 
-    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    const syncBtn = screen.getByRole('button', { name: 'WebDAV sync' });
     expect(syncBtn).not.toHaveAttribute('title');
     await user.hover(syncBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Cloud sync: synced',
+        'WebDAV sync, synced',
       );
     });
     await user.unhover(syncBtn);
@@ -421,10 +423,10 @@ describe('Toolbar', () => {
     expect(onOpenSync).toHaveBeenCalledTimes(1);
 
     rerender(<Toolbar {...props} onOpenSync={undefined} />);
-    expect(screen.queryByRole('button', { name: 'Cloud sync' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'WebDAV sync' })).not.toBeInTheDocument();
   });
 
-  it('renders All projects dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
+  it('renders Project dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
     const user = userEvent.setup();
     const onOpenProjects = vi.fn();
     renderToolbar({
@@ -439,17 +441,17 @@ describe('Toolbar', () => {
       },
     });
 
-    const projectsBtn = screen.getByRole('button', { name: 'All projects' });
+    const projectsBtn = screen.getByRole('button', { name: 'Project dashboard' });
     expect(projectsBtn).not.toHaveAttribute('title');
     await user.click(projectsBtn);
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
 
-    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    const syncBtn = screen.getByRole('button', { name: 'WebDAV sync' });
     expect(syncBtn).not.toHaveAttribute('title');
     await user.hover(syncBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Cloud sync (alice): synced',
+        'WebDAV sync for alice, synced',
       );
     });
   });
@@ -483,7 +485,7 @@ describe('Toolbar', () => {
     await user.hover(repoBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Connect to GitHub',
+        'Link GitHub repo',
       );
     });
     await user.unhover(repoBtn);
@@ -739,6 +741,116 @@ describe('SplitWorkspace', () => {
     fireEvent.doubleClick(leftHandle);
     expect(leftHandle).toHaveAttribute('aria-valuenow', '220');
   });
+
+  it('collapses left pane to 0px and hides left splitter when leftCollapsed is true', () => {
+    const { container } = render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        leftCollapsed={true}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    expect(screen.queryByRole('complementary', { name: 'Project files' })).toBeNull();
+    const leftPane = container.querySelector('aside[aria-label="Project files"]');
+    expect(leftPane).not.toBeNull();
+    expect(leftPane).toHaveAttribute('aria-hidden', 'true');
+    expect(leftPane).toHaveStyle({ width: '0px' });
+    expect(screen.queryByRole('separator', { name: 'Resize file tree pane' })).toBeNull();
+    expect(screen.getByRole('separator', { name: 'Resize preview pane' })).toBeInTheDocument();
+  });
+
+  it('fires onResizingChange(true) on pointerdown and onResizingChange(false) on pointerup', () => {
+    const onResizingChange = vi.fn();
+    render(
+      <SplitWorkspace
+        defaultLeftWidth={220}
+        minLeftWidth={160}
+        maxLeftWidth={360}
+        defaultRightWidth={440}
+        minRightWidth={280}
+        maxRightWidth={680}
+        onResizingChange={onResizingChange}
+        leftPane={<div>Files</div>}
+        centerPane={<div>Editor</div>}
+        rightPane={<div>Preview</div>}
+      />,
+    );
+
+    const dispatchPointer = (
+      target: Element,
+      type: 'pointerdown' | 'pointerup',
+      init: { button?: number; clientX: number; pointerId: number },
+    ) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: init.button ?? 0,
+        clientX: init.clientX,
+      });
+      Object.defineProperty(event, 'pointerId', { value: init.pointerId });
+      fireEvent(target, event);
+    };
+
+    const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+    dispatchPointer(leftHandle, 'pointerdown', { button: 0, clientX: 220, pointerId: 1 });
+    expect(onResizingChange).toHaveBeenCalledWith(true);
+
+    dispatchPointer(leftHandle, 'pointerup', { clientX: 220, pointerId: 1 });
+    expect(onResizingChange).toHaveBeenLastCalledWith(false);
+    expect(onResizingChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-clamps pane widths via ResizeObserver when the container shrinks', () => {
+    let resizeCallback: (() => void) | null = null;
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        resizeCallback = () => cb([], this as unknown as ResizeObserver);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+
+    try {
+      const { container } = render(
+        <SplitWorkspace
+          defaultLeftWidth={300}
+          minLeftWidth={160}
+          maxLeftWidth={420}
+          defaultRightWidth={600}
+          minRightWidth={260}
+          maxRightWidth={760}
+          minCenterWidth={320}
+          leftPane={<div>Files</div>}
+          centerPane={<div>Editor</div>}
+          rightPane={<div>Preview</div>}
+        />,
+      );
+
+      const wrapper = container.firstElementChild as HTMLDivElement;
+      Object.defineProperty(wrapper, 'clientWidth', { configurable: true, value: 900 });
+      act(() => {
+        resizeCallback?.();
+      });
+
+      const leftHandle = screen.getByRole('separator', { name: 'Resize file tree pane' });
+      const rightHandle = screen.getByRole('separator', { name: 'Resize preview pane' });
+      const leftVal = Number(leftHandle.getAttribute('aria-valuenow'));
+      const rightVal = Number(rightHandle.getAttribute('aria-valuenow'));
+      expect(leftVal + rightVal + 320 + 12).toBeLessThanOrEqual(900);
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver;
+    }
+  });
 });
 
 function ToastHarness({ onUndo }: { onUndo: () => void }) {
@@ -758,6 +870,9 @@ function ToastHarness({ onUndo }: { onUndo: () => void }) {
         onClick={() => showToast({ message: 'Saved project', variant: 'success' })}
       >
         Trigger Auto Toast
+      </button>
+      <button type="button" onClick={() => showToast({ message: 'Sync failed', variant: 'error' })}>
+        Trigger Error Toast
       </button>
       <input aria-label="Editor input" />
     </div>
@@ -804,8 +919,27 @@ describe('ToastProvider', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Trigger Auto Toast' }));
     expect(screen.getByText('Saved project')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
     expect(screen.queryByText('Saved project')).not.toBeInTheDocument();
+  });
+
+  it('persists error and action toasts until manually dismissed or acted upon', () => {
+    vi.useFakeTimers();
+    const onUndo = vi.fn();
+
+    render(
+      <ToastProvider>
+        <ToastHarness onUndo={onUndo} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger Error Toast' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger Undo Toast' }));
+    act(() => {
+      vi.advanceTimersByTime(30000);
+    });
+    expect(screen.getByText('Sync failed')).toBeInTheDocument();
+    expect(screen.getByText('File deleted')).toBeInTheDocument();
   });
 });
 
@@ -850,6 +984,17 @@ function blendRgb(
   ];
 }
 
+function parseRgba(value: string): { rgb: [number, number, number]; alpha: number } {
+  const match = value.match(/^rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)$/);
+  if (!match) {
+    throw new Error(`Expected rgba(...) token, got: ${value}`);
+  }
+  return {
+    rgb: [Number(match[1]), Number(match[2]), Number(match[3])],
+    alpha: Number(match[4]),
+  };
+}
+
 function relativeLuminance([r, g, b]: [number, number, number]): number {
   const toLinear = (channel: number) => {
     const srgb = channel / 255;
@@ -886,6 +1031,8 @@ describe('Design tokens WCAG AA contrast', () => {
       '--color-on-destructive',
       '--color-destructive-foreground',
       '--color-warning-foreground',
+      '--color-info-foreground',
+      '--color-input-border',
       '--color-ring',
     ];
 
@@ -980,6 +1127,16 @@ describe('Design tokens WCAG AA contrast', () => {
           hexToRgb(tokens['--color-primary']),
         ],
         [
+          'info-foreground on card (info icon/diagnostic)',
+          hexToRgb(tokens['--color-info-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'info-foreground on background',
+          hexToRgb(tokens['--color-info-foreground']),
+          hexToRgb(tokens['--color-background']),
+        ],
+        [
           'ring on primary (Toast Undo button)',
           hexToRgb(tokens['--color-ring']),
           hexToRgb(tokens['--color-primary']),
@@ -994,7 +1151,109 @@ describe('Design tokens WCAG AA contrast', () => {
       for (const [label, fg, bg] of pairs) {
         expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
+
+      // Form input boundary token must meet WCAG 1.4.11 (>= 3:1) against card and background
+      expect(
+        contrastRatio(hexToRgb(tokens['--color-input-border']), hexToRgb(tokens['--color-card'])),
+        `${themeName}: input-border on card`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(
+          hexToRgb(tokens['--color-input-border']),
+          hexToRgb(tokens['--color-background']),
+        ),
+        `${themeName}: input-border on background`,
+      ).toBeGreaterThanOrEqual(3);
+
+      // Paper-anchored PDF link & highlight overlays must maintain WCAG 1.4.11 (>= 3:1) and 1.4.3 (>= 4.5:1) on #ffffff in both themes
+      const pdfPage = hexToRgb(tokens['--color-pdf-page']);
+      const pdfInk = hexToRgb(tokens['--color-pdf-ink']);
+      const pdfLinkRing = hexToRgb(tokens['--color-pdf-link-ring']);
+      const pdfHighlightBorder = hexToRgb(tokens['--color-pdf-highlight-border']);
+      const pdfLinkHover = parseRgba(tokens['--color-pdf-link-hover']);
+      const pdfHighlight = parseRgba(tokens['--color-pdf-highlight']);
+      expect(
+        contrastRatio(pdfLinkRing, pdfPage),
+        `${themeName}: pdf-link-ring on pdf-page`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(pdfHighlightBorder, pdfPage),
+        `${themeName}: pdf-highlight-border on pdf-page`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(pdfInk, blendRgb(pdfLinkHover.rgb, pdfPage, pdfLinkHover.alpha)),
+        `${themeName}: pdf-ink on pdf-link-hover`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(pdfInk, blendRgb(pdfHighlight.rgb, pdfPage, pdfHighlight.alpha)),
+        `${themeName}: pdf-ink on pdf-highlight`,
+      ).toBeGreaterThanOrEqual(4.5);
+
+      // Selected editor syntax contrast on active line must not regress below 4.5:1
+      const bgRgb = hexToRgb(tokens['--color-background']);
+      const activeRgba = parseRgba(tokens['--color-editor-active-line']);
+      const selectionRgba = parseRgba(tokens['--color-editor-selection']);
+      const activeBg = blendRgb(activeRgba.rgb, bgRgb, activeRgba.alpha);
+      const selectedActiveBg = blendRgb(selectionRgba.rgb, activeBg, selectionRgba.alpha);
+      const requiredSelectedTokens =
+        themeName === 'dark'
+          ? [
+              '--color-foreground',
+              '--color-syntax-keyword',
+              '--color-syntax-command',
+              '--color-syntax-comment',
+              '--color-syntax-math',
+              '--color-syntax-brace',
+              '--color-syntax-string',
+              '--color-syntax-type',
+              '--color-syntax-invalid',
+            ]
+          : [
+              '--color-foreground',
+              '--color-syntax-keyword',
+              '--color-syntax-command',
+              '--color-syntax-math',
+              '--color-syntax-brace',
+              '--color-syntax-invalid',
+            ];
+      for (const token of requiredSelectedTokens) {
+        expect(
+          contrastRatio(hexToRgb(tokens[token]), selectedActiveBg),
+          `${themeName}: ${token} on active+selected editor line`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     }
+  });
+});
+
+describe('Foundation typography, selection tokens, and Button transitions', () => {
+  it('loads Literata, Inter, and Cascadia Code, defines translucent editor selection tokens, and avoids transition-all on Button', () => {
+    const indexHtml = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+    const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+    const buttonSrc = readFileSync(resolve(process.cwd(), 'src/components/ui/button.tsx'), 'utf8');
+
+    expect(indexHtml).toContain('Literata');
+    expect(indexHtml).toContain('Inter');
+    expect(indexHtml).toContain('Cascadia+Code');
+    expect(indexHtml).not.toContain('JetBrains+Mono');
+    expect(tokensCss).toMatch(/--font-display:\s*'Literata'/);
+    expect(tokensCss).toMatch(/--font-sans:\s*'Inter'/);
+    expect(tokensCss).toMatch(/--font-mono:\s*'Cascadia Code'/);
+    expect(tokensCss).toContain('--color-editor-active-line: rgba(21, 21, 19, 0.045);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.14);');
+    expect(tokensCss).toContain('--color-editor-active-line: rgba(245, 244, 239, 0.06);');
+    expect(tokensCss).toContain('--color-editor-selection: rgba(240, 106, 78, 0.2);');
+    expect(tokensCss).toContain('--color-pdf-link-ring: #9e2914;');
+    expect(tokensCss).toContain('outline: 2px solid var(--color-pdf-link-ring);');
+    expect(tokensCss).toContain('.pdf-link-layer');
+    expect(tokensCss).toContain('.pdf-link-box');
+    expect(tokensCss).toContain('.pdf-link-arrival');
+    expect(tokensCss).toMatch(
+      /@media \(hover: hover\) and \(pointer: fine\)[\s\S]*\.pdf-link-box:hover/,
+    );
+    expect(buttonSrc).not.toContain('transition-all');
+    expect(buttonSrc).toContain('active:not-aria-[haspopup]:scale-[0.97]');
+    expect(buttonSrc).toContain('motion-reduce:active:scale-100');
   });
 });
 
@@ -1141,7 +1400,7 @@ describe('EditorCommandPalette', () => {
     await run('GitHub', /GitHub repository/i);
     expect(props.onOpenGitHub).toHaveBeenCalledTimes(1);
 
-    await run('diagnostics', /Toggle diagnostics/i);
+    await run('diagnostics', /Show or hide diagnostics/i);
     expect(props.onToggleDiagnostics).toHaveBeenCalledTimes(1);
 
     await run('XeLaTeX', /Switch engine to XeLaTeX/i);
@@ -1153,8 +1412,24 @@ describe('EditorCommandPalette', () => {
     await run('light theme', /Switch to light theme/i);
     expect(props.onToggleTheme).toHaveBeenCalledTimes(1);
 
-    await run('Collaboration guide', /Collaboration guide/i);
-    expect(props.onNavigate).toHaveBeenCalledWith('/guide');
+    await run('docs', /Open docs/i);
+    expect(props.onNavigate).toHaveBeenCalledWith('/docs');
+  });
+
+  it('invokes onToggleSidebar when selecting Toggle file tree', async () => {
+    const user = userEvent.setup();
+    const onToggleSidebar = vi.fn();
+    const { props } = renderCommandPalette({ onToggleSidebar });
+
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('combobox');
+    await user.type(input, 'file tree');
+    await user.click(
+      await within(dialog).findByRole('option', { name: /Show or hide file tree/i }),
+    );
+
+    expect(onToggleSidebar).toHaveBeenCalledTimes(1);
+    expect(props.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it('handles Ctrl/Cmd+K toggle, ignores Ctrl/Cmd+J and Ctrl/Cmd +/-/0, and closes on Escape', async () => {

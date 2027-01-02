@@ -1,15 +1,25 @@
 import {
-  ArrowSquareOut,
   BookOpen,
-  CaretDown,
-  CaretRight,
   Check,
-  Key,
-  SpinnerGap,
-  WarningCircle,
-} from '@phosphor-icons/react';
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  ExternalLink,
+  KeyRound,
+  LoaderCircle,
+} from 'lucide-react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -50,11 +60,15 @@ export function GitHubConnectionForm({
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
 
   const prevConfigTokenRef = useRef<string | null>(config?.token ?? null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
+  const disconnectTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelDisconnectRef = useRef<HTMLButtonElement>(null);
   const tokenId = useId();
   const guidePanelId = useId();
+  const alertId = useId();
 
   useEffect(() => {
     const nextToken = config?.token ?? null;
@@ -69,6 +83,7 @@ export function GitHubConnectionForm({
     if (!trimmed) {
       setAlert('Enter a GitHub Personal Access Token.');
       setStatus(null);
+      tokenInputRef.current?.focus();
       return null;
     }
     return trimmed;
@@ -102,11 +117,12 @@ export function GitHubConnectionForm({
     if (!token) return;
     void runAction('save', async () => {
       const saved = await onSave(token);
-      setStatus(saved?.username ? `Saved — connected as @${saved.username}` : 'Saved');
+      setStatus(saved?.username ? `Saved. Signed in as @${saved.username}.` : 'Saved');
     });
   }
 
-  function handleDisconnect() {
+  function handleConfirmDisconnect() {
+    setConfirmDisconnectOpen(false);
     void runAction('disconnect', async () => {
       await onDisconnect();
       setTokenDraft('');
@@ -122,24 +138,22 @@ export function GitHubConnectionForm({
         role="note"
         className="border-warning-foreground/30 bg-primary text-warning-foreground"
       >
-        <WarningCircle weight="fill" aria-hidden="true" />
+        <CircleAlert aria-hidden="true" />
         <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
           <p>
-            TeXys stores your token in browser <span className="font-mono">localStorage</span>.
-            Prefer a <strong className="font-semibold">Fine-grained PAT</strong> with{' '}
-            <span className="font-mono">Contents: Read and write</span> scoped to selected
-            repositories. Note that a Fine-grained PAT covers a single resource owner (your personal
-            account or one organization), whereas a{' '}
-            <strong className="font-semibold">Classic PAT</strong> with the{' '}
-            <span className="font-mono">repo</span> scope spans personal and organization
-            repositories.
+            Your token stays only in this browser. Pick a{' '}
+            <strong className="font-semibold">fine-grained token</strong> with{' '}
+            <span className="font-mono">Contents</span> read and write access for selected repos.
+            Use a <strong className="font-semibold">classic token</strong> with{' '}
+            <span className="font-mono">repo</span> access if you work across multiple
+            organizations.
           </p>
         </AlertDescription>
       </Alert>
 
       {config && (
         <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-primary px-3 py-2 text-xs text-foreground">
-          <Key className="size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
+          <KeyRound className="size-3.5 shrink-0 text-accent-foreground" aria-hidden="true" />
           <span>
             Connected as <span className="font-mono font-medium">@{config.username}</span>
           </span>
@@ -156,9 +170,9 @@ export function GitHubConnectionForm({
         >
           <span>How to create and connect a PAT</span>
           {guideOpen ? (
-            <CaretDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           ) : (
-            <CaretRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           )}
         </button>
 
@@ -169,7 +183,7 @@ export function GitHubConnectionForm({
           >
             <div>
               <p className="font-medium text-foreground">
-                Option 1 — Fine-grained PAT (recommended)
+                Option 1, fine-grained token, recommended
               </p>
               <ol className="texys-ordered-list mt-1 flex flex-col gap-1">
                 <li>
@@ -181,7 +195,7 @@ export function GitHubConnectionForm({
                     className={externalLinkClass}
                   >
                     <span>GitHub Fine-grained tokens</span>
-                    <ArrowSquareOut className="size-3" aria-hidden="true" />
+                    <ExternalLink className="size-3" aria-hidden="true" />
                   </a>
                   .
                 </li>
@@ -211,7 +225,7 @@ export function GitHubConnectionForm({
 
             <div>
               <p className="font-medium text-foreground">
-                Option 2 — Classic PAT (personal + multiple organizations)
+                Option 2, classic token for multiple organizations
               </p>
               <p className="mt-1">
                 Open{' '}
@@ -222,7 +236,7 @@ export function GitHubConnectionForm({
                   className={externalLinkClass}
                 >
                   <span>GitHub Classic tokens</span>
-                  <ArrowSquareOut className="size-3" aria-hidden="true" />
+                  <ExternalLink className="size-3" aria-hidden="true" />
                 </a>{' '}
                 (pre-selects the <span className="font-mono text-foreground">repo</span> scope),
                 generate the <span className="font-mono text-foreground">ghp_...</span> token, paste
@@ -233,9 +247,9 @@ export function GitHubConnectionForm({
             <Separator />
 
             <div>
-              <Link to="/guide" className={externalLinkClass}>
+              <Link to="/docs" className={externalLinkClass}>
                 <BookOpen className="size-3" aria-hidden="true" />
-                <span>Read full GitHub collaboration guide</span>
+                <span>Read GitHub docs</span>
               </Link>
             </div>
           </div>
@@ -258,24 +272,27 @@ export function GitHubConnectionForm({
             onChange={(event) => setTokenDraft(event.target.value)}
             disabled={busy}
             aria-invalid={alert ? true : undefined}
-            className="h-8 font-mono text-xs"
+            aria-describedby={alert ? alertId : undefined}
+            className="h-8 font-mono text-base sm:text-xs"
           />
         </Field>
       </FieldGroup>
 
       {alert && (
-        <Alert variant="destructive" className="py-2">
+        <Alert id={alertId} variant="destructive" className="py-2">
           <AlertDescription className="text-xs text-destructive-foreground">
             {alert}
           </AlertDescription>
         </Alert>
       )}
 
-      {status && (
-        <p role="status" className="text-xs font-medium text-foreground">
-          {status}
-        </p>
-      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className={status ? 'text-xs font-medium text-foreground' : 'sr-only'}
+      >
+        {status ?? ''}
+      </p>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
@@ -287,31 +304,65 @@ export function GitHubConnectionForm({
           className="bg-card dark:bg-card"
         >
           {pending === 'test' && (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           )}
           Test token
         </Button>
         <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={busy}>
           {pending === 'save' ? (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           ) : (
-            <Check weight="bold" aria-hidden="true" data-icon="inline-start" />
+            <Check aria-hidden="true" data-icon="inline-start" />
           )}
           Save
         </Button>
         <Button
+          ref={disconnectTriggerRef}
           type="button"
           variant="destructive"
           size="sm"
-          onClick={handleDisconnect}
+          onClick={() => setConfirmDisconnectOpen(true)}
           disabled={busy || !config}
         >
           {pending === 'disconnect' && (
-            <SpinnerGap className="animate-spin" aria-hidden="true" data-icon="inline-start" />
+            <LoaderCircle className="animate-spin" aria-hidden="true" data-icon="inline-start" />
           )}
           Disconnect
         </Button>
       </div>
+
+      <AlertDialog
+        open={confirmDisconnectOpen}
+        onOpenChange={(nextOpen) => setConfirmDisconnectOpen(nextOpen)}
+      >
+        <AlertDialogContent
+          aria-modal="true"
+          initialFocus={cancelDisconnectRef}
+          finalFocus={disconnectTriggerRef}
+          size="sm"
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect GitHub account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes your saved token from this browser. Enter it again later to push or open
+              private repos.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel ref={cancelDisconnectRef} size="sm" className="bg-card dark:bg-card">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmDisconnect}
+              className="bg-destructive text-on-destructive hover:bg-destructive/90"
+            >
+              Disconnect GitHub
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

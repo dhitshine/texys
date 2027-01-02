@@ -31,13 +31,13 @@ The website uses a lightweight History API router (`src/router.tsx`) with strict
   - **WebDAV sync:** Opt-in mirror for unbound projects to a Nextcloud/WebDAV server with three-way diffing and conflict-copy preservation.
 - **Offline Reload & Visual Design:**
   - Production builds generate a Service Worker (`/sw.js`) that precaches the app shell and warms built editor assets for offline reloads.
-  - Styled with the *Warm Editorial Paper* design system (light-first default with lifted warm charcoal dark mode, WCAG AA semantic color tokens, and `@phosphor-icons/react` icons).
+  - Styled with the *Carbon & Vermilion* design system (dark-first default with Cotton White light mode, WCAG AA semantic color tokens, and `lucide-react` icons).
 
 ### Directory Structure (`apps/web/`)
 
 ```text
 apps/web/
-├── index.html          # HTML shell & typography imports (Instrument Serif, Plus Jakarta Sans, JetBrains Mono)
+├── index.html          # HTML shell & typography imports (Literata, Inter, Cascadia Code)
 ├── sw.template.js      # Service Worker template for offline reload
 ├── src/
 │   ├── App.tsx         # Route dispatch, lazy boundaries, theme persistence
