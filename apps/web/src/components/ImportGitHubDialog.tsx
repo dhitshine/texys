@@ -470,9 +470,9 @@ export function ImportGitHubDialog({
       setSkippedWarnings(warned);
       setStatus(
         result?.binding.lastCommitSha === null
-          ? 'Initialized starter project from empty repository — open it and Push to create the first commit.'
+          ? 'Created starter project for the empty repository. Open it and push to make the first commit.'
           : createIfMissingBasePath && result?.binding.basePath
-            ? `Initialized starter project in "${result.binding.basePath}" — open it and Push to create the folder on GitHub.`
+            ? `Created starter project in "${result.binding.basePath}". Open it and push to create the folder on GitHub.`
             : warned.length > 0
               ? `Imported with ${pluralize(warned.length, 'skipped file', 'skipped files')}.`
               : 'Repository imported.',
@@ -547,7 +547,7 @@ export function ImportGitHubDialog({
             </TabsTrigger>
             <TabsTrigger value="connection" className="flex-none text-xs">
               <Key className="size-3.5" aria-hidden="true" />
-              GitHub Connection
+              GitHub account
             </TabsTrigger>
           </TabsList>
 
@@ -564,10 +564,7 @@ export function ImportGitHubDialog({
             {!connection && (
               <Alert role="note" className="border-border-subtle bg-primary py-2.5">
                 <AlertDescription className="flex items-start justify-between gap-3 text-xs leading-relaxed text-muted-foreground">
-                  <span>
-                    Public read-only mode. Connect a GitHub PAT to import private repositories or
-                    push changes later.
-                  </span>
+                  <span>Read-only mode. Add a token to open private repos or push changes.</span>
                   <Button
                     type="button"
                     variant="link"
@@ -804,7 +801,7 @@ export function ImportGitHubDialog({
                     htmlFor={basePathId}
                     className="flex h-6 items-center text-xs font-medium"
                   >
-                    Base Path
+                    Subfolder
                   </FieldLabel>
                   <Input
                     id={basePathId}
@@ -820,7 +817,7 @@ export function ImportGitHubDialog({
                     className="h-8 font-mono text-base sm:text-xs"
                   />
                   <FieldDescription className="text-[11px]">
-                    Optional subfolder inside the repository.
+                    Optional folder inside the repo.
                   </FieldDescription>
                 </Field>
               </div>
@@ -898,8 +895,13 @@ export function ImportGitHubDialog({
                 <WarningCircle weight="fill" aria-hidden="true" />
                 <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                   <p className="font-medium">
-                    Skipped {pluralize(skippedWarnings.length, 'file', 'files')} (LFS pointer or
-                    &gt; 10 MB):
+                    Skipped{' '}
+                    {pluralize(
+                      skippedWarnings.length,
+                      'large or externally linked file',
+                      'large or externally linked files',
+                    )}
+                    :
                   </p>
                   <ul className="flex list-inside list-disc flex-col gap-0.5 font-mono text-[11px]">
                     {skippedWarnings.map((entry) => (

@@ -293,9 +293,7 @@ describe('EditorPane', () => {
     expect(getEditorView(container).state.doc.toString()).toBe(original);
 
     rerender(<EditorPane {...props} openTabs={[]} activePath={null} content="" />);
-    expect(
-      screen.getByText('Select or open a file from the file tree to start editing.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Pick a file on the left to start writing.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /jump to pdf/i })).toBeDisabled();
   });
 

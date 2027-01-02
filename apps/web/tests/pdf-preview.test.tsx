@@ -338,7 +338,7 @@ describe('PdfPreviewPane', () => {
     );
 
     expect(screen.getByText(/no pdf rendered yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/compile/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/compile/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(document.querySelectorAll('canvas')).toHaveLength(0);
     expect(screen.getByRole('button', { name: /download pdf/i })).toBeDisabled();
@@ -839,8 +839,8 @@ describe('PdfPreviewPane', () => {
     });
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/could not load updated pdf/i);
-    expect(alert).toHaveTextContent(/inspect Diagnostics for LaTeX errors/i);
+    expect(alert).toHaveTextContent(/could not update the pdf/i);
+    expect(alert).toHaveTextContent(/open Diagnostics to check for errors/i);
     expect(document.querySelectorAll('canvas')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Retry compile' }));
     expect(onRetryCompile).toHaveBeenCalledTimes(1);
@@ -866,7 +866,7 @@ describe('PdfPreviewPane', () => {
     });
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/inspect Diagnostics for LaTeX errors/i);
+    expect(alert).toHaveTextContent(/open Diagnostics to check for errors/i);
     fireEvent.click(screen.getByRole('button', { name: 'Retry compile' }));
     expect(onRetryCompile).toHaveBeenCalledTimes(1);
   });
@@ -1488,11 +1488,11 @@ describe('PdfPreviewPane', () => {
       });
 
       await user.click(zoomTrigger);
-      for (const label of ['Fit Width', 'Fit Page', '50%', '75%', '100%', '125%', '150%', '200%']) {
+      for (const label of ['Fit width', 'Fit page', '50%', '75%', '100%', '125%', '150%', '200%']) {
         expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
       }
 
-      await user.click(screen.getByRole('menuitem', { name: 'Fit Page' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Fit page' }));
       expect(zoomTrigger).toHaveTextContent('75%');
 
       await user.click(zoomTrigger);

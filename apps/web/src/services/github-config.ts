@@ -123,7 +123,7 @@ export function formatGitHubErrorMessage(
   }
   switch (error.code) {
     case 'unauthorized':
-      return 'GitHub authentication failed (401). Update or reconnect your GitHub PAT in GitHub Connection.';
+      return 'GitHub rejected your token. Update it in GitHub account.';
     case 'rate_limited': {
       if (error.rateLimitResetAt !== undefined && Number.isFinite(error.rateLimitResetAt)) {
         return `GitHub API rate limit exceeded. Try again after ${formatRateLimitResetTime(error.rateLimitResetAt)}.`;
@@ -133,7 +133,7 @@ export function formatGitHubErrorMessage(
     case 'not_found':
       return 'Repository, branch, or Base Path was not found, or is inaccessible with your current PAT.';
     case 'non_fast_forward':
-      return 'Remote branch has new commits — Pull first before pushing.';
+      return 'New edits are on GitHub. Pull before you push.';
     case 'protected_branch':
       return 'This branch is protected. Create a new branch to keep your changes and open a Pull Request.';
     case 'forbidden':

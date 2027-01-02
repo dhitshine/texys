@@ -59,40 +59,40 @@ const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 const METRIC_HIGHLIGHTS = [
   {
     value: '0.6 s',
-    label: 'Repeat body edits via cached .fmt (21.6× faster)',
+    label: 'Typical rebuild after you edit text',
   },
   {
-    value: 'HiDPI crisp',
-    label: 'Sharp DPR-aware PDFs with clickable links and pane zoom',
+    value: 'Print-sharp',
+    label: 'Clear PDF preview with clickable links and smooth zoom',
   },
   {
-    value: '0 timeouts',
-    label: 'Private local WebAssembly builds with no cloud paywall',
+    value: 'No timeouts',
+    label: 'Your computer builds the PDF, not a crowded server',
   },
 ] as const;
 
 const COMPARISON_ROWS: readonly ComparisonRow[] = [
   {
     capability: 'Compile timeout',
-    texys: { text: 'None (runs locally in your browser)', tone: 'good' },
+    texys: { text: 'None, builds on your device', tone: 'good' },
     overleaf: { text: 'Free tier timeout limit', tone: 'limited' },
     local: { text: 'None', tone: 'good' },
   },
   {
     capability: 'Setup and install size',
-    texys: { text: 'No install (loads packages on demand)', tone: 'good' },
+    texys: { text: 'No install, adds packages as needed', tone: 'good' },
     overleaf: { text: 'No install', tone: 'good' },
     local: { text: 'Multi-GB TeX Live install', tone: 'limited' },
   },
   {
     capability: 'Repeat body edit speed',
-    texys: { text: '0.6 s with cached .fmt (21.6× faster)', tone: 'good' },
+    texys: { text: 'About 0.6 s after the first build', tone: 'good' },
     overleaf: { text: 'Cloud queue and full preamble', tone: 'limited' },
     local: { text: 'Fast with manual scripts', tone: 'neutral' },
   },
   {
     capability: 'Engines',
-    texys: { text: 'pdfLaTeX and XeLaTeX (TeX Live 2026)', tone: 'good' },
+    texys: { text: 'pdfLaTeX and XeLaTeX', tone: 'good' },
     overleaf: { text: 'pdfLaTeX, XeLaTeX, LuaLaTeX', tone: 'good' },
     local: { text: 'All TeX Live engines', tone: 'good' },
   },
@@ -104,31 +104,31 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
   },
   {
     capability: 'Offline usage',
-    texys: { text: 'In-session offline rebuilds (OPFS)', tone: 'good' },
+    texys: { text: 'Yes, after first load', tone: 'good' },
     overleaf: { text: 'No, always online', tone: 'limited' },
     local: { text: 'Yes', tone: 'good' },
   },
   {
     capability: 'Data storage',
-    texys: { text: 'Your browser (IndexedDB and OPFS)', tone: 'good' },
+    texys: { text: 'Your browser, private by default', tone: 'good' },
     overleaf: { text: 'Cloud servers', tone: 'neutral' },
     local: { text: 'Your disk', tone: 'good' },
   },
   {
-    capability: 'GitHub & team workflow',
-    texys: { text: 'Free per-project GitHub Push/Pull & branches', tone: 'good' },
+    capability: 'GitHub sync',
+    texys: { text: 'Free push, pull, and branches', tone: 'good' },
     overleaf: { text: 'Git sync requires paid plan', tone: 'limited' },
     local: { text: 'Full local Git CLI', tone: 'good' },
   },
   {
     capability: 'ZIP import and export',
-    texys: { text: 'Import and export .zip', tone: 'good' },
+    texys: { text: '.zip import and export', tone: 'good' },
     overleaf: { text: 'Import and export', tone: 'good' },
     local: { text: 'Manual zip and unzip', tone: 'neutral' },
   },
   {
     capability: 'License and self-hosting',
-    texys: { text: 'MIT, static hosting without COOP/COEP', tone: 'good' },
+    texys: { text: 'MIT, easy to self-host', tone: 'good' },
     overleaf: { text: 'AGPL server or paid cloud', tone: 'neutral' },
     local: { text: 'LPPL or GPL distributions', tone: 'neutral' },
   },
@@ -136,60 +136,60 @@ const COMPARISON_ROWS: readonly ComparisonRow[] = [
 
 const ARCHITECTURE_PILLARS = [
   {
-    metric: 'L1 RAM (2) / L2 OPFS (250 MB)',
-    title: 'Multi-File .fmt Caching',
-    body: 'Skip redundant preamble work across preamble.tex, \\input chains, and local .cls or .sty files. Stripped lines stay padded with comment newlines so diagnostics and SyncTeX match your editor line-for-line.',
+    metric: 'Saved setup',
+    title: 'Remembers your preamble',
+    body: 'Packages and custom styles load once and stay ready across all files. Errors and PDF jumps still point to the exact line you wrote.',
   },
   {
-    metric: 'SHA-256 deltas / Max 3 passes',
-    title: 'Warm VFS & Smart Passes',
-    body: 'Keep .aux and .bbl state warm and send only changed file hashes to the worker. BibTeX and xdvipdfmx skip unnecessary passes, and TeXys reuses cached PDFs when nothing changed.',
+    metric: 'Smart rebuilds',
+    title: 'Updates only what changed',
+    body: 'TeXys checks which files changed and skips repeat work. If nothing changed, your PDF opens right away.',
   },
   {
-    metric: 'Zero SharedArrayBuffer lock-in',
-    title: 'Lazy TeX Live 2026 Offline Cache',
-    body: 'Download TeX Live 2026 bundles and CTAN packages only when your paper needs them. Cached bundles remain in browser storage for offline rebuilds with no COOP or COEP headers.',
+    metric: 'Works offline',
+    title: 'Downloads only what you use',
+    body: 'No giant download up front. TeXys saves packages as your paper needs them, so you can keep writing without internet.',
   },
 ] as const;
 
 const STUDIO_HIGHLIGHTS = [
   {
     icon: TextAa,
-    title: 'pdfLaTeX and XeLaTeX',
-    body: 'Switch engines per project with one click. Upload .ttf, .otf, .ttc, or .pfb fonts and get actionable hints whenever a font is missing.',
+    title: 'Custom fonts and languages',
+    body: 'Switch between pdfLaTeX and XeLaTeX for any project. Upload your own font files and get clear fixes when one is missing.',
   },
   {
     icon: Crosshair,
-    title: 'Crisp PDFs, Links & SyncTeX',
-    body: 'Read sharp DPR-aware PDFs with clickable references, zoom presets, and isolated pane zoom. Press Ctrl/Cmd+J or double-click to jump straight between source and PDF.',
+    title: 'Jump between text and PDF',
+    body: 'Click citations and links inside the PDF preview. Double-click any line to jump back to your source, or press Ctrl/Cmd+J to go forward.',
   },
   {
     icon: UploadSimple,
-    title: 'ZIP, WebDAV & GitHub Sync',
-    body: 'Import .zip archives into IndexedDB, mirror personal drafts via optional WebDAV, or collaborate through GitHub repos and subfolders with zero server lock-in.',
+    title: 'Your files, anywhere you want',
+    body: 'Import or export .zip files anytime. Back up drafts to WebDAV, or collaborate with co-authors on GitHub.',
   },
 ] as const;
 
 const COLLAB_WORKFLOW_STEPS = [
   {
     icon: Key,
-    title: 'Connect a GitHub PAT or import public repos',
-    body: 'Generate a Fine-grained PAT (Contents: Read and write) or Classic PAT via built-in setup links. Public repositories import read-only with no token.',
+    title: 'Sign in with a token, or open a public repo',
+    body: 'Use a GitHub access token to push changes or open private repos. Public repositories open read-only with no token.',
   },
   {
     icon: GitBranch,
-    title: 'Bind a whole repo or a subfolder Base Path',
-    body: 'Sync a dedicated paper repository, target paper/ inside a code monorepo, or keep cv/ and cover-letter/ separate in one personal repo.',
+    title: 'Use a whole repo or one subfolder',
+    body: 'Keep one paper per repo, edit a paper/ folder beside your code, or store a CV and cover letter in the same repo.',
   },
   {
     icon: ArrowsClockwise,
-    title: 'Branch, review diffs, and Push atomic commits',
-    body: 'Create feature branches carrying your local edits, inspect Added/Modified/Deleted files before committing, and review Pull Requests on GitHub.',
+    title: 'Save clean updates and open pull requests',
+    body: 'Review changed files before you push one clean update. Create a branch anytime without losing your edits.',
   },
   {
     icon: ShieldCheck,
-    title: 'Conflict-safe Pull & Ignore-and-Preserve',
-    body: 'Diverged edits become local Conflict Copies (Push stays blocked until resolved). CI workflows, .gitignore, submodules, and LFS files are never deleted.',
+    title: "Never overwrite a teammate's work",
+    body: 'Conflicting edits save side by side so you can merge safely. Files outside your paper folder stay untouched.',
   },
 ] as const;
 
@@ -345,7 +345,7 @@ export function LandingPage({
       const message =
         err instanceof Error ? err.message : 'Could not import the selected ZIP archive.';
       setImportError(
-        `Failed to import ZIP: ${message} Choose a valid .zip archive containing at least one .tex file and try again.`,
+        `Could not import .zip. ${message} Choose a .zip file with at least one .tex file, then try again.`,
       );
     } finally {
       setIsImporting(false);
@@ -372,17 +372,16 @@ export function LandingPage({
                   className="h-7 gap-2 rounded-full border-border bg-card px-3 text-xs font-medium text-muted-foreground"
                 >
                   <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                  <span>TeX Live 2026 · WebAssembly · MIT</span>
+                  <span>Open source, free forever</span>
                 </Badge>
 
                 <h1 className="mt-5 font-display text-4xl leading-[1.04] font-normal tracking-[-0.025em] text-foreground sm:text-5xl xl:text-[3.75rem]">
-                  <BrandWordmark variant="hero" /> — fast LaTeX typesetting in your browser.
+                  <BrandWordmark variant="hero" />. Fast LaTeX in your browser.
                 </h1>
 
                 <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-                  Write multi-file pdfLaTeX and XeLaTeX projects with zero installs or compile
-                  timeouts. Everything compiles locally with TeX Live 2026 and stays saved in your
-                  browser.
+                  Write papers, theses, and notes in your browser. No install, no timeouts, and no
+                  account required. Your files stay on your device.
                 </p>
 
                 <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -395,7 +394,7 @@ export function LandingPage({
                       'h-11 w-full px-6 text-sm font-semibold sm:w-auto',
                     )}
                   >
-                    <span>Open Projects</span>
+                    <span>Open projects</span>
                     <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
 
@@ -416,7 +415,7 @@ export function LandingPage({
                     ) : (
                       <UploadSimple data-icon="inline-start" aria-hidden="true" />
                     )}
-                    <span>{isImporting ? 'Importing ZIP…' : 'Import .zip'}</span>
+                    <span>{isImporting ? 'Importing .zip…' : 'Import .zip'}</span>
                   </Button>
 
                   <input
@@ -425,7 +424,7 @@ export function LandingPage({
                     accept=".zip,application/zip"
                     className="hidden"
                     tabIndex={-1}
-                    aria-label="Import ZIP archive"
+                    aria-label="Import .zip file"
                     onChange={(event) => void handleZipSelected(event)}
                   />
                 </div>
@@ -442,7 +441,7 @@ export function LandingPage({
                 <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
                   <span>MIT license</span>
                   <span>No account needed</span>
-                  <span>Zero COOP/COEP headers</span>
+                  <span>Works offline</span>
                 </div>
               </div>
 
@@ -478,11 +477,11 @@ export function LandingPage({
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="min-w-0 lg:col-span-5" ref={benchmarkRef}>
               <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
-                Repeat compiles skip the preamble.
+                Edit a paragraph, see the PDF right away.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Stop waiting for packages to reload on every save. TeXys snapshots your preamble
-                into a reusable .fmt cache and sends only edited files to the worker.
+                Most editors reload every package each time you compile. TeXys remembers your paper
+                setup, so small edits finish in under a second.
               </p>
 
               <Card
@@ -493,7 +492,7 @@ export function LandingPage({
                   <div>
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="font-medium text-muted-foreground">
-                        Cold compile of a multi-file paper
+                        First build of a full paper
                       </span>
                       <span className="font-mono text-muted-foreground tabular-nums">13.0 s</span>
                     </div>
@@ -510,10 +509,10 @@ export function LandingPage({
                   <div>
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="font-semibold text-foreground">
-                        Body edit with cached .fmt
+                        After editing a paragraph
                       </span>
                       <span className="font-mono font-semibold text-accent-foreground tabular-nums">
-                        0.6 s (21.6× faster)
+                        0.6 s, 21.6x faster
                       </span>
                     </div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-primary">
@@ -528,9 +527,7 @@ export function LandingPage({
 
                   <div>
                     <div className="flex items-baseline justify-between gap-2 text-xs">
-                      <span className="font-medium text-foreground">
-                        Reopen with no changes (cached PDF)
-                      </span>
+                      <span className="font-medium text-foreground">Reopen with no edits</span>
                       <span className="font-mono font-medium text-success tabular-nums">
                         &lt; 50 ms
                       </span>
@@ -581,11 +578,10 @@ export function LandingPage({
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
               <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
-                How TeXys compares.
+                Why writers switch to TeXys
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-                No install, no timeout paywall, and your files stay yours. Compare TeXys side by
-                side with Overleaf Free and a local TeX Live installation.
+                Compare TeXys with Overleaf Free and a desktop LaTeX install.
               </p>
             </div>
 
@@ -660,7 +656,7 @@ export function LandingPage({
               </table>
             </section>
             <p className="mt-3 text-xs text-muted-foreground sm:hidden">
-              Scroll horizontally to compare all columns.
+              Scroll sideways to view all columns.
             </p>
           </div>
         </section>
@@ -668,7 +664,7 @@ export function LandingPage({
         <section id="studio" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <h2 className="max-w-2xl font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
-              Built for multi-file papers and theses.
+              Everything a long paper needs
             </h2>
 
             <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -699,12 +695,11 @@ export function LandingPage({
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="min-w-0 lg:col-span-5">
               <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
-                Collaborate via GitHub, without a compile server.
+                Co-author on GitHub for free
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Work with co-authors on standard branches and Pull Requests while compiling locally
-                in WebAssembly. Bind a full repository or a subfolder with no proprietary files
-                added to your repo.
+                Share papers through normal GitHub repositories, branches, and pull requests. TeXys
+                adds no extra config files to your repository.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -715,7 +710,7 @@ export function LandingPage({
                   className={cn(buttonVariants({ size: 'lg' }), 'px-5 text-xs font-semibold')}
                 >
                   <BookOpen data-icon="inline-start" aria-hidden="true" />
-                  <span>Read Docs</span>
+                  <span>Read docs</span>
                   <ArrowRight data-icon="inline-end" aria-hidden="true" />
                 </Link>
 
@@ -772,14 +767,11 @@ export function LandingPage({
             <CardContent className="flex flex-col justify-between gap-6 p-6 sm:p-10 lg:flex-row lg:items-center">
               <div className="max-w-2xl">
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground sm:text-4xl">
-                  Open-source, MIT licensed, and self-hostable.
+                  Free, open source, and yours to host.
                 </h2>
                 <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                  Keep full control over your writing stack. Deploy{' '}
-                  <code className="font-mono text-foreground">apps/web/dist</code> to any static
-                  host with no COOP or COEP headers, and use{' '}
-                  <code className="font-mono text-foreground">VITE_TEXYS_*</code> variables to point
-                  at your own bundles, WASM binaries, and CTAN proxy.
+                  Run TeXys for your lab, team, or classroom. Host the static files anywhere with
+                  simple setup options.
                 </p>
               </div>
 
@@ -790,7 +782,7 @@ export function LandingPage({
                   onFocus={triggerPrefetchProjects}
                   className={cn(buttonVariants({ size: 'lg' }), 'px-5 text-sm font-semibold')}
                 >
-                  Open Projects
+                  Open projects
                 </Link>
 
                 {selfHostGuideUrl ? (
@@ -804,15 +796,15 @@ export function LandingPage({
                     )}
                   >
                     <BookOpen data-icon="inline-start" aria-hidden="true" />
-                    <span>Self-Hosting Guide</span>
+                    <span>Read self-hosting guide</span>
                     <ArrowSquareOut data-icon="inline-end" aria-hidden="true" />
                   </a>
                 ) : (
                   <span className="inline-flex h-10 items-center justify-center gap-2 rounded-4xl border border-border-subtle bg-card px-4 text-xs text-muted-foreground">
                     <BookOpen size={15} aria-hidden="true" />
                     <span>
-                      Self-hosting guide in{' '}
-                      <code className="font-mono text-foreground">docs/self-hosting.md</code>
+                      See <code className="font-mono text-foreground">docs/self-hosting.md</code>{' '}
+                      for setup steps.
                     </span>
                   </span>
                 )}
@@ -824,8 +816,8 @@ export function LandingPage({
 
           <div className="mt-6 flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p className="leading-relaxed">
-              <strong className="font-semibold text-foreground">TeXys</strong> is released under the
-              MIT License. Built on{' '}
+              <strong className="font-semibold text-foreground">TeXys</strong> is MIT licensed.
+              Built with{' '}
               <a
                 href="https://github.com/SiglumProject/siglum"
                 target="_blank"
@@ -846,7 +838,7 @@ export function LandingPage({
               .
             </p>
             <p className="shrink-0 leading-relaxed">
-              Roadmap: OAuth cloud sync and optional native Turbo daemon.
+              Coming next: one-click sign-in and optional desktop speed-ups.
             </p>
           </div>
         </div>

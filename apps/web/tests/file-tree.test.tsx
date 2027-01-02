@@ -144,11 +144,11 @@ describe('FileTree', () => {
     const input = screen.getByRole('textbox', { name: 'New file path' });
 
     await user.keyboard('{Enter}');
-    createFileInputErrorAssertion(input, /empty/i);
+    createFileInputErrorAssertion(input, /enter a file or folder name/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     await user.type(input, '   {Enter}');
-    createFileInputErrorAssertion(input, /empty/i);
+    createFileInputErrorAssertion(input, /enter a file or folder name/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     await user.clear(input);
@@ -158,7 +158,7 @@ describe('FileTree', () => {
 
     await user.clear(input);
     await user.type(input, '/abs.tex{Enter}');
-    createFileInputErrorAssertion(input, /absolute/i);
+    createFileInputErrorAssertion(input, /leading slash/i);
     expect(props.onCreateFile).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: 'bad\0name.tex' } });
@@ -619,7 +619,7 @@ describe('AssetPreview', () => {
     render(<AssetPreview path="fonts/BadFont.ttf" content={new Uint8Array([0, 1, 2])} />);
 
     expect(
-      await screen.findByText(/Verify the file is a valid \.ttf or \.otf font.*XeLaTeX/i),
+      await screen.findByText(/Check that the file is a valid \.ttf or \.otf font.*XeLaTeX/i),
     ).toBeInTheDocument();
   });
 
@@ -634,7 +634,7 @@ describe('AssetPreview', () => {
 
     expect(screen.getByText('data/archive.bin')).toBeInTheDocument();
     expect(screen.getByText('1.5 KB')).toBeInTheDocument();
-    expect(screen.getByText(/no inline preview/i)).toBeInTheDocument();
+    expect(screen.getByText(/preview is not supported for this file/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /download/i })).toHaveAttribute(
       'download',
       'archive.bin',

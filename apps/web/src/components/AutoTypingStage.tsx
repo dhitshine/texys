@@ -49,7 +49,7 @@ const DEFAULT_SCENARIO: StageScenario = {
   id: 'pdflatex',
   tabLabel: 'pdfLaTeX',
   fileName: 'chapters/method.tex',
-  doneStatus: '0.6 s · cached .fmt',
+  doneStatus: 'Ready in 0.6 s',
   codeLines: [
     {
       num: 1,
@@ -100,9 +100,9 @@ const DEFAULT_SCENARIO: StageScenario = {
   paperTitle: 'Incremental Format Caching in WebAssembly',
   paperAuthor: 'TeXys Research Group',
   paperSection: '2. Incremental Compilation',
-  paperBody: 'Only changed file hashes cross the worker while the preamble stays warm:',
-  paperFooterLeft: 'Zero white flash',
-  paperFooterRight: 'HiDPI crisp canvas',
+  paperBody: 'Your setup stays ready, so only your new text rebuilds:',
+  paperFooterLeft: 'Smooth updates',
+  paperFooterRight: 'Print-sharp text',
 };
 
 const SCENARIOS: readonly StageScenario[] = [
@@ -111,7 +111,7 @@ const SCENARIOS: readonly StageScenario[] = [
     id: 'xelatex',
     tabLabel: 'XeLaTeX',
     fileName: 'main.tex',
-    doneStatus: '360 ms · XeLaTeX',
+    doneStatus: 'Ready in 360 ms',
     codeLines: [
       {
         num: 1,
@@ -138,7 +138,7 @@ const SCENARIOS: readonly StageScenario[] = [
       {
         num: 4,
         highlighted: true,
-        tokens: [{ text: 'α, β, Ω — café & Größe', tone: 'plain' }],
+        tokens: [{ text: 'α, β, Ω, café & Größe', tone: 'plain' }],
       },
       {
         num: 5,
@@ -156,15 +156,15 @@ const SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Unicode Typography with Project Fonts',
     paperAuthor: 'TeXys XeLaTeX Studio',
     paperSection: 'Custom OpenType & TrueType',
-    paperBody: 'Uploaded .ttf and .otf fonts register directly with fontconfig in the worker:',
-    paperFooterLeft: 'Warm VFS',
-    paperFooterRight: 'Final xdvipdfmx',
+    paperBody: 'Add your own font files to use them right in your paper:',
+    paperFooterLeft: 'Custom fonts',
+    paperFooterRight: 'Full Unicode',
   },
   {
     id: 'synctex',
     tabLabel: 'SyncTeX',
     fileName: 'chapters/results.tex',
-    doneStatus: 'Line 14 ⇄ p. 1',
+    doneStatus: 'Line 14 ⇄ page 1',
     codeLines: [
       {
         num: 11,
@@ -200,9 +200,9 @@ const SCENARIOS: readonly StageScenario[] = [
     paperTitle: 'Bidirectional SyncTeX',
     paperAuthor: 'TeXys SyncTeX Bridge',
     paperSection: 'Benchmarks',
-    paperBody: 'Warm edits keep exact lines for 1-to-1 source-to-PDF navigation:',
-    paperFooterLeft: 'Ctrl/Cmd+J: to PDF',
-    paperFooterRight: 'Double-click: to source',
+    paperBody: 'Jump straight between a line of code and its spot on the page:',
+    paperFooterLeft: 'Ctrl/Cmd+J goes to PDF',
+    paperFooterRight: 'Double-click goes to code',
   },
 ];
 
@@ -597,7 +597,7 @@ export function AutoTypingStage(): ReactElement {
                     {scenarioId === 'xelatex' && (
                       <div className="rounded-[3px] bg-black/[0.03] px-2.5 py-2 text-center ring-1 ring-black/10">
                         <p className="text-[11px] font-medium text-pdf-ink">
-                          α, β, Ω — café &amp; Größe
+                          α, β, Ω, café &amp; Größe
                         </p>
                       </div>
                     )}
@@ -613,7 +613,7 @@ export function AutoTypingStage(): ReactElement {
                     <div className="text-center font-mono text-[9.5px] text-pdf-muted tabular-nums">
                       {scenarioId === 'pdflatex' && 'T_warm = T_fmt + T_body'}
                       {scenarioId === 'xelatex' && '∀ x ∈ ℝ, ∃ ε > 0 : |x − y| ≤ ε'}
-                      {scenarioId === 'synctex' && 'Editor line 14 ⇄ PDF p. 1 (72pt, 214pt)'}
+                      {scenarioId === 'synctex' && 'Line 14 ⇄ page 1'}
                     </div>
                   </BlockReveal>
                 </div>

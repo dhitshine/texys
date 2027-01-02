@@ -122,7 +122,7 @@ describe('DiagnosticsDrawer', () => {
 
   it('renders an empty state in Problems tab with text-success and overscroll-contain', () => {
     const { container } = renderDrawer({ diagnostics: [] });
-    expect(screen.getByText(/no problems detected/i)).toBeInTheDocument();
+    expect(screen.getByText(/no problems found/i)).toBeInTheDocument();
     expect(container.querySelector('.overscroll-contain')).not.toBeNull();
     expect(container.querySelector('svg.text-success')).not.toBeNull();
   });
@@ -132,8 +132,8 @@ describe('DiagnosticsDrawer', () => {
     renderDrawer();
 
     const problemsTab = screen.getByRole('tab', { name: /problems/i });
-    const rawLogTab = screen.getByRole('tab', { name: /raw log/i });
-    const cacheTab = screen.getByRole('tab', { name: /engine cache/i });
+    const rawLogTab = screen.getByRole('tab', { name: /build log/i });
+    const cacheTab = screen.getByRole('tab', { name: /saved data/i });
 
     expect(problemsTab).toHaveAttribute('aria-selected', 'true');
     problemsTab.focus();
@@ -141,12 +141,12 @@ describe('DiagnosticsDrawer', () => {
     await user.keyboard('{ArrowRight}');
     expect(rawLogTab).toHaveFocus();
     expect(rawLogTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: /raw log/i })).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: /build log/i })).toBeInTheDocument();
 
     await user.keyboard('{ArrowRight}');
     expect(cacheTab).toHaveFocus();
     expect(cacheTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tabpanel', { name: /engine cache/i })).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel', { name: /saved data/i })).toBeInTheDocument();
 
     await user.keyboard('{Home}');
     expect(problemsTab).toHaveFocus();
@@ -171,7 +171,7 @@ describe('DiagnosticsDrawer', () => {
     const user = userEvent.setup();
     const { props, rerender } = renderDrawer({ rawLogs: ['line 1', 'line 2'] });
 
-    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    await user.click(screen.getByRole('tab', { name: /build log/i }));
 
     // Before rAF fires, newly queued lines should wait for the batched frame flush
     expect(rafSpy).toHaveBeenCalled();
@@ -199,7 +199,7 @@ describe('DiagnosticsDrawer', () => {
     expect(output.textContent).toContain('log-entry-203');
     expect(output.textContent).toContain('log-entry-5200');
     expect(screen.getByText(/showing last 5,000 lines/i)).toBeInTheDocument();
-    expect(screen.getByText(/202 earlier truncated/i)).toBeInTheDocument();
+    expect(screen.getByText(/202 earlier lines hidden/i)).toBeInTheDocument();
 
     // Resetting rawLogs clears the view cleanly
     rerender(<DiagnosticsDrawer {...props} rawLogs={[]} />);
@@ -224,7 +224,7 @@ describe('DiagnosticsDrawer', () => {
 
     renderDrawer({ rawLogs: ['This is pdfTeX\nSecond line'] });
 
-    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    await user.click(screen.getByRole('tab', { name: /build log/i }));
     act(() => {
       rafQueue.shift()?.(16);
     });
@@ -240,28 +240,28 @@ describe('DiagnosticsDrawer', () => {
     const user = userEvent.setup();
     const { props, rerender } = renderDrawer();
 
-    await user.click(screen.getByRole('tab', { name: /engine cache/i }));
+    await user.click(screen.getByRole('tab', { name: /saved data/i }));
 
     expect(screen.getByText('4.0 MB')).toBeInTheDocument();
-    expect(screen.getByText(/2 cached formats/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 saved items/i)).toBeInTheDocument();
     expect(screen.getByText('12.0 MB')).toBeInTheDocument();
     expect(screen.getByText('2.5 MB')).toBeInTheDocument();
     expect(screen.getByText('18.5 MB')).toBeInTheDocument();
-    const offlineLabel = screen.getByText(/offline ready/i);
+    const offlineLabel = screen.getByText(/ready offline/i);
     expect(offlineLabel).toBeInTheDocument();
     expect(offlineLabel).toHaveClass('text-success');
 
-    await user.click(screen.getByRole('button', { name: /clear \.fmt cache/i }));
+    await user.click(screen.getByRole('button', { name: /reset preamble cache/i }));
     expect(props.onClearCache).toHaveBeenCalledWith('formats');
 
-    await user.click(screen.getByRole('button', { name: /clear all caches/i }));
+    await user.click(screen.getByRole('button', { name: /clear saved data/i }));
     const confirmDialog = await screen.findByRole('alertdialog');
     await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onClearCache).not.toHaveBeenCalledWith('all');
 
-    await user.click(screen.getByRole('button', { name: /clear all caches/i }));
+    await user.click(screen.getByRole('button', { name: /clear saved data/i }));
     const secondDialog = await screen.findByRole('alertdialog');
-    await user.click(within(secondDialog).getByRole('button', { name: /clear all caches/i }));
+    await user.click(within(secondDialog).getByRole('button', { name: /clear saved data/i }));
     expect(props.onClearCache).toHaveBeenCalledWith('all');
 
     rerender(
@@ -270,15 +270,15 @@ describe('DiagnosticsDrawer', () => {
         cacheStats={{ ...sampleCacheStats, offlineReady: false, formatCount: 1 }}
       />,
     );
-    expect(screen.getByText(/online required/i)).toBeInTheDocument();
-    expect(screen.getByText(/1 cached format\b/i)).toBeInTheDocument();
+    expect(screen.getByText(/go online to finish saving packages/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 saved item\b/i)).toBeInTheDocument();
   });
 
   it('handles null cacheStats gracefully', async () => {
     const user = userEvent.setup();
     renderDrawer({ cacheStats: null });
 
-    await user.click(screen.getByRole('tab', { name: /engine cache/i }));
+    await user.click(screen.getByRole('tab', { name: /saved data/i }));
     expect(screen.getByText(/not available yet/i)).toBeInTheDocument();
   });
 
@@ -293,7 +293,7 @@ describe('DiagnosticsDrawer', () => {
     const user = userEvent.setup();
     const { props, rerender } = renderDrawer({ rawLogs: ['first compile line 1', 'line 2'] });
 
-    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    await user.click(screen.getByRole('tab', { name: /build log/i }));
     act(() => {
       rafQueue.shift()?.(16);
     });
@@ -321,7 +321,7 @@ describe('DiagnosticsDrawer', () => {
       rawLogs: [banner, 'old compile output'],
     });
 
-    await user.click(screen.getByRole('tab', { name: /raw log/i }));
+    await user.click(screen.getByRole('tab', { name: /build log/i }));
     act(() => {
       for (const cb of rafQueue.splice(0)) cb(16);
     });

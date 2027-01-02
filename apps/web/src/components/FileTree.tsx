@@ -155,6 +155,12 @@ const IMAGE_EXTENSIONS = new Set([
 
 const FONT_EXTENSIONS = new Set(['.ttf', '.otf', '.ttc', '.pfb', '.woff', '.woff2']);
 
+const enPluralRules = new Intl.PluralRules('en');
+
+function pluralize(count: number, one: string, other: string): string {
+  return enPluralRules.select(count) === 'one' ? one : other;
+}
+
 const focusRingClass =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card';
 
@@ -311,27 +317,27 @@ function validatePathSyntax(
 
   const trimmed = raw.trim();
   if (!trimmed) {
-    return { path: null, error: 'Name cannot be empty.' };
+    return { path: null, error: 'Enter a file or folder name.' };
   }
 
   const slashPath = trimmed.replace(/\\/g, '/');
   if (slashPath.startsWith('/') || /^[a-zA-Z]:/.test(slashPath)) {
-    return { path: null, error: 'Absolute paths are not allowed.' };
+    return { path: null, error: 'Use a path without a leading slash.' };
   }
   if (slashPath.endsWith('/')) {
-    return { path: null, error: 'Name cannot end with a slash.' };
+    return { path: null, error: 'Remove the trailing slash.' };
   }
 
   const segments = slashPath.split('/');
   for (const seg of segments) {
     if (!seg) {
-      return { path: null, error: 'Path cannot contain empty segments.' };
+      return { path: null, error: 'Remove extra slashes from the path.' };
     }
     if (seg === '.') {
-      return { path: null, error: "Path cannot contain '.' segments." };
+      return { path: null, error: 'Remove "." from the path.' };
     }
     if (seg === '..') {
-      return { path: null, error: "Path traversal ('..') is not allowed." };
+      return { path: null, error: 'Remove ".." from the path.' };
     }
   }
 
@@ -384,7 +390,7 @@ function validateRenamePath(
   }
 
   if (targetType === 'folder' && nextPath.startsWith(`${oldPath}/`)) {
-    return { path: null, error: 'Cannot move a folder into itself.' };
+    return { path: null, error: 'Pick a folder outside this one.' };
   }
 
   const oldPrefix = `${oldPath}/`;
@@ -770,7 +776,7 @@ export function FileTree({
 
     if (skippedCount > 0) {
       setUploadWarning(
-        `Skipped ${skippedCount} unsafe or system file${skippedCount === 1 ? '' : 's'}.`,
+        `Skipped ${skippedCount} unsafe or system ${pluralize(skippedCount, 'file', 'files')}.`,
       );
     } else {
       setUploadWarning(null);
@@ -1163,7 +1169,7 @@ export function FileTree({
               variant="ghost"
               size="icon-xs"
               aria-label="Hide file tree"
-              title="Hide file tree (Ctrl/Cmd+B)"
+              title="Hide file tree, Ctrl/Cmd+B"
               onClick={onCollapseSidebar}
               className="h-6 w-6 shrink-0 rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
@@ -1233,9 +1239,7 @@ export function FileTree({
           <UploadSimple data-icon="inline-start" aria-hidden="true" />
           <span>Upload files</span>
         </Button>
-        <p className="mt-1 text-center text-[10px] text-muted-foreground">
-          or drag &amp; drop files or folders
-        </p>
+        <p className="mt-1 text-center text-[10px] text-muted-foreground">or drop files here</p>
         <input
           ref={fileInputRef}
           type="file"
@@ -1273,8 +1277,10 @@ export function FileTree({
             </AlertDialogMedia>
             <AlertDialogTitle>
               {deleteDialog?.isSoleTex
-                ? 'Cannot delete sole .tex file'
-                : `Delete ${deleteDialog?.type === 'folder' ? 'folder' : 'file'}?`}
+                ? 'Keep at least one .tex file'
+                : deleteDialog
+                  ? `Delete "${deleteDialog.path}"?`
+                  : 'Delete file?'}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {deleteDialog?.isSoleTex ? (
@@ -1291,11 +1297,7 @@ export function FileTree({
                   <span className="font-mono text-foreground">{deleteDialog.path}</span>
                   {deleteDialog.type === 'folder' ? ' and all files inside it' : ''}.
                   {deleteDialog.includesMainFile && (
-                    <>
-                      {' '}
-                      This is your current main file — select another .tex file as your main file
-                      afterward.
-                    </>
+                    <> This is your main file. Pick another main .tex file after deleting it.</>
                   )}
                 </>
               ) : null}

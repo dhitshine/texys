@@ -1010,8 +1010,8 @@ export function PdfPreviewPane({
         }
         setLoadError(
           activeDocRef.current
-            ? 'Could not load updated PDF preview. Showing the last valid build.'
-            : 'Could not load PDF preview. Check the build logs for details.',
+            ? 'Could not update the PDF. Showing your last good build.'
+            : 'Could not show PDF. Open Diagnostics to check for errors.',
         );
       }
     })();
@@ -1366,7 +1366,7 @@ export function PdfPreviewPane({
           data-testid="pdf-page-counter"
           className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums"
         >
-          {hasPages ? `p. ${currentPage} / ${pages.length}` : 'p. — / —'}
+          {hasPages ? `p. ${currentPage} / ${pages.length}` : 'No pages'}
         </span>
 
         <fieldset className="flex items-center gap-1" aria-label="Zoom controls">
@@ -1394,7 +1394,7 @@ export function PdfPreviewPane({
                     size="xs"
                     data-slot="zoom-readout"
                     data-testid="pdf-zoom-percent"
-                    aria-label={`Zoom presets (${Math.round(effectiveScale * 100)}%)`}
+                    aria-label={`Zoom presets, currently ${Math.round(effectiveScale * 100)}%`}
                     title="Choose zoom preset"
                     className="h-7 min-w-14 gap-1 rounded-none px-1.5 font-mono text-xs text-foreground tabular-nums hover:bg-secondary"
                   />
@@ -1412,14 +1412,14 @@ export function PdfPreviewPane({
                   onClick={handleFitWidth}
                   className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
                 >
-                  <span>Fit Width</span>
+                  <span>Fit width</span>
                   {zoomMode === 'fit-width' && <Check size={13} aria-hidden="true" />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={handleFitPage}
                   className="justify-between rounded-lg px-2.5 py-1.5 text-xs"
                 >
-                  <span>Fit Page</span>
+                  <span>Fit page</span>
                   {zoomMode === 'fit-page' && <Check size={13} aria-hidden="true" />}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -1464,7 +1464,7 @@ export function PdfPreviewPane({
             onClick={handleFitWidth}
             disabled={!hasPages}
             aria-label="Fit width"
-            title="Fit width (Ctrl/Cmd 0)"
+            title="Fit width, Ctrl/Cmd 0"
             aria-pressed={zoomMode === 'fit-width'}
             className={`ml-0.5 h-7 rounded-md px-2 text-xs font-medium ${
               zoomMode === 'fit-width' && hasPages
@@ -1513,7 +1513,7 @@ export function PdfPreviewPane({
         >
           <div className="flex min-w-0 items-center gap-2">
             <WarningCircle size={15} weight="fill" className="shrink-0" aria-hidden="true" />
-            <span>{loadError} Try compiling again or inspect Diagnostics for LaTeX errors.</span>
+            <span>{loadError} Try compiling again or open Diagnostics to check for errors.</span>
           </div>
           {onRetryCompile && (
             <Button
@@ -1549,7 +1549,7 @@ export function PdfPreviewPane({
               />
               <p className="text-sm font-medium text-foreground">{loadError}</p>
               <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-                Try compiling again or inspect Diagnostics for LaTeX errors.
+                Try compiling again or open Diagnostics to check for errors.
               </p>
               {onRetryCompile && (
                 <Button
@@ -1575,15 +1575,14 @@ export function PdfPreviewPane({
               <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-medium text-foreground">No PDF rendered yet</p>
                 <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-                  Press Compile or edit a LaTeX source file with auto-compile enabled to preview
-                  your document here.
+                  Select Compile, or edit your .tex file with Auto on, to see your PDF.
                 </p>
                 <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-muted-foreground">
                   <KbdGroup>
                     <Kbd>Ctrl</Kbd>
                     <Kbd>Enter</Kbd>
                   </KbdGroup>
-                  <span>to build</span>
+                  <span>to compile</span>
                 </div>
               </div>
               {isCompiling && (
@@ -1593,7 +1592,7 @@ export function PdfPreviewPane({
                     className="animate-spin text-accent-foreground"
                     aria-hidden="true"
                   />
-                  <span>Compiling first preview…</span>
+                  <span>Building preview…</span>
                 </div>
               )}
             </div>

@@ -47,6 +47,11 @@ type DrawerTabId = 'problems' | 'logs' | 'cache';
 
 const MAX_LOG_LINES = 5000;
 const TAB_SPRING = { type: 'spring' as const, stiffness: 420, damping: 34, mass: 0.7 };
+const EN_PLURAL_RULES = new Intl.PluralRules('en');
+
+function pluralize(count: number, one: string, other: string): string {
+  return EN_PLURAL_RULES.select(count) === 'one' ? one : other;
+}
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -269,8 +274,8 @@ export function DiagnosticsDrawer({
     }
   }
 
-  const errorLabel = `${counts.errors} ${counts.errors === 1 ? 'error' : 'errors'}`;
-  const warningLabel = `${counts.warnings} ${counts.warnings === 1 ? 'warning' : 'warnings'}`;
+  const errorLabel = `${counts.errors} ${pluralize(counts.errors, 'error', 'errors')}`;
+  const warningLabel = `${counts.warnings} ${pluralize(counts.warnings, 'warning', 'warnings')}`;
   const infoLabel = `${counts.infos} info`;
 
   return (
@@ -373,7 +378,7 @@ export function DiagnosticsDrawer({
                 className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
               >
                 <TerminalWindow className="size-3.5" aria-hidden="true" />
-                <span>Raw Log</span>
+                <span>Build log</span>
                 {activeTab === 'logs' && (
                   <m.span
                     layoutId="diag-tab-indicator"
@@ -389,7 +394,7 @@ export function DiagnosticsDrawer({
                 className="relative h-7 flex-none rounded-md px-2.5 text-xs font-medium after:hidden data-active:bg-background data-active:text-foreground"
               >
                 <Database className="size-3.5" aria-hidden="true" />
-                <span>Engine Cache</span>
+                <span>Saved data</span>
                 {activeTab === 'cache' && (
                   <m.span
                     layoutId="diag-tab-indicator"
@@ -417,7 +422,7 @@ export function DiagnosticsDrawer({
                     className="text-success"
                     aria-hidden="true"
                   />
-                  <p className="text-xs font-medium text-foreground">No problems detected.</p>
+                  <p className="text-xs font-medium text-foreground">No problems found.</p>
                 </div>
               ) : (
                 <ItemGroup className="gap-1.5">
@@ -484,8 +489,8 @@ export function DiagnosticsDrawer({
               <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-2.5 text-[11px] text-muted-foreground">
                 <span className="font-mono tabular-nums">
                   {truncatedCount > 0
-                    ? `Showing last ${MAX_LOG_LINES.toLocaleString()} lines (${truncatedCount.toLocaleString()} earlier truncated)`
-                    : `${visibleLogs.length.toLocaleString()} ${visibleLogs.length === 1 ? 'line' : 'lines'}`}
+                    ? `Showing last ${MAX_LOG_LINES.toLocaleString()} lines. ${truncatedCount.toLocaleString()} earlier lines hidden.`
+                    : `${visibleLogs.length.toLocaleString()} ${pluralize(visibleLogs.length, 'line', 'lines')}`}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <Button
@@ -557,7 +562,7 @@ export function DiagnosticsDrawer({
                             className="shrink-0 text-success"
                             aria-hidden="true"
                           />
-                          <span className="text-success">Offline ready (this session)</span>
+                          <span className="text-success">Ready offline</span>
                         </>
                       ) : (
                         <>
@@ -568,7 +573,7 @@ export function DiagnosticsDrawer({
                             aria-hidden="true"
                           />
                           <span className="text-warning-foreground">
-                            Online required to finish caching
+                            Go online to finish saving packages
                           </span>
                         </>
                       )}
@@ -583,7 +588,7 @@ export function DiagnosticsDrawer({
                         className="h-7 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                       >
                         <Trash data-icon="inline-start" aria-hidden="true" />
-                        <span>Clear .fmt cache</span>
+                        <span>Reset preamble cache</span>
                       </Button>
                       <Button
                         ref={clearAllTriggerRef}
@@ -594,7 +599,7 @@ export function DiagnosticsDrawer({
                         className="h-7 rounded-md border-destructive/50 bg-primary px-2.5 text-xs font-medium text-destructive-foreground hover:bg-destructive hover:text-on-destructive dark:bg-primary dark:hover:bg-destructive"
                       >
                         <Trash data-icon="inline-start" aria-hidden="true" />
-                        <span>Clear all caches</span>
+                        <span>Clear saved data</span>
                       </Button>
                     </div>
                   </div>
@@ -602,20 +607,20 @@ export function DiagnosticsDrawer({
                   <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        Precompiled formats (.fmt)
+                        Saved preamble setup
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.formatBytes)}
                       </dd>
                       <dd className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {cacheStats.formatCount} cached{' '}
-                        {cacheStats.formatCount === 1 ? 'format' : 'formats'}
+                        {cacheStats.formatCount} saved{' '}
+                        {pluralize(cacheStats.formatCount, 'item', 'items')}
                       </dd>
                     </div>
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        TeX Live bundles
+                        Core LaTeX files
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.bundleBytes)}
@@ -624,7 +629,7 @@ export function DiagnosticsDrawer({
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
                       <dt className="text-[11px] font-medium text-muted-foreground">
-                        CTAN packages
+                        Extra packages
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.packageBytes)}
@@ -632,9 +637,7 @@ export function DiagnosticsDrawer({
                     </div>
 
                     <div className="rounded-lg border border-border-subtle bg-card px-3 py-2">
-                      <dt className="text-[11px] font-medium text-muted-foreground">
-                        Total cache size
-                      </dt>
+                      <dt className="text-[11px] font-medium text-muted-foreground">Total saved</dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
                         {formatBytes(cacheStats.totalBytes)}
                       </dd>
@@ -658,10 +661,10 @@ export function DiagnosticsDrawer({
           className="rounded-3xl"
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Clear all engine caches?</AlertDialogTitle>
+            <AlertDialogTitle>Clear all saved data?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes precompiled formats (.fmt), TeX Live bundles, and cached CTAN packages.
-              Your next compile will re-download runtime assets when online.
+              This removes saved setup and packages. Your projects stay safe. TeXys downloads
+              packages again on the next build.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -679,7 +682,7 @@ export function DiagnosticsDrawer({
               }}
             >
               <Trash data-icon="inline-start" aria-hidden="true" />
-              <span>Clear all caches</span>
+              <span>Clear saved data</span>
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

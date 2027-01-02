@@ -411,7 +411,7 @@ describe('ProjectsPage', () => {
     const articles = screen.getAllByRole('article');
     expect(articles).toHaveLength(3);
     expect(within(articles[0]!).getByText('Synced')).toBeInTheDocument();
-    expect(within(articles[1]!).getByText('Conflict (1)')).toBeInTheDocument();
+    expect(within(articles[1]!).getByText('1 conflict')).toBeInTheDocument();
     expect(within(articles[2]!).getByText('Unsynced')).toBeInTheDocument();
 
     // Clicking Open launches the chosen project in editor
@@ -475,7 +475,7 @@ describe('ProjectsPage', () => {
     });
 
     // Reset filter & search
-    await user.click(screen.getByRole('button', { name: /reset filters/i }));
+    await user.click(screen.getByRole('button', { name: /clear filters/i }));
     expect(screen.getAllByRole('article')).toHaveLength(3);
 
     await user.type(screen.getByLabelText('Search projects'), 'monograph');
@@ -484,7 +484,7 @@ describe('ProjectsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     await user.click(screen.getByLabelText('Sort projects'));
-    await user.click(await screen.findByRole('option', { name: 'Name (A–Z)' }));
+    await user.click(await screen.findByRole('option', { name: 'Name, A to Z' }));
     const orderedHeadings = screen
       .getAllByRole('article')
       .map((card) => within(card).getByRole('heading', { level: 2 }).textContent);
@@ -512,11 +512,11 @@ describe('ProjectsPage', () => {
     expect(screen.getByText('Local workspace')).toBeInTheDocument();
 
     // Create new XeLaTeX project
-    await user.click(screen.getByRole('button', { name: /new project/i }));
+    await user.click(screen.getByRole('button', { name: /create project/i }));
     await user.type(screen.getByLabelText('Project name'), 'Quantum Thesis');
     await user.click(screen.getByLabelText('TeX engine'));
     await user.click(await screen.findByRole('option', { name: 'XeLaTeX' }));
-    await user.click(screen.getByRole('button', { name: /create & open/i }));
+    await user.click(screen.getByRole('button', { name: /create project/i }));
 
     await waitFor(() => {
       expect(onOpenProject).toHaveBeenCalledTimes(1);
@@ -603,7 +603,7 @@ describe('ProjectsPage', () => {
     });
 
     // Open SyncDialog and disconnect
-    await user.click(screen.getByRole('button', { name: /sync settings/i }));
+    await user.click(screen.getByRole('button', { name: /webdav settings/i }));
     expect(screen.getByRole('heading', { name: 'WebDAV sync' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     const disconnectDialog = await screen.findByRole('alertdialog');
@@ -658,7 +658,7 @@ describe('ProjectsPage', () => {
     const filterGroup = screen.getByRole('group', { name: 'Project filters' });
     await user.click(within(filterGroup).getByRole('button', { name: /^synced/i }));
     expect(screen.getAllByRole('article')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: /sync settings/i }));
+    await user.click(screen.getByRole('button', { name: /webdav settings/i }));
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     const disconnectDialog = await screen.findByRole('alertdialog');
     await user.click(within(disconnectDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
@@ -678,7 +678,7 @@ describe('ProjectsPage', () => {
     });
 
     // New project dialog Escape restores focus to trigger
-    const newProjectBtn = screen.getByRole('button', { name: /new project/i });
+    const newProjectBtn = screen.getByRole('button', { name: /create project/i });
     await user.click(newProjectBtn);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.keyboard('{Escape}');
@@ -779,7 +779,7 @@ describe('ProjectsPage', () => {
       }),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Sync all projects' }));
-    await user.click(screen.getByRole('button', { name: /sync settings/i }));
+    await user.click(screen.getByRole('button', { name: /webdav settings/i }));
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     const disconnectDialog = await screen.findByRole('alertdialog');
     await user.click(within(disconnectDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
@@ -871,7 +871,7 @@ describe('ProjectsPage', () => {
 
     const importGitHubBtn = screen.getByRole('button', { name: /import from github/i });
     const importZipBtn = screen.getByRole('button', { name: /import \.zip/i });
-    const newProjectBtn = screen.getByRole('button', { name: /new project/i });
+    const newProjectBtn = screen.getByRole('button', { name: /create project/i });
     expect(importGitHubBtn.parentElement).toBe(importZipBtn.parentElement);
     expect(importZipBtn.parentElement).toBe(newProjectBtn.parentElement);
 
@@ -905,7 +905,7 @@ describe('ProjectsPage', () => {
     const ghCard = screen.getByRole('heading', { level: 2, name: 'paper-repo' }).closest('article');
     expect(ghCard).not.toBeNull();
     expect(within(ghCard!).getByText('acme/paper-repo@main')).toBeInTheDocument();
-    expect(within(ghCard!).getByText('GitHub · Up to date')).toBeInTheDocument();
+    expect(within(ghCard!).getByText('Up to date')).toBeInTheDocument();
     expect(within(ghCard!).queryByText('Synced')).not.toBeInTheDocument();
 
     const webdavCard = screen
@@ -1064,9 +1064,9 @@ describe('ProjectsPage', () => {
     const sidebarFooter = document.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
     expect(sidebarFooter).not.toBeNull();
     expect(
-      within(sidebarFooter).getByRole('button', { name: /connect sync/i }),
+      within(sidebarFooter).getByRole('button', { name: /connect webdav/i }),
     ).toBeInTheDocument();
-    const ghButton = within(sidebarFooter).getByRole('button', { name: /^github$/i });
+    const ghButton = within(sidebarFooter).getByRole('button', { name: /^github account$/i });
 
     // Without PAT, read-only GitHub cards preserve Unsynced and Remote ahead visibility alongside Read-only
     const cleanCard = screen
@@ -1081,15 +1081,15 @@ describe('ProjectsPage', () => {
     const conflictCard = screen
       .getByRole('heading', { level: 2, name: 'Conflict Repo' })
       .closest('article')!;
-    expect(within(cleanCard).getByText('GitHub · Read-only')).toBeInTheDocument();
-    expect(within(dirtyCard).getByText('GitHub · Unsynced (read-only)')).toBeInTheDocument();
-    expect(within(aheadCard).getByText('GitHub · Remote ahead (read-only)')).toBeInTheDocument();
-    expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
+    expect(within(cleanCard).getByText('Read-only')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('Local edits, read-only')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('Updates available, read-only')).toBeInTheDocument();
+    expect(within(conflictCard).getByText('GitHub, 1 conflict')).toBeInTheDocument();
 
     // Connect GitHub PAT via modal
     await user.click(ghButton);
     const modal = screen.getByRole('dialog');
-    expect(within(modal).getByRole('heading', { name: /github connection/i })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { name: /github account/i })).toBeInTheDocument();
     await user.type(within(modal).getByLabelText(/personal access token/i), 'github_pat_secret');
     await user.click(within(modal).getByRole('button', { name: /^save$/i }));
 
@@ -1102,17 +1102,17 @@ describe('ProjectsPage', () => {
     });
 
     // All GitHub badge states render distinctly
-    expect(within(cleanCard).getByText('GitHub · Up to date')).toBeInTheDocument();
+    expect(within(cleanCard).getByText('Up to date')).toBeInTheDocument();
     expect(within(cleanCard).getByText('org/clean@main')).toBeInTheDocument();
-    expect(within(dirtyCard).getByText('GitHub · Unsynced')).toBeInTheDocument();
+    expect(within(dirtyCard).getByText('Ready to push')).toBeInTheDocument();
     expect(within(dirtyCard).getByText('org/dirty@feat/draft')).toBeInTheDocument();
-    expect(within(aheadCard).getByText('GitHub · Remote ahead')).toBeInTheDocument();
+    expect(within(aheadCard).getByText('Updates available')).toBeInTheDocument();
     expect(within(aheadCard).getByText('org/ahead@main:paper')).toBeInTheDocument();
-    expect(within(conflictCard).getByText('GitHub · Conflict (1)')).toBeInTheDocument();
+    expect(within(conflictCard).getByText('GitHub, 1 conflict')).toBeInTheDocument();
 
     // Disconnect clears localStorage config and reverts cards to Read-only
     await user.click(
-      within(sidebarFooter).getByRole('button', { name: /github connection \(@octocat\)/i }),
+      within(sidebarFooter).getByRole('button', { name: /github account for @octocat/i }),
     );
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Disconnect' }),
@@ -1123,7 +1123,7 @@ describe('ProjectsPage', () => {
     );
     await waitFor(() => {
       expect(window.localStorage.getItem(GITHUB_CONFIG_KEY)).toBeNull();
-      expect(within(cleanCard).getByText('GitHub · Read-only')).toBeInTheDocument();
+      expect(within(cleanCard).getByText('Read-only')).toBeInTheDocument();
     });
   });
 
@@ -1184,7 +1184,7 @@ describe('ProjectsPage', () => {
 
     await openCardMenuAction(user, 'Thesis Repo', 'Delete');
     const dialog = screen.getByRole('alertdialog');
-    expect(dialog).toHaveTextContent(/remote GitHub repository will not be affected/i);
+    expect(dialog).toHaveTextContent(/GitHub repository stays safe/i);
     await user.click(within(dialog).getByRole('button', { name: /delete project/i }));
 
     await waitFor(() => {
@@ -1248,9 +1248,7 @@ describe('ProjectsPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByText('Failing Binding Delete')).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/failed to remove its local GitHub binding metadata/i),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/could not clear its saved GitHub link/i)).toBeInTheDocument();
     });
     expect(storeState.projects.has('proj-gh-fail')).toBe(false);
   });
@@ -1308,7 +1306,7 @@ describe('ProjectsPage', () => {
 
     // Filter by GitHub bound sidebar button
     const filterGroup = screen.getByRole('group', { name: 'Project filters' });
-    await user.click(within(filterGroup).getByRole('button', { name: /github bound/i }));
+    await user.click(within(filterGroup).getByRole('button', { name: /github/i }));
     const visibleArticles = screen.getAllByRole('article');
     expect(visibleArticles).toHaveLength(1);
     expect(within(visibleArticles[0]!).getByText('GitHub Paper')).toBeInTheDocument();
@@ -1354,7 +1352,7 @@ describe('ProjectsPage', () => {
 
     const emptyState = document.querySelector('[data-slot="empty"]') as HTMLElement;
     expect(emptyState).not.toBeNull();
-    const emptyNewProjectBtn = within(emptyState).getByRole('button', { name: /new project/i });
+    const emptyNewProjectBtn = within(emptyState).getByRole('button', { name: /create project/i });
     expect(within(emptyState).getByRole('button', { name: /import \.zip/i })).toBeInTheDocument();
     expect(
       within(emptyState).getByRole('button', { name: /import from github/i }),
@@ -1362,9 +1360,9 @@ describe('ProjectsPage', () => {
 
     // Sticky header shows New project instead of Open Editor when there are no projects
     const header = screen.getByRole('banner');
-    expect(within(header).getByRole('button', { name: /new project/i })).toBeInTheDocument();
-    expect(within(header).queryByRole('link', { name: 'Open Editor' })).not.toBeInTheDocument();
-    expect(within(header).queryByRole('button', { name: 'Open Editor' })).not.toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: /create project/i })).toBeInTheDocument();
+    expect(within(header).queryByRole('link', { name: 'Open editor' })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Open editor' })).not.toBeInTheDocument();
 
     // Sidebar navigation link reads Docs and points to /docs
     const docsLink = screen.getByRole('link', { name: 'Docs' });
@@ -1373,7 +1371,9 @@ describe('ProjectsPage', () => {
     // Create & Open from the empty state persists the project and opens it by its new ID
     await user.click(emptyNewProjectBtn);
     await user.type(screen.getByLabelText('Project name'), 'First Paper');
-    await user.click(screen.getByRole('button', { name: /create & open/i }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /create project/i }),
+    );
 
     await waitFor(() => {
       expect(onOpenProject).toHaveBeenCalledTimes(1);
@@ -1397,14 +1397,16 @@ describe('ProjectsPage', () => {
 
     // Header CTA stays hidden while loading so returning users never see a New project flash
     const header = screen.getByRole('banner');
-    expect(within(header).queryByRole('button', { name: /new project/i })).not.toBeInTheDocument();
-    expect(within(header).queryByRole('button', { name: 'Open Editor' })).not.toBeInTheDocument();
+    expect(
+      within(header).queryByRole('button', { name: /create project/i }),
+    ).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Open editor' })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText('Synced Paper')).toBeInTheDocument();
     });
 
-    const openEditorBtn = within(header).getByRole('button', { name: 'Open Editor' });
+    const openEditorBtn = within(header).getByRole('button', { name: 'Open editor' });
     await user.click(openEditorBtn);
     expect(onOpenProject).toHaveBeenCalledWith('proj-synced');
   });

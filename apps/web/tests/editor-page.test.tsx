@@ -763,7 +763,7 @@ describe('EditorPage regressions', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('main.tex');
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('main.tex');
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
@@ -776,14 +776,12 @@ describe('EditorPage regressions', () => {
     });
 
     // After deleting main.tex, fallback mainFile becomes alt.tex (alphabetically before intro.tex).
-    expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent('alt.tex');
+    expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('alt.tex');
 
     // User manually picks intro.tex before clicking Undo.
-    await selectComboboxOption('Main TeX file', 'intro.tex');
+    await selectComboboxOption('Main file', 'intro.tex');
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
-        'intro.tex',
-      );
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('intro.tex');
     });
 
     storeState.upsertFileSpy.mockClear();
@@ -792,9 +790,7 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
     await waitFor(() => {
-      expect(screen.getByRole('combobox', { name: 'Main TeX file' })).toHaveTextContent(
-        'intro.tex',
-      );
+      expect(screen.getByRole('combobox', { name: 'Main file' })).toHaveTextContent('intro.tex');
       expect(within(screen.getByRole('tree')).getByText('main.tex')).toBeInTheDocument();
     });
 
@@ -906,7 +902,7 @@ describe('EditorPage regressions', () => {
       );
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    fireEvent.click(screen.getByRole('button', { name: 'WebDAV sync' }));
     expect(screen.getByRole('heading', { name: 'WebDAV sync' })).toBeInTheDocument();
     expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://cloud.example/dav');
 
@@ -1014,7 +1010,7 @@ describe('EditorPage regressions', () => {
       isBinary: false,
     };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
+    fireEvent.click(screen.getByRole('button', { name: 'WebDAV sync' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     const confirmDialog = await screen.findByRole('alertdialog');
     fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
@@ -1308,7 +1304,7 @@ describe('EditorPage regressions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'GitHub repository' })).toBeInTheDocument();
-    expect(within(dialog).getByText(/Remote ahead/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/New edits are on GitHub/i)).toBeInTheDocument();
     fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close dialog' })[0]);
 
     // Switching projects ignores stale passive status response from previous project.
@@ -1716,7 +1712,7 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'GitHub repository' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/Empty repository/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/This repo is empty/i)).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Push' }));
 
@@ -1724,7 +1720,7 @@ describe('EditorPage regressions', () => {
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
         'Tree upload failed after bootstrap commit',
       );
-      expect(within(dialog).queryByText(/Empty repository/i)).not.toBeInTheDocument();
+      expect(within(dialog).queryByText(/This repo is empty/i)).not.toBeInTheDocument();
     });
   });
 
@@ -1770,9 +1766,7 @@ describe('EditorPage regressions', () => {
       expect(screen.getByRole('combobox', { name: 'Active project' })).toHaveTextContent(
         'Project B',
       );
-      expect(
-        screen.getByText(/failed to remove its local GitHub binding metadata/i),
-      ).toBeInTheDocument();
+      expect(screen.getByText(/could not clear its saved GitHub link/i)).toBeInTheDocument();
     });
     expect(storeState.projects.has('proj-a')).toBe(false);
   });
@@ -1836,7 +1830,7 @@ describe('EditorPage regressions', () => {
 
     const heading = await screen.findByRole('heading', {
       level: 1,
-      name: 'Could not open workspace',
+      name: 'Could not open editor',
     });
     expect(heading).toBeInTheDocument();
     expect(screen.getByText('IndexedDB unavailable')).toBeInTheDocument();
@@ -1847,7 +1841,7 @@ describe('EditorPage regressions', () => {
     await waitFor(() => {
       expect(screen.getByRole('main', { name: 'Editor workspace' })).toBeInTheDocument();
       expect(
-        screen.getByRole('heading', { level: 1, name: /— TeXys Editor$/ }),
+        screen.getByRole('heading', { level: 1, name: /, TeXys editor$/ }),
       ).toBeInTheDocument();
     });
     expect(screen.getByRole('link', { name: 'Skip to editor' })).toHaveAttribute(

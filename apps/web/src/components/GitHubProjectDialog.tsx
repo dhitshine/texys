@@ -840,7 +840,7 @@ export function GitHubProjectDialog({
             </TabsTrigger>
             <TabsTrigger value="connection" className="flex-none text-xs">
               <Key className="size-3.5" aria-hidden="true" />
-              GitHub Connection
+              GitHub account
             </TabsTrigger>
           </TabsList>
 
@@ -860,8 +860,7 @@ export function GitHubProjectDialog({
                   <Alert role="note" className="border-border-subtle bg-primary py-2.5">
                     <AlertDescription className="flex items-start justify-between gap-3 text-xs leading-relaxed text-muted-foreground">
                       <span>
-                        No GitHub Connection configured. Public repositories can be linked in
-                        read-only mode; connect a PAT for private repos or pushing.
+                        Read-only mode. Add a token to open private repos or push changes.
                       </span>
                       <Button
                         type="button"
@@ -878,7 +877,7 @@ export function GitHubProjectDialog({
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
-                    Link this Project to an existing GitHub repository.
+                    Link this project to a GitHub repo.
                   </p>
                   <a
                     href="https://github.com/new"
@@ -1105,7 +1104,7 @@ export function GitHubProjectDialog({
                         htmlFor={basePathId}
                         className="flex h-6 items-center text-xs font-medium"
                       >
-                        Base Path
+                        Subfolder
                       </FieldLabel>
                       <Input
                         id={basePathId}
@@ -1120,7 +1119,7 @@ export function GitHubProjectDialog({
                         className="h-8 font-mono text-base sm:text-xs"
                       />
                       <FieldDescription className="text-[11px]">
-                        Optional subfolder inside the repository.
+                        Optional folder inside the repo.
                       </FieldDescription>
                     </Field>
                   </div>
@@ -1205,7 +1204,7 @@ export function GitHubProjectDialog({
                         {binding.owner}/{binding.repo}@{binding.branch}
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
-                        Base Path:{' '}
+                        Subfolder:{' '}
                         <span className="font-mono text-foreground">{binding.basePath || '/'}</span>
                       </p>
                     </div>
@@ -1242,7 +1241,7 @@ export function GitHubProjectDialog({
 
                   {binding.lastCommitSha === null && (
                     <p className="text-xs text-muted-foreground">
-                      Empty repository — push your initial commit to initialize this branch.
+                      This repo is empty. Push your files to start it.
                     </p>
                   )}
                 </div>
@@ -1254,7 +1253,7 @@ export function GitHubProjectDialog({
                   >
                     <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
                     <AlertDescription className="text-xs text-warning-foreground">
-                      Remote ahead — Pull recommended before pushing.
+                      New edits are on GitHub. Pull before you push.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -1306,7 +1305,7 @@ export function GitHubProjectDialog({
                     <Alert variant="destructive" className="py-2">
                       <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
                       <AlertDescription className="flex flex-col gap-1 text-xs text-destructive-foreground">
-                        <p>Resolve and remove Conflict Copy files before pushing:</p>
+                        <p>Merge and remove these conflict copies before you push:</p>
                         <ul className="list-inside list-disc font-mono text-[11px]">
                           {localDiff.conflictFiles.map((filePath) => (
                             <li key={filePath}>{filePath}</li>
@@ -1347,10 +1346,10 @@ export function GitHubProjectDialog({
                           Skipped{' '}
                           {pluralize(
                             localDiff.skippedLocalFiles.length,
-                            'local file',
-                            'local files',
-                          )}{' '}
-                          (LFS pointer or &gt; 10 MB):
+                            'large or externally linked file',
+                            'large or externally linked files',
+                          )}
+                          :
                         </p>
                         <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
                           {localDiff.skippedLocalFiles.map((entry) => (
@@ -1655,10 +1654,9 @@ export function GitHubProjectDialog({
             className="rounded-3xl"
           >
             <AlertDialogHeader>
-              <AlertDialogTitle>Uncommitted changes before switching</AlertDialogTitle>
+              <AlertDialogTitle>Save changes before switching?</AlertDialogTitle>
               <AlertDialogDescription>
-                Uncommitted local changes or Conflict Copy files exist. Choose how to proceed before
-                switching to{' '}
+                You have unpushed edits or conflict copies. Choose what to do before switching to{' '}
                 <span className="font-mono text-foreground">{pendingSwitchBranch ?? ''}</span>.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -1701,7 +1699,7 @@ export function GitHubProjectDialog({
                 Create new branch
               </Button>
               <AlertDialogAction variant="destructive" onClick={handleConfirmDiscardAndSwitch}>
-                Discard local changes &amp; switch
+                Discard edits and switch
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1722,8 +1720,8 @@ export function GitHubProjectDialog({
               <AlertDialogTitle>Unlink GitHub repository?</AlertDialogTitle>
               <AlertDialogDescription>
                 {binding
-                  ? `This stops syncing this project with ${binding.owner}/${binding.repo}@${binding.branch}. Your local files and the remote repository remain untouched.`
-                  : 'This removes the repository binding for this project.'}
+                  ? `This unlinks ${binding.owner}/${binding.repo}@${binding.branch} from this project. Your files and the GitHub repo stay safe.`
+                  : 'This removes the repository link for this project.'}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

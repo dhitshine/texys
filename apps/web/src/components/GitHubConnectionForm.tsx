@@ -117,7 +117,7 @@ export function GitHubConnectionForm({
     if (!token) return;
     void runAction('save', async () => {
       const saved = await onSave(token);
-      setStatus(saved?.username ? `Saved — connected as @${saved.username}` : 'Saved');
+      setStatus(saved?.username ? `Saved. Signed in as @${saved.username}.` : 'Saved');
     });
   }
 
@@ -141,14 +141,12 @@ export function GitHubConnectionForm({
         <WarningCircle weight="fill" aria-hidden="true" />
         <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
           <p>
-            TeXys stores your token in browser <span className="font-mono">localStorage</span>.
-            Prefer a <strong className="font-semibold">Fine-grained PAT</strong> with{' '}
-            <span className="font-mono">Contents: Read and write</span> scoped to selected
-            repositories. Note that a Fine-grained PAT covers a single resource owner (your personal
-            account or one organization), whereas a{' '}
-            <strong className="font-semibold">Classic PAT</strong> with the{' '}
-            <span className="font-mono">repo</span> scope spans personal and organization
-            repositories.
+            Your token stays only in this browser. Pick a{' '}
+            <strong className="font-semibold">fine-grained token</strong> with{' '}
+            <span className="font-mono">Contents</span> read and write access for selected repos.
+            Use a <strong className="font-semibold">classic token</strong> with{' '}
+            <span className="font-mono">repo</span> access if you work across multiple
+            organizations.
           </p>
         </AlertDescription>
       </Alert>
@@ -185,7 +183,7 @@ export function GitHubConnectionForm({
           >
             <div>
               <p className="font-medium text-foreground">
-                Option 1 — Fine-grained PAT (recommended)
+                Option 1, fine-grained token, recommended
               </p>
               <ol className="texys-ordered-list mt-1 flex flex-col gap-1">
                 <li>
@@ -227,7 +225,7 @@ export function GitHubConnectionForm({
 
             <div>
               <p className="font-medium text-foreground">
-                Option 2 — Classic PAT (personal + multiple organizations)
+                Option 2, classic token for multiple organizations
               </p>
               <p className="mt-1">
                 Open{' '}
@@ -343,8 +341,8 @@ export function GitHubConnectionForm({
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect GitHub account?</AlertDialogTitle>
             <AlertDialogDescription>
-              Your saved Personal Access Token will be removed from this browser and must be
-              re-entered to access private repositories or push changes.
+              This removes your saved token from this browser. Enter it again later to push or open
+              private repos.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

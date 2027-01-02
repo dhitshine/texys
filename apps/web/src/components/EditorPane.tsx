@@ -978,7 +978,7 @@ export function EditorPane({
             size="icon-xs"
             onClick={onShowSidebar}
             aria-label="Show file tree"
-            title="Show file tree (Ctrl/Cmd+B)"
+            title="Show file tree, Ctrl/Cmd+B"
             className="h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <SidebarSimple size={15} aria-hidden="true" />
@@ -1093,7 +1093,7 @@ export function EditorPane({
             >
               {outlineItems.length === 0 ? (
                 <DropdownMenuItem disabled className="rounded-lg px-2.5 py-1.5 text-xs">
-                  No headings found
+                  No headings in this file
                 </DropdownMenuItem>
               ) : (
                 outlineItems.map((item) => (
@@ -1121,7 +1121,7 @@ export function EditorPane({
             size="xs"
             disabled={!activePath}
             onClick={handleJumpToPdf}
-            title="Jump to PDF (Ctrl/Cmd+J)"
+            title="Jump to PDF, Ctrl/Cmd+J"
             className="h-7 shrink-0 rounded-md border-border-subtle bg-primary px-2.5 text-xs font-medium text-foreground hover:bg-secondary dark:border-border-subtle dark:bg-primary dark:hover:bg-secondary"
           >
             <Crosshair size={13} aria-hidden="true" />
@@ -1140,7 +1140,7 @@ export function EditorPane({
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-background px-6 text-center text-muted-foreground">
           <FileCode size={28} className="opacity-60" aria-hidden="true" />
           <p className="text-sm font-medium text-foreground">No file open</p>
-          <p className="text-xs">Select or open a file from the file tree to start editing.</p>
+          <p className="text-xs">Pick a file on the left to start writing.</p>
         </div>
       )}
 
@@ -1150,7 +1150,7 @@ export function EditorPane({
       >
         <div className="flex min-w-0 items-center gap-3">
           <span data-testid="editor-cursor-pos" className="shrink-0 font-mono tabular-nums">
-            {hasActiveFile ? `Ln ${cursorPos.line}, Col ${cursorPos.col}` : 'Ln —, Col —'}
+            {hasActiveFile ? `Ln ${cursorPos.line}, Col ${cursorPos.col}` : 'No file open'}
           </span>
           <span className="shrink-0 font-mono tabular-nums">{formatWordCount(wordCount)}</span>
         </div>
@@ -1191,8 +1191,8 @@ export function EditorPane({
                 size="xs"
                 onClick={handleZoomReset}
                 data-testid="editor-font-size"
-                aria-label={`Reset editor font size (${editorFontSize}px)`}
-                title="Reset editor zoom (Ctrl/Cmd 0)"
+                aria-label={`Reset text size from ${editorFontSize} px`}
+                title="Reset text size, Ctrl/Cmd 0"
                 className="h-6 rounded-none px-1.5 font-mono text-[11px] text-muted-foreground tabular-nums hover:bg-secondary hover:text-foreground"
               >
                 {editorFontSize}px

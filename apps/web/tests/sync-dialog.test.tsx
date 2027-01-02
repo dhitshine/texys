@@ -82,7 +82,7 @@ describe('SyncDialog', () => {
     expect(screen.getByLabelText('App password')).toHaveValue(savedConfig.password);
     expect(screen.getByLabelText('Sync automatically after edits')).toBeChecked();
     expect(
-      screen.getByText('Use a Nextcloud/WebDAV app password, not your main password.'),
+      screen.getByText('Use a WebDAV app password, not your main account password.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/idle/i)).toBeInTheDocument();
     expect(screen.getByText('Ready to sync')).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe('SyncDialog', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     const alertEl = screen.getByRole('alert');
-    expect(alertEl).toHaveTextContent('Enter a valid HTTP(S) WebDAV URL.');
+    expect(alertEl).toHaveTextContent('Enter a WebDAV URL starting with http:// or https://.');
     expect(urlInput).toHaveAttribute('aria-invalid', 'true');
     expect(urlInput).toHaveAttribute('aria-describedby', alertEl.id);
     expect(urlInput).toHaveFocus();
@@ -131,7 +131,7 @@ describe('SyncDialog', () => {
     const { props } = renderDialog({ onTestConnection });
 
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
-    await waitFor(() => expect(screen.getByText('Connection OK')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Connection works')).toBeInTheDocument());
     expect(props.onTestConnection).toHaveBeenCalledWith(savedConfig);
 
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -166,12 +166,12 @@ describe('SyncDialog', () => {
     await user.clear(urlInput);
     await user.type(urlInput, 'https://edited.example/dav');
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
-    await waitFor(() => expect(screen.getByText('Connection OK')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Connection works')).toBeInTheDocument());
 
     rerender(<SyncDialog {...props} config={{ ...savedConfig }} />);
 
     expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://edited.example/dav');
-    expect(screen.getByText('Connection OK')).toBeInTheDocument();
+    expect(screen.getByText('Connection works')).toBeInTheDocument();
   });
 
   it('calls onSyncNow and confirms before calling onDisconnect', async () => {
@@ -183,7 +183,7 @@ describe('SyncDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
     const cancelDialog = await screen.findByRole('alertdialog');
-    expect(cancelDialog).toHaveTextContent('Disconnect WebDAV sync?');
+    expect(cancelDialog).toHaveTextContent('Disconnect WebDAV?');
     await user.click(within(cancelDialog).getByRole('button', { name: 'Cancel' }));
     expect(props.onDisconnect).not.toHaveBeenCalled();
 

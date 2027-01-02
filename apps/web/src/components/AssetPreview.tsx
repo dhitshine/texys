@@ -131,7 +131,8 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
     if (ext === '.pfb') {
       setFontState({
         status: 'unavailable',
-        reason: 'Type 1 (.pfb) fonts cannot be previewed live in the browser.',
+        reason:
+          'Preview is not supported for .pfb fonts. You can still use this font with XeLaTeX.',
       });
       return;
     }
@@ -168,7 +169,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         setFontState({
           status: 'error',
           reason:
-            'Could not decode this font file for live preview. Verify the file is a valid .ttf or .otf font; you can still try compiling with XeLaTeX.',
+            'Could not preview this font. Check that the file is a valid .ttf or .otf font. You can still try compiling with XeLaTeX.',
         });
       });
 
@@ -300,7 +301,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
             <div className="rounded-lg border border-border-subtle bg-card p-4 shadow-[var(--shadow-sm)]">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  XeLaTeX Usage
+                  How to use this font
                 </h3>
                 <Button
                   type="button"
@@ -334,7 +335,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
 
             <div className="rounded-lg border border-border-subtle bg-card p-5 shadow-[var(--shadow-sm)]">
               <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Specimen Preview
+                Font preview
               </h3>
 
               {fontState.status === 'loading' && (
@@ -385,7 +386,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
                 </p>
               </div>
               <p className="text-xs text-muted-foreground">
-                No inline preview available for this binary asset.
+                Preview is not supported for this file. Download it to view.
               </p>
             </div>
           </div>

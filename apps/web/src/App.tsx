@@ -26,10 +26,10 @@ const THEME_VERSION_KEY = 'texys-theme-v';
 const CURRENT_THEME_VERSION = '3';
 
 const ROUTE_TITLES: Record<AppRoutePath, string> = {
-  '/': 'TeXys — Fast Browser LaTeX Editor',
-  '/projects': 'Projects — TeXys',
-  '/docs': 'Documentation — TeXys',
-  '/editor': 'Editor — TeXys',
+  '/': 'TeXys, write LaTeX in your browser',
+  '/projects': 'Projects, TeXys',
+  '/docs': 'Docs, TeXys',
+  '/editor': 'Editor, TeXys',
 };
 
 function suppressTransitionsForThemeChange(): void {
@@ -113,7 +113,7 @@ function EditorLoadingSkeleton() {
           <Skeleton className="h-4 w-full max-w-md rounded-sm" />
           <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
             <SpinnerGap className="size-3.5 animate-spin" aria-hidden="true" />
-            <span>Loading editor workspace…</span>
+            <span>Loading editor…</span>
           </p>
         </div>
 
@@ -172,7 +172,6 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
 
   render() {
     if (!this.state.failed) return this.props.children;
-    const lowerName = this.props.routeName.toLowerCase();
     return (
       <main
         id="main-content"
@@ -186,12 +185,11 @@ class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBo
               {this.props.routeName} unavailable offline
             </h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              The {lowerName} bundle is not cached yet. Open TeXys online once, then try again
-              offline.
+              This page is not ready offline yet. Open TeXys online once, then try again.
             </p>
             <Button size="lg" onClick={this.props.onNavigateHome}>
               <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-              <span>Back to Home</span>
+              <span>Back to home</span>
             </Button>
           </CardContent>
         </Card>

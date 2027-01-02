@@ -127,7 +127,7 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props } = renderToolbar();
 
-    const mainTrigger = screen.getByRole('combobox', { name: 'Main TeX file' });
+    const mainTrigger = screen.getByRole('combobox', { name: 'Main file' });
     expect(mainTrigger).toHaveTextContent('main.tex');
 
     await user.click(mainTrigger);
@@ -163,7 +163,7 @@ describe('Toolbar', () => {
     const pill = statusNodes[0];
     expect(pill.tagName).toBe('SPAN');
     expect(pill).toHaveAttribute('aria-atomic', 'true');
-    expect(pill).toHaveTextContent('Compiled in 180 ms using cached format');
+    expect(pill).toHaveTextContent('Built in 180 ms');
     expect(EMOJI_REGEX.test(container.textContent ?? '')).toBe(false);
 
     rerender(
@@ -173,7 +173,7 @@ describe('Toolbar', () => {
         compileStats={createStats({ totalMs: 42, pdfCacheHit: true, formatCache: 'hit-ram' })}
       />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Up to date (42 ms)');
+    expect(screen.getByRole('status')).toHaveTextContent('Up to date');
 
     rerender(
       <Toolbar
@@ -182,7 +182,7 @@ describe('Toolbar', () => {
         compileStats={createStats({ totalMs: 640, formatCache: 'miss-warming' })}
       />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Compiled in 640 ms (format warmed)');
+    expect(screen.getByRole('status')).toHaveTextContent('Built in 640 ms, setup saved');
 
     rerender(
       <Toolbar
@@ -230,7 +230,7 @@ describe('Toolbar', () => {
     const user = userEvent.setup();
     const { props, rerender } = renderToolbar({ theme: 'dark' });
 
-    const autoSwitch = screen.getByRole('switch', { name: 'Auto-compile' });
+    const autoSwitch = screen.getByRole('switch', { name: 'Compile automatically' });
     expect(autoSwitch).toHaveAttribute('aria-checked', 'true');
     await user.click(autoSwitch);
     expect(props.onAutoCompileChange).toHaveBeenCalledWith(false);
@@ -254,7 +254,7 @@ describe('Toolbar', () => {
     expect(props.onSelectProject).toHaveBeenCalledWith('proj-2');
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'New project' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Create project' }));
     expect(props.onCreateProject).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Project actions' }));
@@ -305,10 +305,12 @@ describe('Toolbar', () => {
     const describedBy = dialog.getAttribute('aria-describedby');
     expect(labelledBy).toBeTruthy();
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(labelledBy as string)).toHaveTextContent(/Delete project/i);
+    expect(document.getElementById(labelledBy as string)).toHaveTextContent(
+      /Delete "Quantum Notes"\?/i,
+    );
     expect(document.getElementById(describedBy as string)).toHaveTextContent('Quantum Notes');
     expect(document.getElementById(describedBy as string)).toHaveTextContent(
-      /permanently removed/i,
+      /permanently deletes/i,
     );
 
     const cancelBtn = within(dialog).getByRole('button', { name: 'Cancel' });
@@ -408,12 +410,12 @@ describe('Toolbar', () => {
       },
     });
 
-    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    const syncBtn = screen.getByRole('button', { name: 'WebDAV sync' });
     expect(syncBtn).not.toHaveAttribute('title');
     await user.hover(syncBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Cloud sync: synced',
+        'WebDAV sync, synced',
       );
     });
     await user.unhover(syncBtn);
@@ -421,7 +423,7 @@ describe('Toolbar', () => {
     expect(onOpenSync).toHaveBeenCalledTimes(1);
 
     rerender(<Toolbar {...props} onOpenSync={undefined} />);
-    expect(screen.queryByRole('button', { name: 'Cloud sync' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'WebDAV sync' })).not.toBeInTheDocument();
   });
 
   it('renders Project dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
@@ -444,12 +446,12 @@ describe('Toolbar', () => {
     await user.click(projectsBtn);
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
 
-    const syncBtn = screen.getByRole('button', { name: 'Cloud sync' });
+    const syncBtn = screen.getByRole('button', { name: 'WebDAV sync' });
     expect(syncBtn).not.toHaveAttribute('title');
     await user.hover(syncBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Cloud sync (alice): synced',
+        'WebDAV sync for alice, synced',
       );
     });
   });
@@ -483,7 +485,7 @@ describe('Toolbar', () => {
     await user.hover(repoBtn);
     await waitFor(() => {
       expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(
-        'Connect to GitHub',
+        'Link GitHub repo',
       );
     });
     await user.unhover(repoBtn);
@@ -917,7 +919,7 @@ describe('ToastProvider', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Trigger Auto Toast' }));
     expect(screen.getByText('Saved project')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
     expect(screen.queryByText('Saved project')).not.toBeInTheDocument();
   });
 
@@ -1394,7 +1396,7 @@ describe('EditorCommandPalette', () => {
     await run('GitHub', /GitHub repository/i);
     expect(props.onOpenGitHub).toHaveBeenCalledTimes(1);
 
-    await run('diagnostics', /Toggle diagnostics/i);
+    await run('diagnostics', /Show or hide diagnostics/i);
     expect(props.onToggleDiagnostics).toHaveBeenCalledTimes(1);
 
     await run('XeLaTeX', /Switch engine to XeLaTeX/i);
@@ -1406,7 +1408,7 @@ describe('EditorCommandPalette', () => {
     await run('light theme', /Switch to light theme/i);
     expect(props.onToggleTheme).toHaveBeenCalledTimes(1);
 
-    await run('Documentation', /Documentation/i);
+    await run('docs', /Open docs/i);
     expect(props.onNavigate).toHaveBeenCalledWith('/docs');
   });
 
@@ -1417,8 +1419,10 @@ describe('EditorCommandPalette', () => {
 
     const dialog = await screen.findByRole('dialog');
     const input = within(dialog).getByRole('combobox');
-    await user.type(input, 'Toggle file tree');
-    await user.click(await within(dialog).findByRole('option', { name: /Toggle file tree/i }));
+    await user.type(input, 'file tree');
+    await user.click(
+      await within(dialog).findByRole('option', { name: /Show or hide file tree/i }),
+    );
 
     expect(onToggleSidebar).toHaveBeenCalledTimes(1);
     expect(props.onOpenChange).toHaveBeenCalledWith(false);

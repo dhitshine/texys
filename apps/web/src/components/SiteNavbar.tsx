@@ -185,8 +185,8 @@ export function SiteNavbar({
               href={links.repoUrl}
               target="_blank"
               rel="noreferrer"
-              aria-label="GitHub repository"
-              title="GitHub repository"
+              aria-label="View TeXys on GitHub"
+              title="View TeXys on GitHub"
               className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
             >
               <GithubLogo size={18} aria-hidden="true" />
@@ -213,7 +213,7 @@ export function SiteNavbar({
             onFocus={onPrefetchProjects}
             className={cn(buttonVariants({ size: 'sm' }), 'hidden sm:inline-flex')}
           >
-            <span>Open Projects</span>
+            <span>Open projects</span>
             <ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Link>
 
@@ -234,9 +234,7 @@ export function SiteNavbar({
                   <SheetTitle className="font-display text-xl font-semibold text-foreground">
                     Navigation
                   </SheetTitle>
-                  <SheetDescription className="sr-only">
-                    Browse TeXys sections and application pages
-                  </SheetDescription>
+                  <SheetDescription className="sr-only">Browse TeXys pages</SheetDescription>
                 </SheetHeader>
 
                 <nav aria-label="Mobile" className="flex flex-col gap-1 p-4">
@@ -251,7 +249,7 @@ export function SiteNavbar({
                     onClick={() => setMobileOpen(false)}
                     className={cn(buttonVariants(), 'w-full')}
                   >
-                    <span>Open Projects</span>
+                    <span>Open projects</span>
                     <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
                   {links.repoUrl && (

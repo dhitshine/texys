@@ -1212,7 +1212,7 @@ export function createGitHubSyncService(options: GitHubSyncServiceOptions): GitH
 
     const ref = await client.getBranchRef(binding.owner, binding.repo, binding.branch);
     if (ref.sha !== binding.lastCommitSha) {
-      throw new GitHubApiError('Remote branch has new commits — Pull first before pushing.', {
+      throw new GitHubApiError('New edits are on GitHub. Pull before you push.', {
         status: 409,
         code: 'non_fast_forward',
       });

@@ -139,7 +139,7 @@ export function SyncDialog({
     if (!validated) return;
     void runAction('test', async () => {
       await onTestConnection(validated);
-      setStatus('Connection OK');
+      setStatus('Connection works');
     });
   }
 
@@ -194,7 +194,7 @@ export function SyncDialog({
         >
           <WarningCircle weight="fill" aria-hidden="true" />
           <AlertDescription className="text-xs leading-relaxed text-warning-foreground">
-            Use a Nextcloud/WebDAV app password, not your main password.
+            Use a WebDAV app password, not your main account password.
           </AlertDescription>
         </Alert>
 
@@ -392,10 +392,10 @@ export function SyncDialog({
             size="sm"
           >
             <AlertDialogHeader>
-              <AlertDialogTitle>Disconnect WebDAV sync?</AlertDialogTitle>
+              <AlertDialogTitle>Disconnect WebDAV?</AlertDialogTitle>
               <AlertDialogDescription>
-                Your saved WebDAV URL and app password will be removed from this browser and must be
-                re-entered to reconnect. Local projects stay intact.
+                This removes your WebDAV URL and app password from this browser. Your projects stay
+                safe.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

@@ -208,7 +208,7 @@ function pluralize(count: number, singular: string, plural: string): string {
 
 const SORT_OPTIONS: ReadonlyArray<{ value: DashboardSort; label: string }> = [
   { value: 'updated-desc', label: 'Recently updated' },
-  { value: 'name-asc', label: 'Name (A–Z)' },
+  { value: 'name-asc', label: 'Name, A to Z' },
   { value: 'synced-desc', label: 'Recently synced' },
 ];
 
@@ -262,7 +262,7 @@ function syncBadgePresentation(
       };
     case 'conflict':
       return {
-        label: `Conflict (${conflictCount})`,
+        label: pluralize(conflictCount, 'conflict', 'conflicts'),
         variant: 'outline',
         className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
       };
@@ -287,40 +287,40 @@ function githubBadgePresentation(item: ProjectDashboardItem): {
 } {
   if (item.syncState === 'error') {
     return {
-      label: 'GitHub · Error',
+      label: 'GitHub, error',
       variant: 'destructive',
     };
   }
   if (item.syncState === 'conflict') {
     return {
-      label: `GitHub · Conflict (${item.conflictFiles.length})`,
+      label: `GitHub, ${pluralize(item.conflictFiles.length, 'conflict', 'conflicts')}`,
       variant: 'outline',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
   if (item.githubRemoteAhead) {
     return {
-      label: item.githubReadOnly ? 'GitHub · Remote ahead (read-only)' : 'GitHub · Remote ahead',
+      label: item.githubReadOnly ? 'Updates available, read-only' : 'Updates available',
       variant: 'outline',
       className: 'border-warning-foreground/40 bg-primary text-warning-foreground',
     };
   }
   if (item.syncState === 'unsynced') {
     return {
-      label: item.githubReadOnly ? 'GitHub · Unsynced (read-only)' : 'GitHub · Unsynced',
+      label: item.githubReadOnly ? 'Local edits, read-only' : 'Ready to push',
       variant: 'outline',
       className: 'border-ring/40 bg-primary text-foreground',
     };
   }
   if (item.githubReadOnly) {
     return {
-      label: 'GitHub · Read-only',
+      label: 'Read-only',
       variant: 'secondary',
       className: 'text-muted-foreground',
     };
   }
   return {
-    label: 'GitHub · Up to date',
+    label: 'Up to date',
     variant: 'outline',
     className: 'border-success/40 bg-success/10 text-success',
   };
@@ -361,7 +361,7 @@ function filterLabel(filter: DashboardFilter): string {
     case 'error':
       return 'Errors';
     case 'github':
-      return 'GitHub bound';
+      return 'GitHub';
     case 'pdflatex':
       return 'pdfLaTeX';
     case 'xelatex':
@@ -764,7 +764,7 @@ function ProjectsDashboard({
       saveGitHubConfig(config);
       githubConfigRef.current = config;
       setGithubConfig(config);
-      showToast({ message: `Connected to GitHub as @${config.username}.`, variant: 'success' });
+      showToast({ message: `Connected as @${config.username}.`, variant: 'success' });
       return config;
     },
     [showToast],
@@ -779,7 +779,7 @@ function ProjectsDashboard({
     clearGitHubConfig();
     githubConfigRef.current = null;
     setGithubConfig(null);
-    showToast({ message: 'GitHub Connection disconnected.', variant: 'success' });
+    showToast({ message: 'GitHub disconnected.', variant: 'success' });
   }, [showToast]);
 
   const handleListGitHubRepos = useCallback(async () => {
@@ -815,9 +815,9 @@ function ProjectsDashboard({
       showToast({
         message:
           result.binding.lastCommitSha === null
-            ? `Initialized "${result.meta.name}" for empty repo ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and Push to create the first commit.`
+            ? `Created "${result.meta.name}" for ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and push to add the first files.`
             : input.createIfMissingBasePath && result.binding.basePath
-              ? `Initialized "${result.meta.name}" in "${result.binding.basePath}" for ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and Push to create the folder.`
+              ? `Created "${result.meta.name}" in "${result.binding.basePath}" for ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}. Open it and push to create the folder.`
               : `Imported "${result.meta.name}" from ${result.binding.owner}/${result.binding.repo}@${result.binding.branch}.`,
         variant: 'success',
       });
@@ -994,7 +994,7 @@ function ProjectsDashboard({
     scheduleAutoSyncIfEnabled();
     if (bindingDeleteFailed) {
       showToast({
-        message: `Deleted "${target.meta.name}", but failed to remove its local GitHub binding metadata.`,
+        message: `Deleted "${target.meta.name}", but could not clear its saved GitHub link.`,
         variant: 'warning',
       });
     } else {
@@ -1056,7 +1056,7 @@ function ProjectsDashboard({
       ...(summaryCounts.errors > 0
         ? [{ id: 'error' as const, label: 'Errors', count: summaryCounts.errors }]
         : []),
-      { id: 'github', label: 'GitHub bound', count: summaryCounts.githubBound },
+      { id: 'github', label: 'GitHub', count: summaryCounts.githubBound },
     ],
     [account, hasGitHubProjects, summaryCounts],
   );
@@ -1278,7 +1278,7 @@ function ProjectsDashboard({
                 className="w-full justify-start"
               >
                 <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
-                New project
+                Create project
               </Button>
               <Button
                 type="button"
@@ -1448,7 +1448,7 @@ function ProjectsDashboard({
                     {account ? account.username : 'Local workspace'}
                   </p>
                   <p className="truncate font-mono text-[11px] text-muted-foreground">
-                    {account ? account.host : 'Offline-first IndexedDB'}
+                    {account ? account.host : 'Saved on this device'}
                   </p>
                 </div>
                 {isSyncing && <Spinner className="size-3.5 shrink-0 text-accent-foreground" />}
@@ -1462,7 +1462,7 @@ function ProjectsDashboard({
                   className="flex-1 bg-card dark:bg-card"
                 >
                   <GearSix aria-hidden="true" data-icon="inline-start" />
-                  {account ? 'Sync settings' : 'Connect sync'}
+                  {account ? 'WebDAV settings' : 'Connect WebDAV'}
                 </Button>
                 {account && (
                   <Button
@@ -1490,7 +1490,7 @@ function ProjectsDashboard({
                 size="sm"
                 onClick={() => setGithubConnectionDialogOpen(true)}
                 aria-label={
-                  githubConfig ? `GitHub connection (@${githubConfig.username})` : undefined
+                  githubConfig ? `GitHub account for @${githubConfig.username}` : undefined
                 }
                 className="w-full justify-start bg-card dark:bg-card"
               >
@@ -1500,7 +1500,7 @@ function ProjectsDashboard({
                   data-icon="inline-start"
                 />
                 <span className="truncate font-mono text-xs">
-                  {githubConfig ? `@${githubConfig.username}` : 'GitHub'}
+                  {githubConfig ? `@${githubConfig.username}` : 'GitHub account'}
                 </span>
               </Button>
             </div>
@@ -1637,7 +1637,7 @@ function ProjectsDashboard({
                     className="hidden sm:inline-flex"
                   >
                     <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
-                    New project
+                    Create project
                   </Button>
                 ) : (
                   <Button
@@ -1650,7 +1650,7 @@ function ProjectsDashboard({
                     }}
                     className="hidden sm:inline-flex"
                   >
-                    Open Editor
+                    Open editor
                   </Button>
                 ))}
             </div>
@@ -1716,7 +1716,7 @@ function ProjectsDashboard({
                         ? `${pluralize(summaryCounts.conflicts, 'project', 'projects')} with conflict copies`
                         : null,
                       remoteAheadCount > 0
-                        ? `${pluralize(remoteAheadCount, 'GitHub repo', 'GitHub repos')} behind remote`
+                        ? `${pluralize(remoteAheadCount, 'GitHub repo', 'GitHub repos')} with new updates`
                         : null,
                     ]
                       .filter(Boolean)
@@ -1782,14 +1782,13 @@ function ProjectsDashboard({
                     <h2>No projects yet</h2>
                   </EmptyTitle>
                   <EmptyDescription>
-                    Create a new LaTeX project, import a .zip archive, or connect GitHub / WebDAV to
-                    get started.
+                    Start a new paper, import a .zip file, or open a repository from GitHub.
                   </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent className="max-w-lg flex-row flex-wrap justify-center gap-2">
                   <Button type="button" variant="default" size="sm" onClick={openCreateDialog}>
                     <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
-                    New project
+                    Create project
                   </Button>
                   <Button
                     type="button"
@@ -1835,9 +1834,7 @@ function ProjectsDashboard({
                   <EmptyTitle>
                     <h2>No matching projects</h2>
                   </EmptyTitle>
-                  <EmptyDescription>
-                    Adjust your search or filter, create a new project, or sync from WebDAV.
-                  </EmptyDescription>
+                  <EmptyDescription>No projects match your search or filter.</EmptyDescription>
                 </EmptyHeader>
                 {(searchQuery || activeFilter !== 'all') && (
                   <EmptyContent>
@@ -1851,7 +1848,7 @@ function ProjectsDashboard({
                       }}
                       className="bg-card dark:bg-card"
                     >
-                      Reset filters
+                      Clear filters
                     </Button>
                   </EmptyContent>
                 )}
@@ -2098,9 +2095,9 @@ function ProjectsDashboard({
             className="gap-4 sm:max-w-sm"
           >
             <DialogHeader>
-              <DialogTitle>New LaTeX project</DialogTitle>
+              <DialogTitle>Create project</DialogTitle>
               <DialogDescription className="sr-only">
-                Create a blank local LaTeX project and choose its default TeX engine.
+                Create a blank project and choose its default engine.
               </DialogDescription>
             </DialogHeader>
             <form
@@ -2181,7 +2178,7 @@ function ProjectsDashboard({
                   ) : (
                     <Plus weight="bold" aria-hidden="true" data-icon="inline-start" />
                   )}
-                  Create &amp; Open
+                  Create project
                 </Button>
               </DialogFooter>
             </form>
@@ -2205,18 +2202,20 @@ function ProjectsDashboard({
               <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
                 <WarningCircle weight="fill" aria-hidden="true" />
               </AlertDialogMedia>
-              <AlertDialogTitle>Delete project?</AlertDialogTitle>
+              <AlertDialogTitle>
+                {deleteTarget ? `Delete "${deleteTarget.meta.name}"?` : 'Delete project?'}
+              </AlertDialogTitle>
               <AlertDialogDescription>
                 {deleteTarget && (
                   <>
-                    All files in{' '}
-                    <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> will
-                    be removed from this browser
+                    This removes{' '}
+                    <span className="font-mono text-foreground">{deleteTarget.meta.name}</span> from
+                    this browser
                     {deleteTarget.syncProvider === 'github'
-                      ? '. The remote GitHub repository will not be affected.'
+                      ? '. Your GitHub repository stays safe.'
                       : account
-                        ? ' and removed from your WebDAV folder during the next sync.'
-                        : '.'}
+                        ? ' and from WebDAV on the next sync.'
+                        : ' permanently.'}
                   </>
                 )}
               </AlertDialogDescription>
@@ -2259,7 +2258,7 @@ function ProjectsDashboard({
             <DialogHeader className="flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <GitBranch className="size-5 shrink-0 text-accent-foreground" aria-hidden="true" />
-                <DialogTitle>GitHub Connection</DialogTitle>
+                <DialogTitle>GitHub account</DialogTitle>
               </div>
               <Button
                 ref={githubCloseBtnRef}

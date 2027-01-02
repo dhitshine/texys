@@ -1133,7 +1133,7 @@ describe('github-sync pushProject', () => {
 
     client.tokenPresent = true;
     client.seedBranch('main', { 'main.tex': 'remote v2' });
-    await expect(service.pushProject('p1', 'msg')).rejects.toThrow(/pull first/i);
+    await expect(service.pushProject('p1', 'msg')).rejects.toThrow(/pull before you push/i);
   });
 
   it('handles non_fast_forward and protected_branch from updateBranchRef without mutating local files or lastCommitSha', async () => {
@@ -1156,7 +1156,7 @@ describe('github-sync pushProject', () => {
       status: 422,
       code: 'non_fast_forward',
     });
-    await expect(service.pushProject('p1', 'update')).rejects.toThrow(/pull first/i);
+    await expect(service.pushProject('p1', 'update')).rejects.toThrow(/pull before you push/i);
     expect((await bindingStore.get('p1'))?.lastCommitSha).toBe(commit1);
     expect((await bindingStore.get('p1'))?.syncedHashes).toEqual({ 'main.tex': origHash });
     expect((await store.getProject('p1'))?.files['main.tex'].content).toBe('v2');
@@ -1629,7 +1629,7 @@ describe('github-sync branches, status, and unlink', () => {
     });
     await expect(service.pushProject('p-err', 'msg')).rejects.toMatchObject({
       code: 'unauthorized',
-      message: expect.stringMatching(/GitHub Connection/i),
+      message: expect.stringMatching(/GitHub account/i),
     });
 
     const resetAt = Date.UTC(2026, 11, 29, 16, 45, 0);

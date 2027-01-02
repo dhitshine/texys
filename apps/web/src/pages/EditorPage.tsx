@@ -1206,7 +1206,7 @@ function EditorWorkspace({
         showToast(
           bindingDeleteFailed
             ? {
-                message: `Deleted "${deleted.name}", but failed to remove its local GitHub binding metadata.`,
+                message: `Deleted "${deleted.name}", but could not clear its saved GitHub link.`,
                 variant: 'warning',
               }
             : { message: `Deleted "${deleted.name}".`, variant: 'info' },
@@ -1613,7 +1613,7 @@ function EditorWorkspace({
           schedulerRef.current?.scheduleAutoCompile(nextProject);
         }
         showToast({
-          message: `Uploaded ${items.length} file${items.length === 1 ? '' : 's'}.`,
+          message: `Uploaded ${items.length} ${pluralize(items.length, 'file', 'files')}.`,
           variant: 'success',
         });
       } catch (err) {
@@ -1676,7 +1676,7 @@ function EditorWorkspace({
   const handleSyncTexForward = useCallback(
     (file: string, line: number) => {
       if (!syncTexDoc) {
-        showToast({ message: 'Compile the document first to enable SyncTeX.', variant: 'info' });
+        showToast({ message: 'Compile once first to jump to the PDF.', variant: 'info' });
         return;
       }
       const box = syncTexForward(syncTexDoc, normalizeProjectPath(file), line);
@@ -1700,8 +1700,7 @@ function EditorWorkspace({
         await adapter.clearCache(scope);
         await refreshCacheStats();
         showToast({
-          message:
-            scope === 'formats' ? 'Cleared .fmt format cache.' : 'Cleared all engine caches.',
+          message: scope === 'formats' ? 'Preamble cache reset.' : 'All saved data cleared.',
           variant: 'success',
         });
       } catch (err) {
@@ -1750,12 +1749,11 @@ function EditorWorkspace({
               <EmptyHeader>
                 <BrandWordmark variant="navbar" />
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
-                  <h1>Could not open workspace</h1>
+                  <h1>Could not open editor</h1>
                 </EmptyTitle>
                 <EmptyDescription>{loadError}</EmptyDescription>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Make sure browser storage is enabled and has available space, then retry or return
-                  home.
+                  Allow browser storage and free some space, then retry.
                 </p>
               </EmptyHeader>
               <EmptyContent className="sm:flex-row sm:justify-center">
@@ -1810,7 +1808,7 @@ function EditorWorkspace({
 
   const centerPane = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <h1 className="sr-only">{activeProject.meta.name} — TeXys Editor</h1>
+      <h1 className="sr-only">{activeProject.meta.name}, TeXys editor</h1>
       {activePath && activeEntry?.isBinary && activeEntry.content instanceof Uint8Array ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <AssetPreview path={activePath} content={activeEntry.content} />
@@ -2037,11 +2035,11 @@ export function EditorPage(props: EditorPageProps) {
                   <Desktop weight="duotone" className="size-6" aria-hidden="true" />
                 </EmptyMedia>
                 <EmptyTitle className="font-display text-2xl font-normal tracking-[-0.02em]">
-                  <h1>Desktop viewport recommended</h1>
+                  <h1>Use a wider screen</h1>
                 </EmptyTitle>
                 <EmptyDescription>
-                  The three-pane TeXys LaTeX IDE (file tree, CodeMirror editor, and live PDF
-                  preview) is designed for screens at least 1024 px wide.
+                  TeXys shows your files, code, and PDF side by side. It works best on screens 1024
+                  px wide or larger.
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent className="sm:flex-row sm:justify-center">

@@ -163,7 +163,7 @@ export function EditorCommandPalette({
                 onSelect={() => runCommand(onToggleDiagnostics)}
               >
                 <TerminalWindow aria-hidden="true" />
-                <span>Toggle diagnostics</span>
+                <span>Show or hide diagnostics</span>
               </CommandItem>
               {onToggleSidebar && (
                 <CommandItem
@@ -171,7 +171,7 @@ export function EditorCommandPalette({
                   onSelect={() => runCommand(onToggleSidebar)}
                 >
                   <SidebarSimple aria-hidden="true" />
-                  <span>Toggle file tree</span>
+                  <span>Show or hide file tree</span>
                   <CommandShortcut>
                     <KbdGroup>
                       <Kbd>Ctrl</Kbd>
@@ -263,14 +263,14 @@ export function EditorCommandPalette({
                 onSelect={() => runCommand(() => onNavigate('/projects'))}
               >
                 <SquaresFour aria-hidden="true" />
-                <span>Projects dashboard</span>
+                <span>Open projects</span>
               </CommandItem>
               <CommandItem
                 value="Documentation docs guide"
                 onSelect={() => runCommand(() => onNavigate('/docs'))}
               >
                 <BookOpen aria-hidden="true" />
-                <span>Documentation</span>
+                <span>Open docs</span>
               </CommandItem>
               <CommandItem value="Back to home" onSelect={() => runCommand(() => onNavigate('/'))}>
                 <House aria-hidden="true" />

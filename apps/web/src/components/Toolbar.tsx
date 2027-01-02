@@ -158,8 +158,8 @@ function buildTelemetrySummary(
 ): TelemetrySummary {
   if (status === 'warming') {
     return {
-      text: stage || 'Warming runtime…',
-      detail: 'Initializing TeX WebAssembly runtime',
+      text: stage || 'Starting up…',
+      detail: 'Starting LaTeX engine',
       tone: 'active',
     };
   }
@@ -167,7 +167,7 @@ function buildTelemetrySummary(
   if (status === 'compiling') {
     return {
       text: stage || 'Compiling…',
-      detail: 'Compilation in progress',
+      detail: 'Building PDF',
       tone: 'active',
     };
   }
@@ -176,13 +176,13 @@ function buildTelemetrySummary(
     if (errorCount && errorCount > 0) {
       return {
         text: `${errorCount} ${pluralize(errorCount, 'error', 'errors')}`,
-        detail: stage || 'Compilation failed',
+        detail: stage || 'Build failed',
         tone: 'error',
       };
     }
     return {
-      text: stage || 'Compilation failed',
-      detail: stage || 'Compilation failed',
+      text: stage || 'Build failed',
+      detail: stage || 'Build failed',
       tone: 'error',
     };
   }
@@ -193,8 +193,8 @@ function buildTelemetrySummary(
 
     if (stats.pdfCacheHit) {
       return {
-        text: `Up to date (${ms} ms)`,
-        detail: `Unchanged since last compile · ${passLabel}`,
+        text: 'Up to date',
+        detail: `No changes since last build, ${ms} ms`,
         tone: 'success',
       };
     }
@@ -202,32 +202,32 @@ function buildTelemetrySummary(
     switch (stats.formatCache) {
       case 'hit-ram':
         return {
-          text: `Compiled in ${ms} ms using cached format`,
-          detail: `L1 RAM format cache · ${passLabel}`,
+          text: `Built in ${ms} ms`,
+          detail: `Fast rebuild, ${passLabel}`,
           tone: 'success',
         };
       case 'hit-disk':
         return {
-          text: `Compiled in ${ms} ms using cached format`,
-          detail: `L2 disk format cache · ${passLabel}`,
+          text: `Built in ${ms} ms`,
+          detail: `Fast rebuild, ${passLabel}`,
           tone: 'success',
         };
       case 'miss-warming':
         return {
-          text: `Compiled in ${ms} ms (format warmed)`,
-          detail: `Built and cached format preamble · ${passLabel}`,
+          text: `Built in ${ms} ms, setup saved`,
+          detail: `Preamble saved for faster edits, ${passLabel}`,
           tone: 'success',
         };
       case 'bypassed':
         return {
-          text: `Compiled in ${ms} ms (full preamble)`,
-          detail: `Format cache bypassed · ${passLabel}`,
+          text: `Built in ${ms} ms, full build`,
+          detail: `Full rebuild, ${passLabel}`,
           tone: 'success',
         };
       case 'not-applicable':
         return {
-          text: stats.passes > 1 ? `Compiled in ${ms} ms (${passLabel})` : `Compiled in ${ms} ms`,
-          detail: `Direct engine compile · ${passLabel}`,
+          text: stats.passes > 1 ? `Built in ${ms} ms, ${passLabel}` : `Built in ${ms} ms`,
+          detail: `Built directly, ${passLabel}`,
           tone: 'success',
         };
     }
@@ -378,12 +378,12 @@ export function Toolbar({
   const githubTitle = githubBinding
     ? (() => {
         const target = `${githubBinding.owner}/${githubBinding.repo}@${githubBinding.branch}`;
-        if (githubStatusTone === 'conflict') return `${target} (conflicts)`;
-        if (githubStatusTone === 'remote-ahead') return `${target} (remote ahead)`;
-        if (githubStatusTone === 'dirty') return `${target} (local changes)`;
+        if (githubStatusTone === 'conflict') return `${target}, conflicts`;
+        if (githubStatusTone === 'remote-ahead') return `${target}, updates available`;
+        if (githubStatusTone === 'dirty') return `${target}, local edits`;
         return target;
       })()
-    : 'Connect to GitHub';
+    : 'Link GitHub repo';
 
   const githubDotClass =
     githubStatusTone === 'conflict'
@@ -393,8 +393,8 @@ export function Toolbar({
         : null;
 
   const syncTitle = syncUsername
-    ? `Cloud sync (${syncUsername}): ${syncSnapshot?.state ?? 'idle'}`
-    : `Cloud sync: ${syncSnapshot?.state ?? 'disabled'}`;
+    ? `WebDAV sync for ${syncUsername}, ${syncSnapshot?.state ?? 'idle'}`
+    : `WebDAV sync, ${syncSnapshot?.state ?? 'disabled'}`;
 
   const telemetryColorClass =
     telemetry.tone === 'error'
@@ -512,7 +512,7 @@ export function Toolbar({
                 <DropdownMenuGroup>
                   <DropdownMenuItem onClick={onCreateProject} className="text-xs">
                     <Plus aria-hidden="true" />
-                    <span>New project</span>
+                    <span>Create project</span>
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={handleOpenRename} className="text-xs">
                     <PencilSimple aria-hidden="true" />
@@ -602,7 +602,7 @@ export function Toolbar({
             }}
           >
             <ComboboxTrigger
-              aria-label="Main TeX file"
+              aria-label="Main file"
               disabled={texFileItems.length === 0}
               className={cn(triggerSurfaceClass, 'max-w-[152px] min-w-[100px] font-mono')}
             >
@@ -678,7 +678,7 @@ export function Toolbar({
               render={<button type="button" />}
               checked={activeProject.autoCompile}
               onCheckedChange={(checked) => onAutoCompileChange(checked)}
-              aria-label="Auto-compile"
+              aria-label="Compile automatically"
               size="sm"
               className="after:inset-x-0"
             />
@@ -758,7 +758,7 @@ export function Toolbar({
               >
                 <CommandIcon aria-hidden="true" />
               </TooltipTrigger>
-              <TooltipContent>Command palette (Ctrl/Cmd+K)</TooltipContent>
+              <TooltipContent>Commands, Ctrl/Cmd+K</TooltipContent>
             </Tooltip>
           )}
 
@@ -821,7 +821,7 @@ export function Toolbar({
                     type="button"
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Cloud sync"
+                    aria-label="WebDAV sync"
                     onClick={onOpenSync}
                     className={iconBtnClass}
                   />
@@ -871,7 +871,7 @@ export function Toolbar({
             <DialogHeader>
               <DialogTitle>Rename project</DialogTitle>
               <DialogDescription>
-                Choose a new display name for{' '}
+                Enter a new name for{' '}
                 <span className="font-mono text-foreground">{activeProject.name}</span>.
               </DialogDescription>
             </DialogHeader>
@@ -935,10 +935,11 @@ export function Toolbar({
               <AlertDialogMedia className="bg-destructive/10 text-destructive-foreground">
                 <WarningCircle weight="fill" aria-hidden="true" />
               </AlertDialogMedia>
-              <AlertDialogTitle>Delete project?</AlertDialogTitle>
+              <AlertDialogTitle>Delete &quot;{activeProject.name}&quot;?</AlertDialogTitle>
               <AlertDialogDescription>
-                All files in <span className="font-mono text-foreground">{activeProject.name}</span>{' '}
-                will be permanently removed from this browser.
+                This permanently deletes{' '}
+                <span className="font-mono text-foreground">{activeProject.name}</span> from this
+                browser.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

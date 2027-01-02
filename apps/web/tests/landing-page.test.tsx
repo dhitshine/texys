@@ -220,12 +220,14 @@ describe('LandingPage', () => {
     );
 
     const h1 = screen.getByRole('heading', { level: 1 });
-    expect(h1).toHaveTextContent('TeXys — fast LaTeX typesetting in your browser.');
+    expect(h1).toHaveTextContent('TeXys. Fast LaTeX in your browser.');
 
-    expect(screen.getByText(/Write multi-file pdfLaTeX and XeLaTeX projects/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Write papers, theses, and notes in your browser/i),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('0.6 s').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('HiDPI crisp')).toBeInTheDocument();
-    expect(screen.getByText('0 timeouts')).toBeInTheDocument();
+    expect(screen.getByText('Print-sharp')).toBeInTheDocument();
+    expect(screen.getByText('No timeouts')).toBeInTheDocument();
 
     // AutoTypingStage switches cleanly between pdfLaTeX, XeLaTeX, and SyncTeX
     expect(screen.getByRole('tab', { name: 'pdfLaTeX' })).toHaveAttribute('aria-selected', 'true');
@@ -244,7 +246,7 @@ describe('LandingPage', () => {
     );
     expect(within(stage).getByText('Bidirectional SyncTeX')).toBeInTheDocument();
 
-    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open projects' });
     expect(openProjectsLinks).toHaveLength(3);
     for (const link of openProjectsLinks) {
       expect(link).toHaveAttribute('href', '/projects');
@@ -253,7 +255,7 @@ describe('LandingPage', () => {
 
     const tableRegion = screen.getByRole('region', { name: 'Feature comparison table' });
     expect(tableRegion).toHaveAttribute('tabindex', '0');
-    expect(screen.getByText(/Scroll horizontally to compare all columns\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Scroll sideways to view all columns\./i)).toBeInTheDocument();
 
     const table = within(tableRegion).getByRole('table');
     const headers = within(table)
@@ -273,18 +275,18 @@ describe('LandingPage', () => {
     expect(screen.getByText('13.0 s')).toBeInTheDocument();
 
     expect(
-      screen.getByRole('heading', { level: 3, name: /Multi-File \.fmt Caching/i }),
+      screen.getByRole('heading', { level: 3, name: /Remembers your preamble/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 3, name: /Warm VFS & Smart Passes/i }),
+      screen.getByRole('heading', { level: 3, name: /Updates only what changed/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 3, name: /Lazy TeX Live 2026 Offline Cache/i }),
+      screen.getByRole('heading', { level: 3, name: /Downloads only what you use/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {
         level: 2,
-        name: /Collaborate via GitHub, without a compile server/i,
+        name: /Co-author on GitHub for free/i,
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Read Docs/i })).toHaveAttribute('href', '/docs');
@@ -295,8 +297,8 @@ describe('LandingPage', () => {
 
     expect(screen.getByText(/SiglumProject\/siglum/)).toBeInTheDocument();
     expect(screen.getByText(/dhitshine\/texam/)).toBeInTheDocument();
-    expect(screen.getByText(/OAuth cloud sync/i)).toBeInTheDocument();
-    expect(screen.getByText(/native Turbo daemon/i)).toBeInTheDocument();
+    expect(screen.getByText(/one-click sign-in/i)).toBeInTheDocument();
+    expect(screen.getByText(/optional desktop speed-ups/i)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/Milestone 2/i);
 
     // Sequential heading hierarchy: single h1, no skipped levels (h1 -> h2 -> h3).
@@ -332,7 +334,7 @@ describe('LandingPage', () => {
     const wordmark = container.querySelector('[data-wordmark-variant="hero"]');
     expect(wordmark).toHaveAttribute('data-wordmark-state', 'static');
     const stageStatus = screen.getByTestId('stage-status');
-    expect(stageStatus).toHaveTextContent('0.6 s · cached .fmt');
+    expect(stageStatus).toHaveTextContent('Ready in 0.6 s');
     expect(stageStatus).not.toHaveAttribute('role', 'status');
     expect(stageStatus).not.toHaveAttribute('aria-live');
     expect(
@@ -340,10 +342,10 @@ describe('LandingPage', () => {
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
-    expect(screen.getByTestId('stage-status')).toHaveTextContent('360 ms · XeLaTeX');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Ready in 360 ms');
 
     await user.click(screen.getByRole('tab', { name: 'SyncTeX' }));
-    expect(screen.getByTestId('stage-status')).toHaveTextContent('Line 14 ⇄ p. 1');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Line 14 ⇄ page 1');
     expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
   });
 
@@ -359,7 +361,7 @@ describe('LandingPage', () => {
       />,
     );
 
-    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open projects' });
     expect(openProjectsLinks).toHaveLength(3);
     for (const link of openProjectsLinks) {
       expect(link).toHaveAttribute('href', '/projects');
@@ -385,7 +387,7 @@ describe('LandingPage', () => {
     render(<App />);
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    expect(document.title).toBe('TeXys — Fast Browser LaTeX Editor');
+    expect(document.title).toBe('TeXys, write LaTeX in your browser');
     expect(window.localStorage.getItem('texys-theme')).toBe('dark');
     expect(window.localStorage.getItem('texys-theme-v')).toBe('3');
 
@@ -400,7 +402,7 @@ describe('LandingPage', () => {
     await act(async () => {
       navigate('/docs');
     });
-    expect(document.title).toBe('Documentation — TeXys');
+    expect(document.title).toBe('Docs, TeXys');
     await waitFor(() => {
       const main = document.getElementById('main-content');
       expect(main).not.toBeNull();
@@ -410,7 +412,7 @@ describe('LandingPage', () => {
     await act(async () => {
       navigate('/');
     });
-    expect(document.title).toBe('TeXys — Fast Browser LaTeX Editor');
+    expect(document.title).toBe('TeXys, write LaTeX in your browser');
     await waitFor(() => {
       expect(document.activeElement).toBe(document.getElementById('main-content'));
     });
@@ -440,7 +442,7 @@ describe('LandingPage', () => {
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
-    const fileInput = screen.getByLabelText('Import ZIP archive');
+    const fileInput = screen.getByLabelText('Import .zip file');
     const zipFile = createValidZip();
     await user.upload(fileInput, zipFile);
 
@@ -474,7 +476,7 @@ describe('LandingPage', () => {
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
-    const fileInput = screen.getByLabelText('Import ZIP archive');
+    const fileInput = screen.getByLabelText('Import .zip file');
     const badZip = new File([new Uint8Array([1, 2, 3, 4])], 'corrupt.zip', {
       type: 'application/zip',
     });
@@ -482,9 +484,9 @@ describe('LandingPage', () => {
 
     await waitFor(() => {
       const alert = screen.getByRole('alert');
-      expect(alert).toHaveTextContent(/Failed to import ZIP:/);
+      expect(alert).toHaveTextContent(/Could not import \.zip\./);
       expect(alert).toHaveTextContent(
-        /Choose a valid \.zip archive containing at least one \.tex file and try again\./,
+        /Choose a \.zip file with at least one \.tex file, then try again\./,
       );
       expect(alert).not.toHaveTextContent(/arrayBuffer/);
     });
@@ -499,7 +501,7 @@ describe('LandingPage', () => {
       <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
-    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'View TeXys on GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/dhitshine/texys',
     );
@@ -518,7 +520,7 @@ describe('LandingPage', () => {
       <LandingPage theme="light" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
-    expect(screen.queryByRole('link', { name: 'GitHub repository' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'View TeXys on GitHub' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Self-Hosting Guide/i })).not.toBeInTheDocument();
     expect(screen.getByText('docs/self-hosting.md')).toBeInTheDocument();
   });
@@ -531,7 +533,7 @@ describe('LandingPage', () => {
       <LandingPage theme="dark" onToggleTheme={vi.fn()} onPrefetchEditor={vi.fn()} />,
     );
 
-    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'View TeXys on GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/acme/my-texys',
     );
@@ -638,14 +640,14 @@ describe('DocsPage', () => {
 
     const expectedSectionHeadings = [
       /Quick Start/i,
-      /Engines & Custom Fonts/i,
-      /Editor, SyncTeX & Shortcuts/i,
+      /Engines and custom fonts/i,
+      /Editor and shortcuts/i,
       /Create and connect a GitHub PAT/i,
       /Import or Link/i,
       /Branch & PR Workflow/i,
-      /Base Path/i,
+      /Working inside a subfolder/i,
       /Conflict Copies/i,
-      /Ignore-and-Preserve & WebDAV coexistence/i,
+      /File safety and WebDAV/i,
       /Self-Hosting/i,
     ];
     for (const pattern of expectedSectionHeadings) {
@@ -661,7 +663,7 @@ describe('DocsPage', () => {
       'https://github.com/settings/tokens/new?scopes=repo&description=TeXys',
     );
 
-    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open Projects' });
+    const openProjectsLinks = screen.getAllByRole('link', { name: 'Open projects' });
     expect(openProjectsLinks.length).toBeGreaterThanOrEqual(2);
     for (const link of openProjectsLinks) {
       expect(link).toHaveAttribute('href', '/projects');
@@ -731,7 +733,7 @@ describe('EditorPage responsive viewport guard', () => {
     render(<EditorPage theme="dark" onToggleTheme={vi.fn()} onNavigateHome={onNavigateHome} />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: /Desktop viewport recommended/i }),
+      screen.getByRole('heading', { level: 1, name: /Use a wider screen/i }),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Back to Home' }));
@@ -740,7 +742,7 @@ describe('EditorPage responsive viewport guard', () => {
     await user.click(screen.getByRole('button', { name: 'Continue anyway' }));
     await waitFor(() => {
       expect(
-        screen.queryByRole('heading', { level: 1, name: /Desktop viewport recommended/i }),
+        screen.queryByRole('heading', { level: 1, name: /Use a wider screen/i }),
       ).not.toBeInTheDocument();
     });
 
