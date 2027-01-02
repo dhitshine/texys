@@ -9,15 +9,17 @@
   --color-foreground: #151513;
   --color-muted-foreground: #55534d;
   --color-border: #cfcdc2;
+  --color-input-border: #8c8a80;
   --color-border-subtle: rgba(21, 21, 19, 0.12);
   --color-accent: #b8321a;
   --color-on-accent: #ffffff;
   --color-accent-foreground: #9e2914;
   --color-accent-soft: rgba(184, 50, 26, 0.12);
   --color-success: #15803d;
-  --color-destructive: #c81e1e;
+  --color-info-foreground: #1d4ed8;
+  --color-destructive: #be123c;
   --color-on-destructive: #ffffff;
-  --color-destructive-foreground: #b91c1c;
+  --color-destructive-foreground: #be123c;
   --color-warning: #d97706;
   --color-warning-foreground: #8c4b00;
   --color-ring: #9e2914;
@@ -73,15 +75,17 @@
   --color-foreground: #f5f4ef;
   --color-muted-foreground: #b3b0a6;
   --color-border: #4c4b45;
+  --color-input-border: #7d7b73;
   --color-border-subtle: rgba(245, 244, 239, 0.12);
   --color-accent: #f06a4e;
   --color-on-accent: #1e0a05;
   --color-accent-foreground: #f89882;
   --color-accent-soft: rgba(240, 106, 78, 0.18);
   --color-success: #4ade80;
-  --color-destructive: #c81e1e;
+  --color-info-foreground: #93c5fd;
+  --color-destructive: #be123c;
   --color-on-destructive: #ffffff;
-  --color-destructive-foreground: #fca5a5;
+  --color-destructive-foreground: #fda4af;
   --color-warning: #f59e0b;
   --color-warning-foreground: #f5c76b;
   --color-ring: #f89882;
@@ -237,13 +241,13 @@
 .texys-ordered-list > li {
   counter-increment: texys-step;
   position: relative;
-  padding-left: 1.25rem;
+  padding-inline-start: 1.25rem;
 }
 
 .texys-ordered-list > li::before {
   content: counter(texys-step) '.';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   font-variant-numeric: tabular-nums;
 }
 

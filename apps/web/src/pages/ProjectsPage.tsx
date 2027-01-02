@@ -200,9 +200,15 @@ const DISABLED_SYNC_SNAPSHOT: SyncSnapshot = {
   conflictCount: 0,
 };
 
+const EN_PLURAL_RULES = new Intl.PluralRules('en');
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${EN_PLURAL_RULES.select(count) === 'one' ? singular : plural}`;
+}
+
 const SORT_OPTIONS: ReadonlyArray<{ value: DashboardSort; label: string }> = [
   { value: 'updated-desc', label: 'Recently updated' },
-  { value: 'name-asc', label: 'Name (A-Z)' },
+  { value: 'name-asc', label: 'Name (A–Z)' },
   { value: 'synced-desc', label: 'Recently synced' },
 ];
 
@@ -246,7 +252,7 @@ function syncBadgePresentation(
       return {
         label: 'Synced',
         variant: 'outline',
-        className: 'border-accent/40 bg-accent-soft text-accent-foreground',
+        className: 'border-success/40 bg-success/10 text-success',
       };
     case 'unsynced':
       return {
@@ -316,7 +322,7 @@ function githubBadgePresentation(item: ProjectDashboardItem): {
   return {
     label: 'GitHub · Up to date',
     variant: 'outline',
-    className: 'border-accent/40 bg-accent-soft text-accent-foreground',
+    className: 'border-success/40 bg-success/10 text-success',
   };
 }
 
@@ -417,6 +423,7 @@ function ProjectsDashboard({
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProjectDashboardItem | null>(null);
 
   const loadSeqRef = useRef(0);
@@ -441,6 +448,7 @@ function ProjectsDashboard({
 
   const createNameId = useId();
   const createEngineId = useId();
+  const renameErrorId = useId();
 
   useEffect(() => {
     mountedRef.current = true;
@@ -589,10 +597,15 @@ function ProjectsDashboard({
           }
 
           if (summary.errors.length > 0) {
-            showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+            showToast({
+              message: `${pluralize(summary.errors.length, 'sync error', 'sync errors')}. Open WebDAV sync settings to check your connection.`,
+              variant: 'error',
+            });
           } else {
             const conflictText =
-              summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+              summary.conflictCount > 0
+                ? `, ${pluralize(summary.conflictCount, 'conflict', 'conflicts')}`
+                : '';
             showToast({
               message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
               variant: 'success',
@@ -876,8 +889,13 @@ function ProjectsDashboard({
   async function handleRenameSubmit(projectId: string, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const store = storeRef.current;
+    if (!store) return;
     const trimmed = renameDraft.trim();
-    if (!store || !trimmed) return;
+    if (!trimmed) {
+      setRenameError('Enter a project name.');
+      renameInputRef.current?.focus();
+      return;
+    }
 
     try {
       const loaded = await store.getProject(projectId);
@@ -887,6 +905,7 @@ function ProjectsDashboard({
         files: loaded.files,
       });
       setRenamingId(null);
+      setRenameError(null);
       await refreshWorkspace(false);
       scheduleAutoSyncIfEnabled();
       showToast({ message: `Renamed project to "${trimmed}".`, variant: 'success' });
@@ -1102,6 +1121,7 @@ function ProjectsDashboard({
                 renameTriggerRef.current = actionsButtonRefs.current.get(item.meta.id) ?? null;
                 setRenamingId(item.meta.id);
                 setRenameDraft(item.meta.name);
+                setRenameError(null);
               }}
             >
               <PencilSimple aria-hidden="true" />
@@ -1139,51 +1159,59 @@ function ProjectsDashboard({
     return (
       <form
         onSubmit={(event) => void handleRenameSubmit(item.meta.id, event)}
-        className="flex min-w-0 flex-1 items-center gap-1.5"
+        className="flex min-w-0 flex-1 flex-col gap-1"
       >
-        <Input
-          ref={renameInputRef}
-          type="text"
-          aria-label="Rename project"
-          value={renameDraft}
-          onChange={(event) => setRenameDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Input
+            ref={renameInputRef}
+            type="text"
+            aria-label="Rename project"
+            aria-invalid={renameError ? true : undefined}
+            aria-describedby={renameError ? renameErrorId : undefined}
+            value={renameDraft}
+            onChange={(event) => {
+              setRenameDraft(event.target.value);
+              if (renameError) setRenameError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setRenamingId(null);
+                setRenameError(null);
+                const trigger = renameTriggerRef.current;
+                queueMicrotask(() => {
+                  if (trigger?.isConnected) trigger.focus();
+                });
+              }
+            }}
+            className="h-8 min-w-0 flex-1 text-base font-medium sm:text-xs"
+          />
+          <Button type="submit" variant="default" size="icon-sm" aria-label="Save project name">
+            <Check weight="bold" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Cancel rename"
+            onClick={() => {
               setRenamingId(null);
+              setRenameError(null);
               const trigger = renameTriggerRef.current;
               queueMicrotask(() => {
                 if (trigger?.isConnected) trigger.focus();
               });
-            }
-          }}
-          className="h-8 min-w-0 flex-1 text-xs font-medium"
-        />
-        <Button
-          type="submit"
-          variant="default"
-          size="icon-sm"
-          aria-label="Save project name"
-          disabled={!renameDraft.trim()}
-        >
-          <Check weight="bold" aria-hidden="true" />
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          aria-label="Cancel rename"
-          onClick={() => {
-            setRenamingId(null);
-            const trigger = renameTriggerRef.current;
-            queueMicrotask(() => {
-              if (trigger?.isConnected) trigger.focus();
-            });
-          }}
-          className="bg-card dark:bg-card"
-        >
-          <X aria-hidden="true" />
-        </Button>
+            }}
+            className="bg-card dark:bg-card"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        {renameError && (
+          <p id={renameErrorId} role="alert" className="text-xs text-destructive-foreground">
+            {renameError}
+          </p>
+        )}
       </form>
     );
   }
@@ -1221,6 +1249,12 @@ function ProjectsDashboard({
 
   return (
     <TooltipProvider>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-foreground focus:shadow-md focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <SidebarProvider>
         <Sidebar collapsible="offcanvas" className="border-r border-sidebar-border">
           <SidebarHeader className="gap-3 p-3">
@@ -1417,7 +1451,7 @@ function ProjectsDashboard({
                     {account ? account.host : 'Offline-first IndexedDB'}
                   </p>
                 </div>
-                {isSyncing && <Spinner className="size-3.5 shrink-0 text-ring" />}
+                {isSyncing && <Spinner className="size-3.5 shrink-0 text-accent-foreground" />}
               </div>
               <div className="flex items-center gap-1.5 pt-1">
                 <Button
@@ -1441,7 +1475,7 @@ function ProjectsDashboard({
                     className="bg-card dark:bg-card"
                   >
                     <ArrowClockwise
-                      className={isSyncing ? 'animate-spin text-ring' : undefined}
+                      className={isSyncing ? 'animate-spin text-accent-foreground' : undefined}
                       aria-hidden="true"
                     />
                   </Button>
@@ -1473,7 +1507,7 @@ function ProjectsDashboard({
           </SidebarFooter>
         </Sidebar>
 
-        <SidebarInset className="min-w-0">
+        <SidebarInset id="main-content" tabIndex={-1} className="min-w-0 outline-none">
           <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-background/90 px-4 py-2 backdrop-blur-md sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <SidebarTrigger />
@@ -1483,7 +1517,7 @@ function ProjectsDashboard({
                   <BreadcrumbItem>
                     <BreadcrumbLink
                       render={<button type="button" onClick={onNavigateHome} />}
-                      className="cursor-pointer rounded-sm text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex min-h-6 cursor-pointer items-center rounded-sm px-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Home
                     </BreadcrumbLink>
@@ -1507,10 +1541,10 @@ function ProjectsDashboard({
                   ref={searchInputRef}
                   type="search"
                   aria-label="Search projects"
-                  placeholder="Search projects..."
+                  placeholder="Search projects…"
                   value={searchQuery}
                   onChange={(event) => setSearchQuery(event.target.value)}
-                  className="text-xs"
+                  className="text-base sm:text-xs"
                 />
                 <InputGroupAddon align="inline-end">
                   {searchQuery ? (
@@ -1629,15 +1663,19 @@ function ProjectsDashboard({
                   Projects
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-                  {summaryCounts.total} project{summaryCounts.total === 1 ? '' : 's'}
+                  {pluralize(summaryCounts.total, 'project', 'projects')}
                   {account
                     ? ` · ${summaryCounts.synced} synced · ${summaryCounts.unsynced} pending`
                     : ''}
                   {summaryCounts.githubBound > 0
                     ? ` · ${summaryCounts.githubBound} GitHub bound`
                     : ''}
-                  {summaryCounts.conflicts > 0 ? ` · ${summaryCounts.conflicts} conflict` : ''}
-                  {summaryCounts.errors > 0 ? ` · ${summaryCounts.errors} error` : ''}
+                  {summaryCounts.conflicts > 0
+                    ? ` · ${pluralize(summaryCounts.conflicts, 'conflict', 'conflicts')}`
+                    : ''}
+                  {summaryCounts.errors > 0
+                    ? ` · ${pluralize(summaryCounts.errors, 'error', 'errors')}`
+                    : ''}
                   {latestSyncedAt ? ` · Last synced ${formatTimestamp(latestSyncedAt)}` : ''}
                 </p>
               </div>
@@ -1648,8 +1686,8 @@ function ProjectsDashboard({
                   </Badge>
                   {isSyncing && (
                     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Spinner className="size-3.5 text-ring" />
-                      Syncing...
+                      <Spinner className="size-3.5 text-accent-foreground" />
+                      Syncing…
                     </span>
                   )}
                 </div>
@@ -1669,16 +1707,16 @@ function ProjectsDashboard({
                 <WarningCircle weight="fill" aria-hidden="true" />
                 <AlertTitle>Attention needed</AlertTitle>
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span>
+                  <span className="tabular-nums">
                     {[
                       summaryCounts.errors > 0
-                        ? `${summaryCounts.errors} sync error${summaryCounts.errors === 1 ? '' : 's'}`
+                        ? pluralize(summaryCounts.errors, 'sync error', 'sync errors')
                         : null,
                       summaryCounts.conflicts > 0
-                        ? `${summaryCounts.conflicts} project${summaryCounts.conflicts === 1 ? '' : 's'} with conflict copies`
+                        ? `${pluralize(summaryCounts.conflicts, 'project', 'projects')} with conflict copies`
                         : null,
                       remoteAheadCount > 0
-                        ? `${remoteAheadCount} GitHub repo${remoteAheadCount === 1 ? '' : 's'} behind remote`
+                        ? `${pluralize(remoteAheadCount, 'GitHub repo', 'GitHub repos')} behind remote`
                         : null,
                     ]
                       .filter(Boolean)
@@ -1714,8 +1752,8 @@ function ProjectsDashboard({
 
             {loading ? (
               <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
-                <Spinner className="text-ring" />
-                <span>Loading projects...</span>
+                <Spinner className="text-accent-foreground" />
+                <span>Loading projects…</span>
               </div>
             ) : loadError ? (
               <Alert variant="destructive" className="mx-auto max-w-lg">
@@ -1889,7 +1927,7 @@ function ProjectsDashboard({
                             <span className="truncate">{item.meta.mainFile}</span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
-                              {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
+                              {pluralize(item.fileCount, 'file', 'files')}
                             </span>
                           </div>
 
@@ -1914,9 +1952,10 @@ function ProjectsDashboard({
                         <CardFooter className="border-t border-border-subtle">
                           <Button
                             type="button"
-                            variant="default"
+                            variant="outline"
                             size="sm"
                             onClick={() => onOpenProject(item.meta.id)}
+                            className="bg-card dark:bg-card"
                           >
                             Open
                             <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
@@ -1992,7 +2031,7 @@ function ProjectsDashboard({
                             <span>{item.meta.mainFile}</span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
-                              {item.fileCount} file{item.fileCount === 1 ? '' : 's'}
+                              {pluralize(item.fileCount, 'file', 'files')}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="tabular-nums">
@@ -2024,9 +2063,10 @@ function ProjectsDashboard({
                         <ItemActions>
                           <Button
                             type="button"
-                            variant="default"
+                            variant="outline"
                             size="sm"
                             onClick={() => onOpenProject(item.meta.id)}
+                            className="bg-card dark:bg-card"
                           >
                             Open
                             <ArrowRight weight="bold" aria-hidden="true" data-icon="inline-end" />
@@ -2079,7 +2119,7 @@ function ProjectsDashboard({
                     placeholder={`Untitled Project ${projects.length + 1}`}
                     value={newProjectName}
                     onChange={(event) => setNewProjectName(event.target.value)}
-                    className="h-8 text-xs"
+                    className="h-8 text-base sm:text-xs"
                   />
                 </Field>
 
@@ -2175,7 +2215,7 @@ function ProjectsDashboard({
                     {deleteTarget.syncProvider === 'github'
                       ? '. The remote GitHub repository will not be affected.'
                       : account
-                        ? ' and tombstoned on WebDAV during the next sync.'
+                        ? ' and removed from your WebDAV folder during the next sync.'
                         : '.'}
                   </>
                 )}
@@ -2214,7 +2254,7 @@ function ProjectsDashboard({
             aria-modal="true"
             showCloseButton={false}
             initialFocus={githubCloseBtnRef}
-            className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-md"
+            className="max-h-[90dvh] gap-4 overflow-y-auto overscroll-contain sm:max-w-md"
           >
             <DialogHeader className="flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2">

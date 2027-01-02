@@ -64,7 +64,7 @@ export function SiteNavbar({
   const renderDesktopItem = (item: NavItemConfig) => {
     const isActive = item.id === active;
     const itemClass = cn(
-      'relative inline-flex items-center rounded-full px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      'relative inline-flex items-center rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-[color,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
     );
     const inner = (
@@ -157,7 +157,13 @@ export function SiteNavbar({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border-subtle bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
+      <div className="mx-auto flex min-h-16 max-w-[1280px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 sm:px-6 lg:px-8">
         <Link
           to="/"
           aria-label="TeXys home"
@@ -168,12 +174,12 @@ export function SiteNavbar({
 
         <nav
           aria-label="Primary"
-          className="hidden items-center gap-0.5 rounded-full border border-border-subtle bg-card/80 p-1 shadow-sm md:flex"
+          className="hidden max-w-full flex-wrap items-center justify-center gap-0.5 rounded-full border border-border-subtle bg-card/80 p-1 shadow-sm md:flex"
         >
           {navItems.map(renderDesktopItem)}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
           {links.repoUrl && (
             <a
               href={links.repoUrl}

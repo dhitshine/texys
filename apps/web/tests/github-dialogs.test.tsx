@@ -312,6 +312,14 @@ describe('GitHubConnectionForm', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/saved/i));
 
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const cancelDialog = await screen.findByRole('alertdialog');
+    expect(cancelDialog).toHaveTextContent('Disconnect GitHub account?');
+    await user.click(within(cancelDialog).getByRole('button', { name: 'Cancel' }));
+    expect(props.onDisconnect).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Disconnect GitHub' }));
     await waitFor(() => expect(props.onDisconnect).toHaveBeenCalledTimes(1));
   });
 
@@ -672,9 +680,7 @@ describe('ImportGitHubDialog', () => {
     });
     await waitFor(() => expect(screen.getByLabelText('Branch')).toHaveTextContent('main'));
     await user.click(screen.getByRole('button', { name: 'Import repository' }));
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Importing...' })).toBeDisabled(),
-    );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Importing…' })).toBeDisabled());
 
     const closeButton = screen.getByRole('button', { name: 'Close dialog' });
     const overlay = document.querySelector('[data-slot="dialog-overlay"]');
@@ -864,7 +870,9 @@ describe('GitHubProjectDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Unlink' }));
     const confirmUnlinkDialog = await screen.findByRole('alertdialog');
-    await user.click(within(confirmUnlinkDialog).getByRole('button', { name: 'Unlink' }));
+    await user.click(
+      within(confirmUnlinkDialog).getByRole('button', { name: 'Unlink repository' }),
+    );
     expect(props.onUnlink).toHaveBeenCalledTimes(1);
 
     assertNoEmoji(container);
@@ -1090,7 +1098,7 @@ describe('GitHubProjectDialog', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Pull' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling...' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pulling…' })).toBeDisabled());
 
     const closeButton = screen.getByRole('button', { name: 'Close dialog' });
     const overlay = document.querySelector('[data-slot="dialog-overlay"]');

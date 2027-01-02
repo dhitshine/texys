@@ -1,4 +1,5 @@
 import {
+  ArrowClockwise,
   ArrowsHorizontal,
   CaretDown,
   Check,
@@ -66,6 +67,7 @@ export interface PdfPreviewPaneProps {
   isResizing?: boolean;
   onInverseJump: (file: string, line: number) => void;
   onDownloadPdf: () => void;
+  onRetryCompile?: () => void;
 }
 
 interface PageDimension {
@@ -288,6 +290,7 @@ export function PdfPreviewPane({
   isResizing = false,
   onInverseJump,
   onDownloadPdf,
+  onRetryCompile,
 }: PdfPreviewPaneProps) {
   const [pages, setPages] = useState<PageDimension[]>([]);
   const [docVersion, setDocVersion] = useState(0);
@@ -1506,10 +1509,24 @@ export function PdfPreviewPane({
       {loadError && hasPages && (
         <div
           role="alert"
-          className="flex shrink-0 items-center gap-2 border-b border-border-subtle bg-card px-3 py-2 text-xs text-warning-foreground"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 py-2 text-xs text-warning-foreground"
         >
-          <WarningCircle size={15} weight="fill" className="shrink-0" aria-hidden="true" />
-          <span>{loadError}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <WarningCircle size={15} weight="fill" className="shrink-0" aria-hidden="true" />
+            <span>{loadError} Try compiling again or inspect Diagnostics for LaTeX errors.</span>
+          </div>
+          {onRetryCompile && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={onRetryCompile}
+              className="shrink-0 rounded-md border-border-subtle bg-primary px-2 text-xs font-medium text-foreground hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+            >
+              <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+              <span>Retry compile</span>
+            </Button>
+          )}
         </div>
       )}
 
@@ -1531,6 +1548,21 @@ export function PdfPreviewPane({
                 aria-hidden="true"
               />
               <p className="text-sm font-medium text-foreground">{loadError}</p>
+              <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+                Try compiling again or inspect Diagnostics for LaTeX errors.
+              </p>
+              {onRetryCompile && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onRetryCompile}
+                  className="mt-1 bg-card dark:bg-card"
+                >
+                  <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+                  <span>Retry compile</span>
+                </Button>
+              )}
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">

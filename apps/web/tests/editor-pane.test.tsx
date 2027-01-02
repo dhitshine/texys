@@ -293,7 +293,9 @@ describe('EditorPane', () => {
     expect(getEditorView(container).state.doc.toString()).toBe(original);
 
     rerender(<EditorPane {...props} openTabs={[]} activePath={null} content="" />);
-    expect(screen.getByText(/select or open a file/i)).toBeInTheDocument();
+    expect(
+      screen.getByText('Select or open a file from the file tree to start editing.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /jump to pdf/i })).toBeDisabled();
   });
 
@@ -688,8 +690,9 @@ describe('EditorPane', () => {
     expect(window.localStorage.getItem('texys-editor-word-wrap')).toBe('false');
     expect(container.querySelector('.cm-lineWrapping')).toBeNull();
 
-    // Inactive tab close button dims on fine pointers
+    // Inactive tab close button meets 24x24 target size and dims on fine pointers
     const closeInactive = screen.getByRole('button', { name: 'Close chapters/method.tex' });
+    expect(closeInactive).toHaveClass('h-6', 'w-6');
     expect(closeInactive.className).toContain('[@media(hover:hover)_and_(pointer:fine)]:opacity-0');
     expect(closeInactive.className).toContain(
       '[@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100',

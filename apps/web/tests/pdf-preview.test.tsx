@@ -822,6 +822,7 @@ describe('PdfPreviewPane', () => {
     });
 
     const badTask = queueLoadingTask();
+    const onRetryCompile = vi.fn();
     rerender(
       <PdfPreviewPane
         pdfBytes={new Uint8Array([0, 0, 0])}
@@ -829,6 +830,7 @@ describe('PdfPreviewPane', () => {
         isCompiling={false}
         onInverseJump={vi.fn()}
         onDownloadPdf={vi.fn()}
+        onRetryCompile={onRetryCompile}
       />,
     );
 
@@ -836,8 +838,37 @@ describe('PdfPreviewPane', () => {
       badTask.deferred.reject(new Error('Invalid PDF structure'));
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load updated pdf/i);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/could not load updated pdf/i);
+    expect(alert).toHaveTextContent(/inspect Diagnostics for LaTeX errors/i);
     expect(document.querySelectorAll('canvas')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry compile' }));
+    expect(onRetryCompile).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Retry compile button and recovery copy when initial PDF load fails', async () => {
+    const onRetryCompile = vi.fn();
+    const badTask = queueLoadingTask();
+
+    render(
+      <PdfPreviewPane
+        pdfBytes={new Uint8Array([0, 0, 0])}
+        syncTexDoc={null}
+        isCompiling={false}
+        onInverseJump={vi.fn()}
+        onDownloadPdf={vi.fn()}
+        onRetryCompile={onRetryCompile}
+      />,
+    );
+
+    await act(async () => {
+      badTask.deferred.reject(new Error('Corrupt PDF'));
+    });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/inspect Diagnostics for LaTeX errors/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry compile' }));
+    expect(onRetryCompile).toHaveBeenCalledTimes(1);
   });
 
   it('uses clientWidth consistently inside ResizeObserver so Fit Width does not double-subtract px-4 padding', async () => {

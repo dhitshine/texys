@@ -104,6 +104,9 @@ describe('SiteNavbar', () => {
       />,
     );
 
+    const skipLink = screen.getByRole('link', { name: 'Skip to main content' });
+    expect(skipLink).toHaveAttribute('href', '#main-content');
+
     const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
     expect(within(primaryNav).getByRole('link', { name: 'Overview' })).toBeInTheDocument();
     expect(within(primaryNav).getByRole('link', { name: 'Speed' })).toBeInTheDocument();
@@ -278,23 +281,30 @@ describe('AutoTypingStage', () => {
     expect(container.querySelector('[contenteditable="true"]')).toBeNull();
     expect(container.textContent).not.toMatch(/Drag the center divider/i);
 
-    // Completed pdfLaTeX state immediately visible
-    expect(screen.getByRole('status')).toHaveTextContent('180 ms · cached .fmt');
+    // Completed pdfLaTeX state immediately visible (no live-region spam, Pause hidden)
+    const stageStatus = screen.getByTestId('stage-status');
+    expect(stageStatus).toHaveTextContent('0.6 s · cached .fmt');
+    expect(stageStatus).not.toHaveAttribute('role', 'status');
+    expect(stageStatus).not.toHaveAttribute('aria-live');
+    expect(
+      screen.queryByRole('button', { name: /Pause preview animation|Play preview animation/i }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('Incremental Format Caching in WebAssembly')).toBeInTheDocument();
     expect(screen.getByText(/Cold 13\.0 s/i)).toBeInTheDocument();
     expect(screen.getByText(/Warm 0\.6 s/i)).toBeInTheDocument();
+    expect(screen.getByText('HiDPI crisp canvas')).toBeInTheDocument();
 
     // Switch to XeLaTeX (record only non-zero AutoTypingStage timers; userEvent uses 0ms macrotasks)
     await user.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
     expect(screen.getByRole('tab', { name: 'XeLaTeX' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('360 ms · XeLaTeX');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('360 ms · XeLaTeX');
     expect(screen.getByText('Unicode Typography with Project Fonts')).toBeInTheDocument();
     expect(screen.getAllByText('α, β, Ω — café & Größe')).toHaveLength(2);
 
     // Switch to SyncTeX
     await user.click(screen.getByRole('tab', { name: 'SyncTeX' }));
     expect(screen.getByRole('tab', { name: 'SyncTeX' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('Line 14 ⇄ p. 1');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Line 14 ⇄ p. 1');
     expect(screen.getByText('Bidirectional SyncTeX')).toBeInTheDocument();
     expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
 
@@ -308,14 +318,14 @@ describe('AutoTypingStage', () => {
     vi.useFakeTimers();
     renderWithMotion(<AutoTypingStage />);
 
-    expect(screen.getByRole('status')).toHaveTextContent('Typing…');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Typing…');
 
     let sawCompiling = false;
     for (let step = 0; step < 60; step += 1) {
       act(() => {
         vi.advanceTimersByTime(100);
       });
-      if (screen.getByRole('status').textContent === 'Compiling…') {
+      if (screen.getByTestId('stage-status').textContent === 'Compiling…') {
         sawCompiling = true;
         break;
       }
@@ -326,11 +336,11 @@ describe('AutoTypingStage', () => {
       act(() => {
         vi.advanceTimersByTime(100);
       });
-      if (screen.getByRole('status').textContent === '180 ms · cached .fmt') {
+      if (screen.getByTestId('stage-status').textContent === '0.6 s · cached .fmt') {
         break;
       }
     }
-    expect(screen.getByRole('status')).toHaveTextContent('180 ms · cached .fmt');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('0.6 s · cached .fmt');
 
     // Manual tab click selects XeLaTeX and pauses auto-cycling to SyncTeX
     fireEvent.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
@@ -342,7 +352,43 @@ describe('AutoTypingStage', () => {
       });
     }
     expect(screen.getByRole('tab', { name: 'XeLaTeX' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('360 ms · XeLaTeX');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('360 ms · XeLaTeX');
+  });
+
+  it('provides a Pause/Play toggle button that pauses and resumes the preview animation', () => {
+    vi.useFakeTimers();
+    renderWithMotion(<AutoTypingStage />);
+
+    const pauseBtn = screen.getByRole('button', { name: 'Pause preview animation' });
+    expect(pauseBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Typing…');
+
+    fireEvent.click(pauseBtn);
+    const playBtn = screen.getByRole('button', { name: 'Play preview animation' });
+    expect(playBtn).toHaveAttribute('aria-pressed', 'true');
+
+    for (let step = 0; step < 80; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+    }
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Typing…');
+
+    fireEvent.click(playBtn);
+    expect(screen.getByRole('button', { name: 'Pause preview animation' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+
+    for (let step = 0; step < 80; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      if (screen.getByTestId('stage-status').textContent === '0.6 s · cached .fmt') {
+        break;
+      }
+    }
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('0.6 s · cached .fmt');
   });
 
   it('pauses auto-cycle while hovered', () => {

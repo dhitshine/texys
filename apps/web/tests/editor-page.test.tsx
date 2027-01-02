@@ -727,7 +727,7 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete paper.tex' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete file' }),
     );
 
     expect(storeState.deleteFileSpy).not.toHaveBeenCalled();
@@ -768,7 +768,7 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete main.tex' }));
     fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }),
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete file' }),
     );
 
     await waitFor(() => {
@@ -911,6 +911,8 @@ describe('EditorPage regressions', () => {
     expect(screen.getByLabelText('WebDAV URL')).toHaveValue('https://cloud.example/dav');
 
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull();
@@ -1014,6 +1016,8 @@ describe('EditorPage regressions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Cloud sync' }));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const confirmDialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
     await waitFor(() => expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull());
     expect(syncMocks.engineDispose).toHaveBeenCalled();
 
@@ -1821,7 +1825,8 @@ describe('EditorPage regressions', () => {
     expect(screen.queryByRole('dialog', { name: /Command palette/i })).not.toBeInTheDocument();
   });
 
-  it('renders an h1 heading on the workspace load-error screen', async () => {
+  it('renders an h1 heading and Retry recovery action on the workspace load-error screen', async () => {
+    const user = userEvent.setup();
     storeState.projects.clear();
     storeState.saveProjectSpy.mockImplementationOnce(() => {
       throw new Error('IndexedDB unavailable');
@@ -1835,6 +1840,66 @@ describe('EditorPage regressions', () => {
     });
     expect(heading).toBeInTheDocument();
     expect(screen.getByText('IndexedDB unavailable')).toBeInTheDocument();
+
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    await user.click(retryBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('main', { name: 'Editor workspace' })).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 1, name: /— TeXys Editor$/ }),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: 'Skip to editor' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    );
+  });
+
+  it('formats WebDAV sync error and conflict counts with Intl.PluralRules and actionable guidance', async () => {
+    window.localStorage.setItem(
+      SYNC_CONFIG_KEY,
+      JSON.stringify({
+        url: 'https://cloud.example/dav',
+        username: 'alice',
+        password: 'app-pass',
+        autoSync: false,
+      }),
+    );
+
+    render(
+      <EditorPage
+        theme="dark"
+        onToggleTheme={vi.fn()}
+        initialProjectId="proj-a"
+        onNavigateHome={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(syncMocks.schedulerCallback).not.toBeNull();
+    });
+
+    syncMocks.engineSyncAll.mockResolvedValueOnce({
+      ...EMPTY_SYNC_SUMMARY,
+      errors: ['Timeout'],
+    });
+    await act(async () => {
+      await syncMocks.schedulerCallback!();
+    });
+    expect(
+      screen.getByText(/1 sync error\. Open WebDAV sync settings to check your connection\./),
+    ).toBeInTheDocument();
+
+    syncMocks.engineSyncAll.mockResolvedValueOnce({
+      ...EMPTY_SYNC_SUMMARY,
+      pushedProjects: 1,
+      conflictCount: 2,
+    });
+    await act(async () => {
+      await syncMocks.schedulerCallback!();
+    });
+    expect(screen.getByText(/Synced: 1 pushed, 0 pulled, 2 conflicts\./)).toBeInTheDocument();
   });
 
   it('toggles sidebar collapse with Ctrl+B, restores via Show file tree, and persists texys-sidebar-collapsed', async () => {

@@ -38,15 +38,17 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Foreground | `#F5F4EF` | `--color-foreground` | Primary copy & headings |
 | Muted Foreground | `#B3B0A6` | `--color-muted-foreground` | Secondary copy, line numbers, metadata |
 | Border | `#4C4B45` | `--color-border` | Emphasized outlines, mockup frame |
+| Input Border | `#7D7B73` | `--color-input-border` | Form control boundaries (`>= 3:1` WCAG 1.4.11) |
 | Border Subtle | `rgba(245, 244, 239, 0.12)` | `--color-border-subtle` | Hairline dividers |
 | Accent / CTA | `#F06A4E` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#1E0A05` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#F89882` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
 | Accent Soft | `rgba(240, 106, 78, 0.18)` | `--color-accent-soft` | Splitter drag tint |
-| Success | `#4ADE80` | `--color-success` | Live compile dot, positive status |
-| Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
+| Success | `#4ADE80` | `--color-success` | Live compile dot, positive status, added diff |
+| Info Foreground | `#93C5FD` | `--color-info-foreground` | Info diagnostics, info toasts, folder/image icons |
+| Destructive | `#BE123C` | `--color-destructive` | Cancel compile & delete confirm CTAs (`>= 15°` from accent) |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
-| Destructive Foreground | `#FCA5A5` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
+| Destructive Foreground | `#FDA4AF` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
 | Warning | `#F59E0B` | `--color-warning` | Warning accents, SyncTeX border |
 | Warning Foreground | `#F5C76B` | `--color-warning-foreground` | Metric highlights & warning labels |
 | Focus Ring | `#F89882` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |
@@ -71,15 +73,17 @@ All UI components must reference semantic CSS variables / Tailwind tokens (`bg-b
 | Foreground | `#151513` | `--color-foreground` | Primary copy & headings |
 | Muted Foreground | `#55534D` | `--color-muted-foreground` | Secondary copy, line numbers, metadata |
 | Border | `#CFCDC2` | `--color-border` | Emphasized outlines, mockup frame |
+| Input Border | `#8C8A80` | `--color-input-border` | Form control boundaries (`>= 3:1` WCAG 1.4.11) |
 | Border Subtle | `rgba(21, 21, 19, 0.12)` | `--color-border-subtle` | Hairline dividers |
 | Accent / CTA | `#B8321A` | `--color-accent` | Primary CTAs, Compile, active indicators |
 | On Accent | `#FFFFFF` | `--color-on-accent` | Text/icons on `--color-accent` |
 | Accent Foreground | `#9E2914` | `--color-accent-foreground` | Vermilion ink on card/primary surfaces |
 | Accent Soft | `rgba(184, 50, 26, 0.12)` | `--color-accent-soft` | Splitter drag tint |
-| Success | `#15803D` | `--color-success` | Live compile dot, positive status |
-| Destructive | `#C81E1E` | `--color-destructive` | Cancel compile & delete confirm CTAs |
+| Success | `#15803D` | `--color-success` | Live compile dot, positive status, added diff |
+| Info Foreground | `#1D4ED8` | `--color-info-foreground` | Info diagnostics, info toasts, folder/image icons |
+| Destructive | `#BE123C` | `--color-destructive` | Cancel compile & delete confirm CTAs (`>= 15°` from accent) |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` | Text on destructive fills |
-| Destructive Foreground | `#B91C1C` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
+| Destructive Foreground | `#BE123C` | `--color-destructive-foreground` | Error diagnostics & destructive menu labels |
 | Warning | `#D97706` | `--color-warning` | Warning accents, SyncTeX border |
 | Warning Foreground | `#8C4B00` | `--color-warning-foreground` | Metric highlights & warning labels |
 | Focus Ring | `#9E2914` | `--color-ring` | Keyboard `focus-visible` ring & Toast Undo |

@@ -1,4 +1,4 @@
-import { FileCode } from '@phosphor-icons/react';
+import { FileCode, Pause, Play } from '@phosphor-icons/react';
 import { m } from 'motion/react';
 import { type ReactElement, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -49,7 +49,7 @@ const DEFAULT_SCENARIO: StageScenario = {
   id: 'pdflatex',
   tabLabel: 'pdfLaTeX',
   fileName: 'chapters/method.tex',
-  doneStatus: '180 ms · cached .fmt',
+  doneStatus: '0.6 s · cached .fmt',
   codeLines: [
     {
       num: 1,
@@ -102,7 +102,7 @@ const DEFAULT_SCENARIO: StageScenario = {
   paperSection: '2. Incremental Compilation',
   paperBody: 'Only changed file hashes cross the worker while the preamble stays warm:',
   paperFooterLeft: 'Zero white flash',
-  paperFooterRight: '2× crisp canvas',
+  paperFooterRight: 'HiDPI crisp canvas',
 };
 
 const SCENARIOS: readonly StageScenario[] = [
@@ -281,6 +281,7 @@ export function AutoTypingStage(): ReactElement {
   const [charCount, setCharCount] = useState(0);
   const [revealedBlocks, setRevealedBlocks] = useState(0);
   const [userPausedCycle, setUserPausedCycle] = useState(false);
+  const [isManuallyPaused, setIsManuallyPaused] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
 
@@ -304,7 +305,7 @@ export function AutoTypingStage(): ReactElement {
   }, []);
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || isManuallyPaused) {
       return undefined;
     }
 
@@ -349,6 +350,7 @@ export function AutoTypingStage(): ReactElement {
     return undefined;
   }, [
     reducedMotion,
+    isManuallyPaused,
     phase,
     charCount,
     totalChars,
@@ -377,11 +379,22 @@ export function AutoTypingStage(): ReactElement {
         ? 'bg-accent animate-pulse'
         : 'bg-warning';
 
+  const handleTogglePause = () => {
+    if (userPausedCycle) {
+      setUserPausedCycle(false);
+      setIsManuallyPaused(false);
+    } else {
+      setUserPausedCycle(true);
+      setIsManuallyPaused(true);
+    }
+  };
+
   const handleTabChange = (nextValue: string) => {
     if (nextValue !== 'pdflatex' && nextValue !== 'xelatex' && nextValue !== 'synctex') {
       return;
     }
     setUserPausedCycle(true);
+    setIsManuallyPaused(false);
     setScenarioId(nextValue);
     if (reducedMotion) {
       setPhase('done');
@@ -431,15 +444,34 @@ export function AutoTypingStage(): ReactElement {
               </TabsList>
             </div>
 
-            <span
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums"
-            >
-              <span aria-hidden="true" className={cn('size-1.5 rounded-full', statusDotClass)} />
-              <span>{statusText}</span>
-            </span>
+            <div className="flex items-center gap-1.5">
+              {!reducedMotion && (
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  aria-pressed={userPausedCycle}
+                  aria-label={
+                    userPausedCycle ? 'Play preview animation' : 'Pause preview animation'
+                  }
+                  title={userPausedCycle ? 'Play preview animation' : 'Pause preview animation'}
+                  className="inline-flex size-6 items-center justify-center rounded-full border border-border-subtle bg-primary text-muted-foreground transition-[color,background-color] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-card"
+                >
+                  {userPausedCycle ? (
+                    <Play size={12} weight="fill" aria-hidden="true" />
+                  ) : (
+                    <Pause size={12} weight="fill" aria-hidden="true" />
+                  )}
+                </button>
+              )}
+
+              <span
+                data-testid="stage-status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-primary px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground tabular-nums"
+              >
+                <span aria-hidden="true" className={cn('size-1.5 rounded-full', statusDotClass)} />
+                <span>{statusText}</span>
+              </span>
+            </div>
 
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden">
               {!reducedMotion && displayPhase === 'compiling' && (
@@ -449,7 +481,7 @@ export function AutoTypingStage(): ReactElement {
                   initial={{ scaleX: 0, opacity: 1 }}
                   animate={{ scaleX: 1, opacity: [1, 1, 0.25] }}
                   transition={{ duration: COMPILE_DURATION_MS / 1000, ease: EASE_OUT }}
-                  className="h-full w-full origin-left bg-accent"
+                  className="h-full w-full origin-left bg-accent rtl:origin-right"
                 />
               )}
             </div>
@@ -554,7 +586,7 @@ export function AutoTypingStage(): ReactElement {
                                 initial={{ scaleX: 0 }}
                                 animate={{ scaleX: 1 }}
                                 transition={{ duration: 0.55, ease: EASE_OUT }}
-                                className="h-full w-[8%] origin-left rounded-full bg-accent"
+                                className="h-full w-[8%] origin-left rounded-full bg-accent rtl:origin-right"
                               />
                             )}
                           </div>

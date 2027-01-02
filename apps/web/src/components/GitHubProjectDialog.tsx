@@ -35,7 +35,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
@@ -121,6 +121,12 @@ type ActiveTab = 'repository' | 'connection';
 type PendingAction =
   'link' | 'unlink' | 'pull' | 'push' | 'refresh' | 'createBranch' | 'switchBranch' | null;
 
+const EN_PLURAL_RULES = new Intl.PluralRules('en');
+
+function pluralize(count: number, singular: string, plural: string): string {
+  return `${count} ${EN_PLURAL_RULES.select(count) === 'one' ? singular : plural}`;
+}
+
 function isNotFoundGitHubError(error: unknown, formattedMessage: string): boolean {
   return (
     (error instanceof GitHubApiError && error.code === 'not_found') ||
@@ -135,7 +141,7 @@ function formatPullSummary(result: GitHubPullResult): string {
   if (result.deletedLocal.length > 0) parts.push(`${result.deletedLocal.length} deleted`);
   if (result.conflictCopies.length > 0) {
     parts.push(
-      `${result.conflictCopies.length} conflict cop${result.conflictCopies.length === 1 ? 'y' : 'ies'} created`,
+      `${pluralize(result.conflictCopies.length, 'conflict copy', 'conflict copies')} created`,
     );
   }
   if (parts.length === 0) return 'Pull complete.';
@@ -194,6 +200,7 @@ export function GitHubProjectDialog({
   // Shared feedback state
   const [pending, setPending] = useState<PendingAction>(null);
   const [alert, setAlert] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<'commitMessage' | 'newBranch' | null>(null);
   const [conflictProjectId, setConflictProjectId] = useState<string | null>(null);
   const [showManagePatLink, setShowManagePatLink] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -246,6 +253,7 @@ export function GitHubProjectDialog({
   const commitMessageId = useId();
   const switchBranchId = useId();
   const newBranchId = useId();
+  const boundAlertId = useId();
 
   const localDiff = useMemo(
     () => (binding ? computeLocalGitHubDiff(project, binding) : null),
@@ -286,6 +294,7 @@ export function GitHubProjectDialog({
       setRefreshedRemoteAhead(null);
       setPending(null);
       setAlert(null);
+      setInvalidField(null);
       setConflictProjectId(null);
       setShowManagePatLink(false);
       setStatus(null);
@@ -588,6 +597,7 @@ export function GitHubProjectDialog({
     if (pending) return;
     setPending(action);
     setAlert(null);
+    setInvalidField(null);
     setConflictProjectId(null);
     setShowManagePatLink(false);
     setStatus(null);
@@ -690,8 +700,11 @@ export function GitHubProjectDialog({
     const trimmed = commitMessage.trim();
     if (!trimmed) {
       setAlert('Commit message is required.');
+      setInvalidField('commitMessage');
+      commitInputRef.current?.focus();
       return;
     }
+    setInvalidField(null);
     void runAction('push', async () => {
       const result = await onPush(trimmed);
       commitMessageEditedRef.current = false;
@@ -715,8 +728,11 @@ export function GitHubProjectDialog({
     const trimmed = newBranchName.trim();
     if (!trimmed) {
       setAlert('Enter a branch name.');
+      setInvalidField('newBranch');
+      newBranchInputRef.current?.focus();
       return;
     }
+    setInvalidField(null);
     void runAction('createBranch', async () => {
       await onCreateBranch(trimmed);
       setNewBranchName('');
@@ -762,12 +778,7 @@ export function GitHubProjectDialog({
     refreshedRemoteAhead?.key === statusKey ? refreshedRemoteAhead.value : remoteAhead;
   const hasConflictCopies = (localDiff?.conflictFiles.length ?? 0) > 0;
   const pushBlockedReadOnly = connection === null;
-  const pushDisabled =
-    busy ||
-    !localDiff?.isDirty ||
-    hasConflictCopies ||
-    pushBlockedReadOnly ||
-    !commitMessage.trim();
+  const pushDisabled = busy || !localDiff?.isDirty || hasConflictCopies || pushBlockedReadOnly;
 
   return (
     <Dialog
@@ -783,7 +794,7 @@ export function GitHubProjectDialog({
         aria-modal="true"
         showCloseButton={false}
         initialFocus={binding === null ? urlInputRef : closeButtonRef}
-        className="max-h-[90vh] gap-4 overflow-y-auto sm:max-w-lg"
+        className="max-h-[90dvh] gap-4 overflow-y-auto overscroll-contain sm:max-w-lg"
       >
         <DialogHeader className="flex-row items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -893,7 +904,7 @@ export function GitHubProjectDialog({
                       value={urlInput}
                       onChange={(event) => handleUrlChange(event.target.value)}
                       disabled={busy}
-                      className="h-8 font-mono text-xs"
+                      className="h-8 font-mono text-base sm:text-xs"
                     />
                   </Field>
 
@@ -925,11 +936,11 @@ export function GitHubProjectDialog({
                           id={searchId}
                           type="search"
                           aria-label="Search repositories"
-                          placeholder="Filter repositories..."
+                          placeholder="Filter repositories…"
                           value={repoQuery}
                           onChange={(event) => setRepoQuery(event.target.value)}
                           disabled={busy}
-                          className="text-xs"
+                          className="text-base sm:text-xs"
                         />
                       </InputGroup>
                       {reposError && (
@@ -942,14 +953,14 @@ export function GitHubProjectDialog({
                       {loadingRepos ? (
                         <div className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
                           <Spinner className="size-3.5" />
-                          <span>Loading repositories...</span>
+                          <span>Loading repositories…</span>
                         </div>
                       ) : filteredRepos.length === 0 ? (
                         <p className="py-1 text-xs text-muted-foreground">
                           No matching repositories.
                         </p>
                       ) : (
-                        <ul className="max-h-32 overflow-y-auto rounded-lg border border-border-subtle bg-background">
+                        <ul className="max-h-32 overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-background">
                           {filteredRepos.map((item) => {
                             const selected =
                               item.owner.toLowerCase() === owner.toLowerCase() &&
@@ -997,7 +1008,7 @@ export function GitHubProjectDialog({
                           setOwner(event.target.value);
                         }}
                         disabled={busy}
-                        className="h-8 font-mono text-xs"
+                        className="h-8 font-mono text-base sm:text-xs"
                       />
                     </Field>
                     <Field className="gap-1.5">
@@ -1014,7 +1025,7 @@ export function GitHubProjectDialog({
                           setRepo(event.target.value);
                         }}
                         disabled={busy}
-                        className="h-8 font-mono text-xs"
+                        className="h-8 font-mono text-base sm:text-xs"
                       />
                     </Field>
                   </div>
@@ -1084,7 +1095,7 @@ export function GitHubProjectDialog({
                             setBranch(event.target.value);
                           }}
                           disabled={busy}
-                          className="h-8 font-mono text-xs"
+                          className="h-8 font-mono text-base sm:text-xs"
                         />
                       )}
                     </Field>
@@ -1099,15 +1110,18 @@ export function GitHubProjectDialog({
                       <Input
                         id={basePathId}
                         type="text"
-                        placeholder="Optional subfolder (e.g. paper)"
+                        placeholder="paper"
                         value={basePath}
                         onChange={(event) => {
                           activeRawTreeTailRef.current = null;
                           setBasePath(event.target.value);
                         }}
                         disabled={busy}
-                        className="h-8 font-mono text-xs"
+                        className="h-8 font-mono text-base sm:text-xs"
                       />
+                      <FieldDescription className="text-[11px]">
+                        Optional subfolder inside the repository.
+                      </FieldDescription>
                     </Field>
                   </div>
                 </FieldGroup>
@@ -1147,11 +1161,13 @@ export function GitHubProjectDialog({
                   </Alert>
                 )}
 
-                {status && (
-                  <p role="status" className="text-xs font-medium text-foreground">
-                    {status}
-                  </p>
-                )}
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={status ? 'text-xs font-medium text-foreground' : 'sr-only'}
+                >
+                  {status ?? ''}
+                </p>
 
                 <DialogFooter className="pt-1">
                   <Button
@@ -1175,7 +1191,7 @@ export function GitHubProjectDialog({
                     ) : (
                       <LinkSimple data-icon="inline-start" aria-hidden="true" />
                     )}
-                    <span>{pending === 'link' ? 'Linking...' : 'Link repository'}</span>
+                    <span>{pending === 'link' ? 'Linking…' : 'Link repository'}</span>
                   </Button>
                 </DialogFooter>
               </>
@@ -1268,7 +1284,7 @@ export function GitHubProjectDialog({
                     ) : (
                       <ArrowDown data-icon="inline-start" aria-hidden="true" />
                     )}
-                    <span>{pending === 'pull' ? 'Pulling...' : 'Pull'}</span>
+                    <span>{pending === 'pull' ? 'Pulling…' : 'Pull'}</span>
                   </Button>
                 </section>
 
@@ -1281,7 +1297,7 @@ export function GitHubProjectDialog({
                         variant="secondary"
                         className="font-mono text-[11px] font-medium tabular-nums"
                       >
-                        {localDiff.dirtyCount} change{localDiff.dirtyCount === 1 ? '' : 's'}
+                        {pluralize(localDiff.dirtyCount, 'change', 'changes')}
                       </Badge>
                     )}
                   </div>
@@ -1328,9 +1344,13 @@ export function GitHubProjectDialog({
                       <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
                       <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                         <p className="font-medium">
-                          Skipped {localDiff.skippedLocalFiles.length} local file
-                          {localDiff.skippedLocalFiles.length === 1 ? '' : 's'} (LFS pointer or &gt;
-                          10 MB):
+                          Skipped{' '}
+                          {pluralize(
+                            localDiff.skippedLocalFiles.length,
+                            'local file',
+                            'local files',
+                          )}{' '}
+                          (LFS pointer or &gt; 10 MB):
                         </p>
                         <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
                           {localDiff.skippedLocalFiles.map((entry) => (
@@ -1347,10 +1367,10 @@ export function GitHubProjectDialog({
                     <p className="text-xs text-muted-foreground">No local changes to push.</p>
                   ) : (
                     localDiff && (
-                      <div className="flex max-h-32 flex-col gap-2 overflow-y-auto rounded-lg border border-border-subtle bg-card p-2 text-xs">
+                      <div className="flex max-h-32 flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-card p-2 text-xs">
                         {localDiff.added.length > 0 && (
                           <div>
-                            <p className="text-[11px] font-medium text-accent-foreground">
+                            <p className="text-[11px] font-medium text-success tabular-nums">
                               Added ({localDiff.added.length})
                             </p>
                             <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
@@ -1362,7 +1382,7 @@ export function GitHubProjectDialog({
                         )}
                         {localDiff.modified.length > 0 && (
                           <div>
-                            <p className="text-[11px] font-medium text-warning-foreground">
+                            <p className="text-[11px] font-medium text-warning-foreground tabular-nums">
                               Modified ({localDiff.modified.length})
                             </p>
                             <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
@@ -1374,7 +1394,7 @@ export function GitHubProjectDialog({
                         )}
                         {localDiff.deleted.length > 0 && (
                           <div>
-                            <p className="text-[11px] font-medium text-destructive-foreground">
+                            <p className="text-[11px] font-medium text-destructive-foreground tabular-nums">
                               Deleted ({localDiff.deleted.length})
                             </p>
                             <ul className="mt-0.5 flex flex-col gap-0.5 font-mono text-[11px] text-foreground">
@@ -1388,7 +1408,10 @@ export function GitHubProjectDialog({
                     )
                   )}
 
-                  <Field className="gap-1.5">
+                  <Field
+                    className="gap-1.5"
+                    data-invalid={invalidField === 'commitMessage' ? 'true' : undefined}
+                  >
                     <FieldLabel htmlFor={commitMessageId} className="text-xs font-medium">
                       Commit message
                     </FieldLabel>
@@ -1397,16 +1420,21 @@ export function GitHubProjectDialog({
                         ref={commitInputRef}
                         id={commitMessageId}
                         type="text"
-                        placeholder="Describe your changes..."
+                        placeholder="Update section 2 equations"
                         value={commitMessage}
                         onChange={(event) => {
                           commitMessageEditedRef.current = true;
                           setCommitMessage(event.target.value);
+                          if (invalidField === 'commitMessage') setInvalidField(null);
                         }}
                         disabled={
                           busy || !localDiff?.isDirty || hasConflictCopies || pushBlockedReadOnly
                         }
-                        className="h-8 text-xs"
+                        aria-invalid={invalidField === 'commitMessage' ? true : undefined}
+                        aria-describedby={
+                          alert && invalidField === 'commitMessage' ? boundAlertId : undefined
+                        }
+                        className="h-8 text-base sm:text-xs"
                       />
                       <Button type="button" size="sm" onClick={handlePush} disabled={pushDisabled}>
                         {pending === 'push' ? (
@@ -1418,7 +1446,7 @@ export function GitHubProjectDialog({
                         ) : (
                           <ArrowUp data-icon="inline-start" aria-hidden="true" />
                         )}
-                        <span>{pending === 'push' ? 'Pushing...' : 'Push'}</span>
+                        <span>{pending === 'push' ? 'Pushing…' : 'Push'}</span>
                       </Button>
                     </div>
                   </Field>
@@ -1492,7 +1520,10 @@ export function GitHubProjectDialog({
                     </div>
                   </Field>
 
-                  <Field className="gap-1.5">
+                  <Field
+                    className="gap-1.5"
+                    data-invalid={invalidField === 'newBranch' ? 'true' : undefined}
+                  >
                     <FieldLabel htmlFor={newBranchId} className="text-xs font-medium">
                       New branch name
                     </FieldLabel>
@@ -1503,21 +1534,23 @@ export function GitHubProjectDialog({
                         type="text"
                         placeholder="feat/revision-2"
                         value={newBranchName}
-                        onChange={(event) => setNewBranchName(event.target.value)}
+                        onChange={(event) => {
+                          setNewBranchName(event.target.value);
+                          if (invalidField === 'newBranch') setInvalidField(null);
+                        }}
                         disabled={busy || connection === null || binding.lastCommitSha === null}
-                        className="h-8 font-mono text-xs"
+                        aria-invalid={invalidField === 'newBranch' ? true : undefined}
+                        aria-describedby={
+                          alert && invalidField === 'newBranch' ? boundAlertId : undefined
+                        }
+                        className="h-8 font-mono text-base sm:text-xs"
                       />
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={handleCreateBranch}
-                        disabled={
-                          busy ||
-                          connection === null ||
-                          binding.lastCommitSha === null ||
-                          !newBranchName.trim()
-                        }
+                        disabled={busy || connection === null || binding.lastCommitSha === null}
                         className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
                       >
                         <Plus data-icon="inline-start" aria-hidden="true" />
@@ -1534,7 +1567,7 @@ export function GitHubProjectDialog({
 
                 {/* Shared feedback area */}
                 {alert && (
-                  <Alert variant="destructive" className="py-2.5">
+                  <Alert id={boundAlertId} variant="destructive" className="py-2.5">
                     <WarningCircle className="size-4" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-2 text-xs text-destructive-foreground">
                       <p>{alert}</p>
@@ -1576,8 +1609,8 @@ export function GitHubProjectDialog({
                     <WarningCircle weight="fill" className="size-4 shrink-0" aria-hidden="true" />
                     <AlertDescription className="flex flex-col gap-1 text-xs text-warning-foreground">
                       <p className="font-medium">
-                        Skipped {skippedWarnings.length} file
-                        {skippedWarnings.length === 1 ? '' : 's'} (LFS pointer or &gt; 10 MB):
+                        Skipped {pluralize(skippedWarnings.length, 'file', 'files')} (LFS pointer or
+                        &gt; 10 MB):
                       </p>
                       <ul className="list-inside list-disc gap-0.5 font-mono text-[11px]">
                         {skippedWarnings.map((entry) => (
@@ -1596,11 +1629,13 @@ export function GitHubProjectDialog({
                   </p>
                 )}
 
-                {status && (
-                  <p role="status" className="text-xs font-medium text-foreground">
-                    {status}
-                  </p>
-                )}
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={status ? 'text-xs font-medium text-foreground' : 'sr-only'}
+                >
+                  {status ?? ''}
+                </p>
               </>
             )}
           </TabsContent>
@@ -1700,7 +1735,7 @@ export function GitHubProjectDialog({
               </AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={handleConfirmUnlink}>
                 <LinkBreak data-icon="inline-start" aria-hidden="true" />
-                <span>Unlink</span>
+                <span>Unlink repository</span>
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

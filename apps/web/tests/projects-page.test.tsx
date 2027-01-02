@@ -484,7 +484,7 @@ describe('ProjectsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     await user.click(screen.getByLabelText('Sort projects'));
-    await user.click(await screen.findByRole('option', { name: 'Name (A-Z)' }));
+    await user.click(await screen.findByRole('option', { name: 'Name (A–Z)' }));
     const orderedHeadings = screen
       .getAllByRole('article')
       .map((card) => within(card).getByRole('heading', { level: 2 }).textContent);
@@ -606,6 +606,8 @@ describe('ProjectsPage', () => {
     await user.click(screen.getByRole('button', { name: /sync settings/i }));
     expect(screen.getByRole('heading', { name: 'WebDAV sync' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const disconnectDialog = await screen.findByRole('alertdialog');
+    await user.click(within(disconnectDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem(SYNC_CONFIG_KEY)).toBeNull();
@@ -658,6 +660,8 @@ describe('ProjectsPage', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /sync settings/i }));
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const disconnectDialog = await screen.findByRole('alertdialog');
+    await user.click(within(disconnectDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(3);
@@ -777,6 +781,8 @@ describe('ProjectsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sync all projects' }));
     await user.click(screen.getByRole('button', { name: /sync settings/i }));
     await user.click(screen.getByRole('button', { name: 'Disconnect' }));
+    const disconnectDialog = await screen.findByRole('alertdialog');
+    await user.click(within(disconnectDialog).getByRole('button', { name: 'Disconnect WebDAV' }));
 
     await act(async () => {
       resolveSync({ ...EMPTY_SUMMARY, errors: [{ projectId: 'p1', message: 'Stale error' }] });
@@ -1110,6 +1116,10 @@ describe('ProjectsPage', () => {
     );
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Disconnect' }),
+    );
+    const disconnectGitHubDialog = await screen.findByRole('alertdialog');
+    await user.click(
+      within(disconnectGitHubDialog).getByRole('button', { name: 'Disconnect GitHub' }),
     );
     await waitFor(() => {
       expect(window.localStorage.getItem(GITHUB_CONFIG_KEY)).toBeNull();

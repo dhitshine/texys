@@ -10,6 +10,16 @@ import {
 } from '@phosphor-icons/react';
 import { type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -50,11 +60,15 @@ export function GitHubConnectionForm({
   const [alert, setAlert] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction>(null);
+  const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
 
   const prevConfigTokenRef = useRef<string | null>(config?.token ?? null);
   const tokenInputRef = useRef<HTMLInputElement>(null);
+  const disconnectTriggerRef = useRef<HTMLButtonElement>(null);
+  const cancelDisconnectRef = useRef<HTMLButtonElement>(null);
   const tokenId = useId();
   const guidePanelId = useId();
+  const alertId = useId();
 
   useEffect(() => {
     const nextToken = config?.token ?? null;
@@ -69,6 +83,7 @@ export function GitHubConnectionForm({
     if (!trimmed) {
       setAlert('Enter a GitHub Personal Access Token.');
       setStatus(null);
+      tokenInputRef.current?.focus();
       return null;
     }
     return trimmed;
@@ -106,7 +121,8 @@ export function GitHubConnectionForm({
     });
   }
 
-  function handleDisconnect() {
+  function handleConfirmDisconnect() {
+    setConfirmDisconnectOpen(false);
     void runAction('disconnect', async () => {
       await onDisconnect();
       setTokenDraft('');
@@ -258,24 +274,27 @@ export function GitHubConnectionForm({
             onChange={(event) => setTokenDraft(event.target.value)}
             disabled={busy}
             aria-invalid={alert ? true : undefined}
-            className="h-8 font-mono text-xs"
+            aria-describedby={alert ? alertId : undefined}
+            className="h-8 font-mono text-base sm:text-xs"
           />
         </Field>
       </FieldGroup>
 
       {alert && (
-        <Alert variant="destructive" className="py-2">
+        <Alert id={alertId} variant="destructive" className="py-2">
           <AlertDescription className="text-xs text-destructive-foreground">
             {alert}
           </AlertDescription>
         </Alert>
       )}
 
-      {status && (
-        <p role="status" className="text-xs font-medium text-foreground">
-          {status}
-        </p>
-      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className={status ? 'text-xs font-medium text-foreground' : 'sr-only'}
+      >
+        {status ?? ''}
+      </p>
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button
@@ -300,10 +319,11 @@ export function GitHubConnectionForm({
           Save
         </Button>
         <Button
+          ref={disconnectTriggerRef}
           type="button"
           variant="destructive"
           size="sm"
-          onClick={handleDisconnect}
+          onClick={() => setConfirmDisconnectOpen(true)}
           disabled={busy || !config}
         >
           {pending === 'disconnect' && (
@@ -312,6 +332,36 @@ export function GitHubConnectionForm({
           Disconnect
         </Button>
       </div>
+
+      <AlertDialog open={confirmDisconnectOpen} onOpenChange={setConfirmDisconnectOpen}>
+        <AlertDialogContent
+          aria-modal="true"
+          initialFocus={cancelDisconnectRef}
+          finalFocus={disconnectTriggerRef}
+          size="sm"
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Disconnect GitHub account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your saved Personal Access Token will be removed from this browser and must be
+              re-entered to access private repositories or push changes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel ref={cancelDisconnectRef} size="sm" className="bg-card dark:bg-card">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmDisconnect}
+              className="bg-destructive text-on-destructive hover:bg-destructive/90"
+            >
+              Disconnect GitHub
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

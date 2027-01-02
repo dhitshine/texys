@@ -121,7 +121,7 @@ export function EditorCommandPalette({
           <DialogDescription>Search files, projects, and editor actions.</DialogDescription>
         </DialogHeader>
         <Command className="rounded-3xl bg-card p-1 text-foreground">
-          <CommandInput placeholder="Search files, projects, or actions..." />
+          <CommandInput placeholder="Search files, projects, or actions…" />
           <CommandList>
             <CommandEmpty className="py-6 text-center text-xs text-muted-foreground">
               No matching commands or files.

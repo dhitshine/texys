@@ -344,7 +344,9 @@ export function LandingPage({
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Could not import the selected ZIP archive.';
-      setImportError(`Failed to import ZIP: ${message}`);
+      setImportError(
+        `Failed to import ZIP: ${message} Choose a valid .zip archive containing at least one .tex file and try again.`,
+      );
     } finally {
       setIsImporting(false);
     }
@@ -360,7 +362,7 @@ export function LandingPage({
         onPrefetchDocs={onPrefetchDocs ?? onPrefetchGuide}
       />
 
-      <main>
+      <main id="main-content" tabIndex={-1} className="outline-none">
         <section id="overview" className="scroll-mt-16 border-b border-border-subtle">
           <div className="mx-auto max-w-[1280px] px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-16 lg:px-8 lg:pt-16 lg:pb-20">
             <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[0.88fr_1.12fr] lg:gap-12">
@@ -414,7 +416,7 @@ export function LandingPage({
                     ) : (
                       <UploadSimple data-icon="inline-start" aria-hidden="true" />
                     )}
-                    <span>{isImporting ? 'Importing ZIP...' : 'Import .zip'}</span>
+                    <span>{isImporting ? 'Importing ZIP…' : 'Import .zip'}</span>
                   </Button>
 
                   <input
@@ -475,7 +477,7 @@ export function LandingPage({
         <section id="speed" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="min-w-0 lg:col-span-5" ref={benchmarkRef}>
-              <h2 className="font-display text-4xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
+              <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
                 Repeat compiles skip the preamble.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -493,14 +495,14 @@ export function LandingPage({
                       <span className="font-medium text-muted-foreground">
                         Cold compile of a multi-file paper
                       </span>
-                      <span className="font-mono text-muted-foreground tabular-nums">13.9 s</span>
+                      <span className="font-mono text-muted-foreground tabular-nums">13.0 s</span>
                     </div>
                     <div className="mt-2 h-2 overflow-hidden rounded-full bg-primary">
                       <m.div
                         initial={false}
                         animate={{ scaleX: barsVisible ? 1 : 0 }}
                         transition={{ duration: 0.72, ease: EASE_OUT }}
-                        className="h-full w-full origin-left rounded-full bg-border"
+                        className="h-full w-full origin-left rounded-full bg-border rtl:origin-right"
                       />
                     </div>
                   </div>
@@ -519,7 +521,7 @@ export function LandingPage({
                         initial={false}
                         animate={{ scaleX: barsVisible ? 0.06 : 0 }}
                         transition={{ duration: 0.72, delay: 0.08, ease: EASE_OUT }}
-                        className="h-full w-full origin-left rounded-full bg-accent"
+                        className="h-full w-full origin-left rounded-full bg-accent rtl:origin-right"
                       />
                     </div>
                   </div>
@@ -538,7 +540,7 @@ export function LandingPage({
                         initial={false}
                         animate={{ scaleX: barsVisible ? 0.025 : 0 }}
                         transition={{ duration: 0.72, delay: 0.14, ease: EASE_OUT }}
-                        className="h-full w-full origin-left rounded-full bg-success"
+                        className="h-full w-full origin-left rounded-full bg-success rtl:origin-right"
                       />
                     </div>
                   </div>
@@ -578,7 +580,7 @@ export function LandingPage({
         >
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <h2 className="font-display text-4xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
+              <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
                 How TeXys compares.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -587,8 +589,13 @@ export function LandingPage({
               </p>
             </div>
 
-            <div className="mt-10 overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs sm:text-sm">
+            <section
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG 2.1.1 horizontally scrollable table region requires keyboard focus
+              tabIndex={0}
+              aria-label="Feature comparison table"
+              className="mt-10 overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <table className="w-full min-w-[680px] border-collapse text-start text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-border-subtle bg-primary/70">
                     <th
@@ -651,13 +658,16 @@ export function LandingPage({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </section>
+            <p className="mt-3 text-xs text-muted-foreground sm:hidden">
+              Scroll horizontally to compare all columns.
+            </p>
           </div>
         </section>
 
         <section id="studio" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-            <h2 className="max-w-2xl font-display text-4xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
+            <h2 className="max-w-2xl font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
               Built for multi-file papers and theses.
             </h2>
 
@@ -688,7 +698,7 @@ export function LandingPage({
         <section id="collab" className="scroll-mt-16 border-b border-border-subtle py-16 sm:py-24">
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:gap-16 lg:px-8">
             <div className="min-w-0 lg:col-span-5">
-              <h2 className="font-display text-4xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
+              <h2 className="font-display text-3xl leading-tight font-normal tracking-[-0.02em] text-foreground sm:text-5xl">
                 Collaborate via GitHub, without a compile server.
               </h2>
               <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -836,7 +846,7 @@ export function LandingPage({
               .
             </p>
             <p className="shrink-0 leading-relaxed">
-              Roadmap: OAuth cloud sync and optional native Turbo daemon in Milestone 2.
+              Roadmap: OAuth cloud sync and optional native Turbo daemon.
             </p>
           </div>
         </div>

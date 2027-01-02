@@ -1053,7 +1053,7 @@ export function EditorPane({
                   type="button"
                   aria-label={`Close ${tabPath}`}
                   onClick={() => onCloseTab(tabPath)}
-                  className={`mr-1 inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-[opacity,background-color,color] duration-150 hover:bg-secondary hover:text-foreground ${
+                  className={`mr-1 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-[opacity,background-color,color] duration-150 hover:bg-secondary hover:text-foreground ${
                     isActive
                       ? ''
                       : '[@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'
@@ -1140,7 +1140,7 @@ export function EditorPane({
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 bg-background px-6 text-center text-muted-foreground">
           <FileCode size={28} className="opacity-60" aria-hidden="true" />
           <p className="text-sm font-medium text-foreground">No file open</p>
-          <p className="text-xs">Select or open a file from the explorer to start editing.</p>
+          <p className="text-xs">Select or open a file from the file tree to start editing.</p>
         </div>
       )}
 

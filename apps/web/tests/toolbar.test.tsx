@@ -213,7 +213,7 @@ describe('Toolbar', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Warming format...');
   });
 
-  it('supports Compile and Force Full Rebuild menu action when idle', async () => {
+  it('supports Compile and Force full rebuild menu action when idle', async () => {
     const user = userEvent.setup();
     const { props } = renderToolbar({ compileStatus: 'ready' });
 
@@ -222,7 +222,7 @@ describe('Toolbar', () => {
 
     await user.click(screen.getByRole('button', { name: 'More compile options' }));
     const menu = await screen.findByRole('menu');
-    await user.click(within(menu).getByRole('menuitem', { name: 'Force Full Rebuild' }));
+    await user.click(within(menu).getByRole('menuitem', { name: 'Force full rebuild' }));
     expect(props.onCompile).toHaveBeenCalledWith(true);
   });
 
@@ -424,7 +424,7 @@ describe('Toolbar', () => {
     expect(screen.queryByRole('button', { name: 'Cloud sync' })).not.toBeInTheDocument();
   });
 
-  it('renders All projects dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
+  it('renders Project dashboard button when onOpenProjects is provided and shows syncUsername in tooltip', async () => {
     const user = userEvent.setup();
     const onOpenProjects = vi.fn();
     renderToolbar({
@@ -439,7 +439,7 @@ describe('Toolbar', () => {
       },
     });
 
-    const projectsBtn = screen.getByRole('button', { name: 'All projects' });
+    const projectsBtn = screen.getByRole('button', { name: 'Project dashboard' });
     expect(projectsBtn).not.toHaveAttribute('title');
     await user.click(projectsBtn);
     expect(onOpenProjects).toHaveBeenCalledTimes(1);
@@ -869,6 +869,9 @@ function ToastHarness({ onUndo }: { onUndo: () => void }) {
       >
         Trigger Auto Toast
       </button>
+      <button type="button" onClick={() => showToast({ message: 'Sync failed', variant: 'error' })}>
+        Trigger Error Toast
+      </button>
       <input aria-label="Editor input" />
     </div>
   );
@@ -916,6 +919,25 @@ describe('ToastProvider', () => {
     expect(screen.getByText('Saved project')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
     expect(screen.queryByText('Saved project')).not.toBeInTheDocument();
+  });
+
+  it('persists error and action toasts until manually dismissed or acted upon', () => {
+    vi.useFakeTimers();
+    const onUndo = vi.fn();
+
+    render(
+      <ToastProvider>
+        <ToastHarness onUndo={onUndo} />
+      </ToastProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger Error Toast' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trigger Undo Toast' }));
+    act(() => {
+      vi.advanceTimersByTime(30000);
+    });
+    expect(screen.getByText('Sync failed')).toBeInTheDocument();
+    expect(screen.getByText('File deleted')).toBeInTheDocument();
   });
 });
 
@@ -1007,6 +1029,8 @@ describe('Design tokens WCAG AA contrast', () => {
       '--color-on-destructive',
       '--color-destructive-foreground',
       '--color-warning-foreground',
+      '--color-info-foreground',
+      '--color-input-border',
       '--color-ring',
     ];
 
@@ -1101,6 +1125,16 @@ describe('Design tokens WCAG AA contrast', () => {
           hexToRgb(tokens['--color-primary']),
         ],
         [
+          'info-foreground on card (info icon/diagnostic)',
+          hexToRgb(tokens['--color-info-foreground']),
+          hexToRgb(tokens['--color-card']),
+        ],
+        [
+          'info-foreground on background',
+          hexToRgb(tokens['--color-info-foreground']),
+          hexToRgb(tokens['--color-background']),
+        ],
+        [
           'ring on primary (Toast Undo button)',
           hexToRgb(tokens['--color-ring']),
           hexToRgb(tokens['--color-primary']),
@@ -1115,6 +1149,19 @@ describe('Design tokens WCAG AA contrast', () => {
       for (const [label, fg, bg] of pairs) {
         expect(contrastRatio(fg, bg), `${themeName}: ${label}`).toBeGreaterThanOrEqual(4.5);
       }
+
+      // Form input boundary token must meet WCAG 1.4.11 (>= 3:1) against card and background
+      expect(
+        contrastRatio(hexToRgb(tokens['--color-input-border']), hexToRgb(tokens['--color-card'])),
+        `${themeName}: input-border on card`,
+      ).toBeGreaterThanOrEqual(3);
+      expect(
+        contrastRatio(
+          hexToRgb(tokens['--color-input-border']),
+          hexToRgb(tokens['--color-background']),
+        ),
+        `${themeName}: input-border on background`,
+      ).toBeGreaterThanOrEqual(3);
 
       // Paper-anchored PDF link & highlight overlays must maintain WCAG 1.4.11 (>= 3:1) and 1.4.3 (>= 4.5:1) on #ffffff in both themes
       const pdfPage = hexToRgb(tokens['--color-pdf-page']);

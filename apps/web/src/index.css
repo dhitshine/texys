@@ -19,6 +19,7 @@
   --color-foreground: var(--color-foreground);
   --color-muted-foreground: var(--color-muted-foreground);
   --color-border: var(--color-border);
+  --color-input-border: var(--color-input-border);
   --color-border-subtle: var(--color-border-subtle);
   --color-input: var(--color-border);
   --color-accent: var(--color-accent);
@@ -26,6 +27,7 @@
   --color-accent-foreground: var(--color-accent-foreground);
   --color-accent-soft: var(--color-accent-soft);
   --color-success: var(--color-success);
+  --color-info-foreground: var(--color-info-foreground);
   --color-destructive: var(--color-destructive);
   --color-on-destructive: var(--color-on-destructive);
   --color-destructive-foreground: var(--color-destructive-foreground);
@@ -73,6 +75,11 @@
 }
 
 @layer base {
+  html {
+    scroll-padding-block-start: 4.5rem;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
   html,
   body {
     background-color: var(--color-background);
@@ -80,6 +87,6 @@
     font-family: var(--font-sans);
   }
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 }

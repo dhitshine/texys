@@ -74,7 +74,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -144,6 +144,12 @@ const ENGINE_OPTIONS: Array<{ value: TexEngine; label: string }> = [
   { value: 'xelatex', label: 'XeLaTeX' },
 ];
 
+const enPluralRules = new Intl.PluralRules('en');
+
+function pluralize(count: number, one: string, other: string): string {
+  return enPluralRules.select(count) === 'one' ? one : other;
+}
+
 function buildTelemetrySummary(
   status: CompileSchedulerStatus,
   stage: string,
@@ -152,7 +158,7 @@ function buildTelemetrySummary(
 ): TelemetrySummary {
   if (status === 'warming') {
     return {
-      text: stage || 'Warming runtime...',
+      text: stage || 'Warming runtime…',
       detail: 'Initializing TeX WebAssembly runtime',
       tone: 'active',
     };
@@ -160,7 +166,7 @@ function buildTelemetrySummary(
 
   if (status === 'compiling') {
     return {
-      text: stage || 'Compiling...',
+      text: stage || 'Compiling…',
       detail: 'Compilation in progress',
       tone: 'active',
     };
@@ -169,7 +175,7 @@ function buildTelemetrySummary(
   if (status === 'error') {
     if (errorCount && errorCount > 0) {
       return {
-        text: `${errorCount} error${errorCount === 1 ? '' : 's'}`,
+        text: `${errorCount} ${pluralize(errorCount, 'error', 'errors')}`,
         detail: stage || 'Compilation failed',
         tone: 'error',
       };
@@ -183,12 +189,12 @@ function buildTelemetrySummary(
 
   if (status === 'ready' && stats) {
     const ms = Math.max(0, Math.round(stats.totalMs));
-    const passLabel = `${stats.passes} pass${stats.passes === 1 ? '' : 'es'}`;
+    const passLabel = `${stats.passes} ${pluralize(stats.passes, 'pass', 'passes')}`;
 
     if (stats.pdfCacheHit) {
       return {
         text: `Up to date (${ms} ms)`,
-        detail: `Merkle PDF cache hit · ${passLabel}`,
+        detail: `Unchanged since last compile · ${passLabel}`,
         tone: 'success',
       };
     }
@@ -273,6 +279,7 @@ export function Toolbar({
 }: ToolbarProps) {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState(activeProject.name);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const projectMenuTriggerRef = useRef<HTMLButtonElement>(null);
@@ -282,6 +289,7 @@ export function Toolbar({
 
   const autoCompileId = useId();
   const renameInputId = useId();
+  const renameErrorId = useId();
 
   const isCompiling = compileStatus === 'warming' || compileStatus === 'compiling';
   const canDeleteProject = projects.length > 1;
@@ -329,6 +337,7 @@ export function Toolbar({
   useEffect(() => {
     setDeleteDialogOpen(false);
     setRenameDialogOpen(false);
+    setRenameError(null);
   }, [activeProject.id]);
 
   function handleZipFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -341,13 +350,19 @@ export function Toolbar({
 
   function handleOpenRename() {
     setRenameDraft(activeProject.name);
+    setRenameError(null);
     setRenameDialogOpen(true);
   }
 
   function handleRenameSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = renameDraft.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setRenameError('Enter a project name.');
+      renameInputRef.current?.focus();
+      return;
+    }
+    setRenameError(null);
     onRenameProject(trimmed);
     setRenameDialogOpen(false);
   }
@@ -393,6 +408,12 @@ export function Toolbar({
   return (
     <TooltipProvider>
       <header className="flex h-12 w-full shrink-0 items-center justify-between gap-2 border-b border-border-subtle bg-card px-3 text-foreground">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-on-accent focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          Skip to editor
+        </a>
         <div className="flex min-w-0 items-center gap-2">
           {onBrandClick ? (
             <button
@@ -417,7 +438,7 @@ export function Toolbar({
                     type="button"
                     variant="outline"
                     size="icon-sm"
-                    aria-label="All projects"
+                    aria-label="Project dashboard"
                     onClick={onOpenProjects}
                     className={iconBtnClass}
                   />
@@ -453,7 +474,7 @@ export function Toolbar({
               <ComboboxContent align="start" className="min-w-56">
                 <ComboboxInput
                   showTrigger={false}
-                  placeholder="Search projects..."
+                  placeholder="Search projects…"
                   aria-label="Search projects"
                   className="text-xs"
                 />
@@ -596,7 +617,7 @@ export function Toolbar({
             <ComboboxContent align="start" className="min-w-60">
               <ComboboxInput
                 showTrigger={false}
-                placeholder="Search .tex files..."
+                placeholder="Search .tex files…"
                 aria-label="Search main TeX files"
                 className="font-mono text-xs"
               />
@@ -628,12 +649,15 @@ export function Toolbar({
             )}
           >
             {telemetry.tone === 'active' && (
-              <SpinnerGap className="size-3.5 shrink-0 animate-spin text-ring" aria-hidden="true" />
+              <SpinnerGap
+                className="size-3.5 shrink-0 animate-spin text-accent-foreground"
+                aria-hidden="true"
+              />
             )}
             {telemetry.tone === 'success' && (
               <CheckCircle
                 weight="fill"
-                className="size-3.5 shrink-0 text-accent-foreground"
+                className="size-3.5 shrink-0 text-success"
                 aria-hidden="true"
               />
             )}
@@ -710,7 +734,7 @@ export function Toolbar({
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onCompile(true)} className="text-xs">
                       <ArrowClockwise aria-hidden="true" />
-                      <span>Force Full Rebuild</span>
+                      <span>Force full rebuild</span>
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                 </DropdownMenuContent>
@@ -830,7 +854,13 @@ export function Toolbar({
           </Tooltip>
         </div>
 
-        <Dialog open={renameDialogOpen} onOpenChange={(nextOpen) => setRenameDialogOpen(nextOpen)}>
+        <Dialog
+          open={renameDialogOpen}
+          onOpenChange={(nextOpen) => {
+            setRenameDialogOpen(nextOpen);
+            if (!nextOpen) setRenameError(null);
+          }}
+        >
           <DialogContent
             aria-modal="true"
             showCloseButton={false}
@@ -847,7 +877,7 @@ export function Toolbar({
             </DialogHeader>
             <form onSubmit={handleRenameSubmit} className="flex flex-col gap-4">
               <FieldGroup className="gap-3">
-                <Field className="gap-1.5">
+                <Field data-invalid={Boolean(renameError)} className="gap-1.5">
                   <FieldLabel htmlFor={renameInputId} className="text-xs font-medium">
                     Project name
                   </FieldLabel>
@@ -856,9 +886,19 @@ export function Toolbar({
                     id={renameInputId}
                     type="text"
                     value={renameDraft}
-                    onChange={(event) => setRenameDraft(event.target.value)}
-                    className="h-8 text-xs"
+                    aria-invalid={renameError ? 'true' : undefined}
+                    aria-describedby={renameError ? renameErrorId : undefined}
+                    onChange={(event) => {
+                      setRenameDraft(event.target.value);
+                      if (renameError) setRenameError(null);
+                    }}
+                    className="h-8 text-base sm:text-xs"
                   />
+                  {renameError && (
+                    <FieldError id={renameErrorId} role="alert" className="text-xs">
+                      {renameError}
+                    </FieldError>
+                  )}
                 </Field>
               </FieldGroup>
               <DialogFooter>
@@ -872,7 +912,7 @@ export function Toolbar({
                   <X data-icon="inline-start" aria-hidden="true" />
                   Cancel
                 </Button>
-                <Button type="submit" variant="default" size="sm" disabled={!renameDraft.trim()}>
+                <Button type="submit" variant="default" size="sm">
                   <Check weight="bold" data-icon="inline-start" aria-hidden="true" />
                   Save
                 </Button>

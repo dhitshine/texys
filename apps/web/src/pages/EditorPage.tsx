@@ -1,4 +1,4 @@
-import { ArrowLeft, Desktop, SpinnerGap } from '@phosphor-icons/react';
+import { ArrowClockwise, ArrowLeft, Desktop, SpinnerGap } from '@phosphor-icons/react';
 import {
   type CacheStats,
   type CompileResult,
@@ -98,6 +98,11 @@ const BINARY_UPLOAD_EXTENSIONS = new Set([
 ]);
 
 const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
+const enPluralRules = new Intl.PluralRules('en');
+
+function pluralize(count: number, one: string, other: string): string {
+  return enPluralRules.select(count) === 'one' ? one : other;
+}
 
 const LAST_PROJECT_STORAGE_KEY = 'texys-last-project-id';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'texys-sidebar-collapsed';
@@ -287,6 +292,7 @@ function EditorWorkspace({
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
 
@@ -517,10 +523,16 @@ function EditorWorkspace({
         await refreshAfterSync(summary);
         if (syncEngineRef.current !== engine) return;
         if (summary.errors.length > 0) {
-          showToast({ message: `${summary.errors.length} sync error(s).`, variant: 'error' });
+          const errorCount = summary.errors.length;
+          showToast({
+            message: `${errorCount} sync ${pluralize(errorCount, 'error', 'errors')}. Open WebDAV sync settings to check your connection.`,
+            variant: 'error',
+          });
         } else {
           const conflictText =
-            summary.conflictCount > 0 ? `, ${summary.conflictCount} conflict(s)` : '';
+            summary.conflictCount > 0
+              ? `, ${summary.conflictCount} ${pluralize(summary.conflictCount, 'conflict', 'conflicts')}`
+              : '';
           showToast({
             message: `Synced: ${summary.pushedProjects} pushed, ${summary.pulledProjects} pulled${conflictText}.`,
             variant: 'success',
@@ -528,8 +540,10 @@ function EditorWorkspace({
         }
       } catch (err) {
         if (syncEngineRef.current !== engine) return;
+        const detail = err instanceof Error ? err.message : String(err);
+        const separator = detail.endsWith('.') ? ' ' : '. ';
         showToast({
-          message: `Sync failed: ${err instanceof Error ? err.message : String(err)}`,
+          message: `Sync failed: ${detail}${separator}Open WebDAV sync settings to check your connection.`,
           variant: 'error',
         });
       } finally {
@@ -1026,7 +1040,7 @@ function EditorWorkspace({
   useEffect(() => {
     let cancelled = false;
     const store = storeRef.current;
-    if (!store) return;
+    if (!store || loadAttempt < 0) return;
 
     void (async () => {
       try {
@@ -1074,7 +1088,7 @@ function EditorWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [applyLoadedProject, initialProjectId]);
+  }, [applyLoadedProject, initialProjectId, loadAttempt]);
 
   const updateProjectMeta = useCallback(
     async (
@@ -1739,9 +1753,30 @@ function EditorWorkspace({
                   <h1>Could not open workspace</h1>
                 </EmptyTitle>
                 <EmptyDescription>{loadError}</EmptyDescription>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Make sure browser storage is enabled and has available space, then retry or return
+                  home.
+                </p>
               </EmptyHeader>
-              <EmptyContent>
-                <Button type="button" size="lg" onClick={onNavigateHome}>
+              <EmptyContent className="sm:flex-row sm:justify-center">
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={() => {
+                    setLoadError(null);
+                    setLoadAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  <ArrowClockwise data-icon="inline-start" aria-hidden="true" />
+                  <span>Retry</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={onNavigateHome}
+                  className="bg-primary hover:bg-secondary dark:bg-primary dark:hover:bg-secondary"
+                >
                   <ArrowLeft data-icon="inline-start" aria-hidden="true" />
                   <span>Back to Home</span>
                 </Button>
@@ -1762,8 +1797,12 @@ function EditorWorkspace({
       >
         <BrandWordmark variant="navbar" className="text-lg" />
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <SpinnerGap size={15} className="animate-spin text-ring" aria-hidden="true" />
-          <span>Loading local projects...</span>
+          <SpinnerGap
+            size={15}
+            className="animate-spin text-accent-foreground"
+            aria-hidden="true"
+          />
+          <span>Loading local projects…</span>
         </div>
       </main>
     );
@@ -1771,6 +1810,7 @@ function EditorWorkspace({
 
   const centerPane = (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <h1 className="sr-only">{activeProject.meta.name} — TeXys Editor</h1>
       {activePath && activeEntry?.isBinary && activeEntry.content instanceof Uint8Array ? (
         <div className="min-h-0 flex-1 overflow-hidden">
           <AssetPreview path={activePath} content={activeEntry.content} />
@@ -1889,6 +1929,7 @@ function EditorWorkspace({
             isResizing={isWorkspaceResizing}
             onInverseJump={jumpToSource}
             onDownloadPdf={handleDownloadPdf}
+            onRetryCompile={() => handleCompile(false)}
           />
         }
       />
@@ -1991,7 +2032,7 @@ export function EditorPage(props: EditorPageProps) {
               <EmptyHeader>
                 <EmptyMedia
                   variant="icon"
-                  className="size-12 rounded-2xl border border-border-subtle bg-primary text-ring"
+                  className="size-12 rounded-2xl border border-border-subtle bg-primary text-accent-foreground"
                 >
                   <Desktop weight="duotone" className="size-6" aria-hidden="true" />
                 </EmptyMedia>

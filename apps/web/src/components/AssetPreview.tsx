@@ -75,7 +75,7 @@ function formatByteSize(bytes: number): string {
 function renderKindIcon(kind: AssetKind) {
   switch (kind) {
     case 'image':
-      return <FileImage size={16} className="shrink-0 text-ring" aria-hidden="true" />;
+      return <FileImage size={16} className="shrink-0 text-info-foreground" aria-hidden="true" />;
     case 'pdf':
       return (
         <FilePdf size={16} className="shrink-0 text-destructive-foreground" aria-hidden="true" />
@@ -167,7 +167,8 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         if (cancelled) return;
         setFontState({
           status: 'error',
-          reason: 'Could not decode this font file for live preview.',
+          reason:
+            'Could not decode this font file for live preview. Verify the file is a valid .ttf or .otf font; you can still try compiling with XeLaTeX.',
         });
       });
 
@@ -248,11 +249,11 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
         {kind === 'image' && (
           <div className="flex min-h-full items-center justify-center">
             {objectUrl ? (
-              <div className="rounded-lg border border-border-subtle bg-card p-3 shadow-[var(--shadow-sm)]">
+              <div className="rounded-2xl border border-border-subtle bg-card p-3 shadow-[var(--shadow-sm)]">
                 <img
                   src={objectUrl}
                   alt={fileName}
-                  className="max-h-[70vh] max-w-full rounded-sm object-contain"
+                  className="max-h-[70dvh] max-w-full rounded-sm object-contain outline -outline-offset-1 outline-black/10 dark:outline-white/10"
                 />
               </div>
             ) : (
@@ -337,7 +338,7 @@ export function AssetPreview({ path, content }: AssetPreviewProps) {
               </h3>
 
               {fontState.status === 'loading' && (
-                <p className="text-xs text-muted-foreground">Loading font preview...</p>
+                <p className="text-xs text-muted-foreground">Loading font preview…</p>
               )}
 
               {(fontState.status === 'unavailable' || fontState.status === 'error') && (

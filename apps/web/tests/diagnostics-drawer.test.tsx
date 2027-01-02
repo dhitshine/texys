@@ -120,9 +120,11 @@ describe('DiagnosticsDrawer', () => {
     expect(screen.getByText(/biblatex\/biber/i)).toBeInTheDocument();
   });
 
-  it('renders an empty state in Problems tab when there are no diagnostics', () => {
-    renderDrawer({ diagnostics: [] });
+  it('renders an empty state in Problems tab with text-success and overscroll-contain', () => {
+    const { container } = renderDrawer({ diagnostics: [] });
     expect(screen.getByText(/no problems detected/i)).toBeInTheDocument();
+    expect(container.querySelector('.overscroll-contain')).not.toBeNull();
+    expect(container.querySelector('svg.text-success')).not.toBeNull();
   });
 
   it('supports keyboard navigation across Problems, Raw Log, and Engine Cache tabs', async () => {
@@ -245,7 +247,9 @@ describe('DiagnosticsDrawer', () => {
     expect(screen.getByText('12.0 MB')).toBeInTheDocument();
     expect(screen.getByText('2.5 MB')).toBeInTheDocument();
     expect(screen.getByText('18.5 MB')).toBeInTheDocument();
-    expect(screen.getByText(/offline ready/i)).toBeInTheDocument();
+    const offlineLabel = screen.getByText(/offline ready/i);
+    expect(offlineLabel).toBeInTheDocument();
+    expect(offlineLabel).toHaveClass('text-success');
 
     await user.click(screen.getByRole('button', { name: /clear \.fmt cache/i }));
     expect(props.onClearCache).toHaveBeenCalledWith('formats');

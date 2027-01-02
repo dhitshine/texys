@@ -43,16 +43,16 @@ const externalLinkClass =
   'inline-flex items-center gap-1 font-medium text-accent-foreground underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 const DOCS_SECTIONS = [
-  { id: 'quick-start', label: '1. Quick Start' },
-  { id: 'engines-fonts', label: '2. Engines & Fonts' },
-  { id: 'editor-shortcuts', label: '3. Editor & Shortcuts' },
-  { id: 'setup-pat', label: '4. GitHub: Create PAT' },
-  { id: 'import-link', label: '5. Import or Link' },
-  { id: 'team-workflow', label: '6. Branch & PR Workflow' },
+  { id: 'quick-start', label: '1. Quick start' },
+  { id: 'engines-fonts', label: '2. Engines & fonts' },
+  { id: 'editor-shortcuts', label: '3. Editor & shortcuts' },
+  { id: 'setup-pat', label: '4. GitHub: create PAT' },
+  { id: 'import-link', label: '5. Import or link' },
+  { id: 'team-workflow', label: '6. Branch & PR workflow' },
   { id: 'base-path', label: '7. Base Path' },
-  { id: 'conflicts', label: '8. Conflict Copies' },
+  { id: 'conflicts', label: '8. Conflict copies' },
   { id: 'safety', label: '9. Safety & WebDAV' },
-  { id: 'self-host', label: '10. Self-Hosting' },
+  { id: 'self-host', label: '10. Self-hosting' },
 ] as const;
 
 type DocsSectionId = (typeof DOCS_SECTIONS)[number]['id'];
@@ -166,10 +166,14 @@ export function DocsPage({
         onPrefetchProjects={onPrefetchProjects}
       />
 
-      <main className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-[1280px] px-4 py-10 outline-none sm:px-6 sm:py-14 lg:px-8"
+      >
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 rounded-md text-xs font-medium text-muted-foreground transition-[color] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="inline-flex min-h-6 items-center gap-1.5 rounded-md py-0.5 text-xs font-medium text-muted-foreground transition-[color] duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <ArrowLeft size={14} aria-hidden="true" />
           <span>Back to Home</span>
@@ -255,7 +259,7 @@ export function DocsPage({
                   <RocketLaunch size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Quick Start
+                  Quick start
                 </h2>
               </div>
 
@@ -269,7 +273,7 @@ export function DocsPage({
                 className="mt-5 rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
               >
                 <CardContent>
-                  <ol className="texys-ordered-list flex flex-col gap-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <ol className="texys-ordered-list flex flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground">
                     <li>
                       Open <code className="font-mono text-foreground">/projects</code> via{' '}
                       <strong className="font-semibold text-foreground">Open Projects</strong>. On a
@@ -307,7 +311,7 @@ export function DocsPage({
                   <TextAa size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Engines &amp; Custom Fonts
+                  Engines &amp; custom fonts
                 </h2>
               </div>
 
@@ -326,13 +330,13 @@ export function DocsPage({
                       </h3>
                       <Badge variant="default">.fmt cached</Badge>
                     </div>
-                    <CardDescription className="text-xs leading-relaxed">
+                    <CardDescription className="text-sm leading-relaxed">
                       Default engine for standard LaTeX papers, packages, and fast incremental
                       preamble caching.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       When your preamble stays unchanged across body edits, TeXys strips and loads
                       its cached <code className="font-mono text-foreground">.fmt</code> format
                       snapshot from RAM or OPFS while padding stripped lines with comment newlines
@@ -355,13 +359,13 @@ export function DocsPage({
                       </h3>
                       <Badge variant="secondary">OpenType &amp; Unicode</Badge>
                     </div>
-                    <CardDescription className="text-xs leading-relaxed">
+                    <CardDescription className="text-sm leading-relaxed">
                       Full Unicode typesetting with <code className="font-mono">fontspec</code> and
                       uploaded project fonts.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       Upload <code className="font-mono text-foreground">.ttf</code>,{' '}
                       <code className="font-mono text-foreground">.otf</code>,{' '}
                       <code className="font-mono text-foreground">.ttc</code>, or{' '}
@@ -377,7 +381,7 @@ export function DocsPage({
                 </Card>
               </div>
 
-              <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                 TeX Live 2026 bundles and CTAN packages load lazily on demand and stay cached in
                 OPFS (with IndexedDB fallback) for offline rebuilds. Pin an engine in any shared
                 repository with{' '}
@@ -395,7 +399,7 @@ export function DocsPage({
                   <Keyboard size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Editor, SyncTeX &amp; Shortcuts
+                  Editor, SyncTeX &amp; shortcuts
                 </h2>
               </div>
 
@@ -410,7 +414,7 @@ export function DocsPage({
                 size="sm"
                 className="mt-5 rounded-2xl border border-border-subtle bg-card py-0 shadow-sm ring-0"
               >
-                <div className="flex flex-col divide-y divide-border-subtle text-xs">
+                <div className="flex flex-col divide-y divide-border-subtle text-sm">
                   <div className="flex flex-col gap-1.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                     <span className="font-medium text-foreground">Command palette</span>
                     <KbdGroup>
@@ -484,7 +488,7 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       Open <strong className="font-semibold text-foreground">Outline</strong> in the
                       editor bar to jump directly to{' '}
                       <code className="font-mono text-foreground">\part</code>,{' '}
@@ -510,7 +514,7 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       Click internal <code className="font-mono text-foreground">\ref</code>,{' '}
                       <code className="font-mono text-foreground">\cite</code>, and
                       table-of-contents links to jump directly to the destination, or open safe
@@ -562,13 +566,13 @@ export function DocsPage({
                       </h3>
                       <Badge variant="default">Recommended</Badge>
                     </div>
-                    <CardDescription className="text-xs leading-relaxed">
+                    <CardDescription className="text-sm leading-relaxed">
                       Best for scoping access strictly to your LaTeX repositories. Covers one
                       resource owner (your personal account or a single organization).
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li>
                         Open{' '}
                         <a
@@ -624,13 +628,13 @@ export function DocsPage({
                       </h3>
                       <Badge variant="secondary">Multi-org</Badge>
                     </div>
-                    <CardDescription className="text-xs leading-relaxed">
+                    <CardDescription className="text-sm leading-relaxed">
                       Use this if you collaborate across both personal repositories and multiple
                       GitHub Organizations from the same browser.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li>
                         Open{' '}
                         <a
@@ -668,7 +672,7 @@ export function DocsPage({
                   <UsersThree size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Import or Link a repository
+                  Import or link a repository
                 </h2>
               </div>
 
@@ -686,7 +690,7 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li>
                         Create an empty private or public repository on{' '}
                         <a
@@ -735,7 +739,7 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <ol className="texys-ordered-list flex flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+                    <ol className="texys-ordered-list flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
                       <li>
                         Accept the GitHub repository invitation and connect your PAT in TeXys.
                       </li>
@@ -773,7 +777,7 @@ export function DocsPage({
                   <GitBranch size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Branch &amp; PR Workflow
+                  Branch &amp; PR workflow
                 </h2>
               </div>
 
@@ -795,7 +799,7 @@ export function DocsPage({
                             <h3 className="text-sm font-semibold text-foreground">
                               {index + 1}. {step.title}
                             </h3>
-                            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                               {step.body}
                             </p>
                           </div>
@@ -891,7 +895,7 @@ export function DocsPage({
                 </Card>
               </div>
 
-              <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                 Tip: TeXys never adds proprietary <code className="font-mono">.texys.json</code>{' '}
                 config files to your repository. To pin an engine or main file for every co-author
                 using standard LaTeX conventions, add magic comments at the top of your{' '}
@@ -909,7 +913,7 @@ export function DocsPage({
                   <WarningCircle size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Resolving Conflict Copies
+                  Resolving conflict copies
                 </h2>
               </div>
 
@@ -923,7 +927,7 @@ export function DocsPage({
                 className="mt-5 rounded-2xl border border-border-subtle bg-card shadow-sm ring-0"
               >
                 <CardContent>
-                  <ol className="texys-ordered-list flex flex-col gap-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <ol className="texys-ordered-list flex flex-col gap-2.5 text-sm leading-relaxed text-muted-foreground">
                     <li>
                       Clicking <strong className="font-semibold text-foreground">Push</strong>{' '}
                       rejects with a reminder to{' '}
@@ -958,7 +962,7 @@ export function DocsPage({
               <Alert variant="destructive" className="mt-4 rounded-2xl">
                 <WarningCircle weight="fill" aria-hidden="true" />
                 <AlertTitle>Push guard &amp; review tip</AlertTitle>
-                <AlertDescription className="text-xs">
+                <AlertDescription className="text-sm">
                   Push stays disabled while conflict files remain in the project. Press{' '}
                   <KbdGroup>
                     <Kbd>Ctrl</Kbd>
@@ -998,7 +1002,7 @@ export function DocsPage({
                     </h3>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       Dotfiles and CI workflows (
                       <code className="font-mono text-foreground">.github/</code>,{' '}
                       <code className="font-mono text-foreground">.gitignore</code>,{' '}
@@ -1036,7 +1040,7 @@ export function DocsPage({
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
+                    <p className="text-sm leading-relaxed text-muted-foreground">
                       WebDAV Sync and GitHub Repository Binding are mutually exclusive per project.
                       Projects linked to GitHub are automatically skipped by WebDAV Sync without
                       deleting prior WebDAV backups — so personal drafts can sync to Nextcloud while
@@ -1056,7 +1060,7 @@ export function DocsPage({
                   <HardDrives size={18} aria-hidden="true" />
                 </span>
                 <h2 className="font-display text-3xl font-normal tracking-[-0.02em] text-foreground">
-                  Self-Hosting
+                  Self-hosting
                 </h2>
               </div>
 
@@ -1080,7 +1084,7 @@ export function DocsPage({
                 size="sm"
                 className="mt-5 rounded-2xl border border-border-subtle bg-card py-0 shadow-sm ring-0"
               >
-                <div className="flex flex-col divide-y divide-border-subtle text-xs">
+                <div className="flex flex-col divide-y divide-border-subtle text-sm">
                   {SELF_HOST_ENV_VARS.map((entry) => (
                     <div
                       key={entry.name}
@@ -1097,7 +1101,7 @@ export function DocsPage({
                 </div>
               </Card>
 
-              <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
                 Runtime and bundle <code className="font-mono text-foreground">VITE_TEXYS_*</code>{' '}
                 URLs are embedded at build time and hashed into cached{' '}
                 <code className="font-mono text-foreground">.fmt</code> keys so runtime changes
@@ -1107,13 +1111,13 @@ export function DocsPage({
                 offline reload updates.
               </p>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
+              <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
                 {selfHostGuideUrl ? (
                   <a
                     href={selfHostGuideUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={externalLinkClass}
+                    className={cn(externalLinkClass, 'min-h-6 py-0.5')}
                   >
                     <span>Self-Hosting Guide</span>
                     <ArrowSquareOut size={12} aria-hidden="true" />
@@ -1130,7 +1134,7 @@ export function DocsPage({
                     href={repoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={externalLinkClass}
+                    className={cn(externalLinkClass, 'min-h-6 py-0.5')}
                   >
                     <span>GitHub repository</span>
                     <ArrowSquareOut size={12} aria-hidden="true" />
@@ -1145,7 +1149,7 @@ export function DocsPage({
                   <h2 className="font-display text-2xl font-normal tracking-[-0.02em] text-foreground sm:text-3xl">
                     Ready to start writing?
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
                     Create a local project, import a .zip archive, or connect a GitHub repository
                     from the Projects dashboard.
                   </p>

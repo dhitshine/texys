@@ -251,13 +251,26 @@ describe('LandingPage', () => {
     }
     expect(screen.getByRole('button', { name: /Import \.zip/i })).toBeInTheDocument();
 
-    const table = screen.getByRole('table');
+    const tableRegion = screen.getByRole('region', { name: 'Feature comparison table' });
+    expect(tableRegion).toHaveAttribute('tabindex', '0');
+    expect(screen.getByText(/Scroll horizontally to compare all columns\./i)).toBeInTheDocument();
+
+    const table = within(tableRegion).getByRole('table');
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((cell) => cell.textContent?.trim() ?? '');
     expect(headers.some((h) => /TeXys/.test(h))).toBe(true);
     expect(headers.some((h) => /Overleaf Free/i.test(h))).toBe(true);
     expect(headers.some((h) => /Local TeX Live/i.test(h))).toBe(true);
+
+    expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
+      'href',
+      '#main-content',
+    );
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByText('13.0 s')).toBeInTheDocument();
 
     expect(
       screen.getByRole('heading', { level: 3, name: /Multi-File \.fmt Caching/i }),
@@ -284,6 +297,7 @@ describe('LandingPage', () => {
     expect(screen.getByText(/dhitshine\/texam/)).toBeInTheDocument();
     expect(screen.getByText(/OAuth cloud sync/i)).toBeInTheDocument();
     expect(screen.getByText(/native Turbo daemon/i)).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Milestone 2/i);
 
     // Sequential heading hierarchy: single h1, no skipped levels (h1 -> h2 -> h3).
     const headings = Array.from(container.querySelectorAll('h1, h2, h3, h4, h5, h6'));
@@ -317,13 +331,19 @@ describe('LandingPage', () => {
 
     const wordmark = container.querySelector('[data-wordmark-variant="hero"]');
     expect(wordmark).toHaveAttribute('data-wordmark-state', 'static');
-    expect(screen.getByRole('status')).toHaveTextContent('180 ms · cached .fmt');
+    const stageStatus = screen.getByTestId('stage-status');
+    expect(stageStatus).toHaveTextContent('0.6 s · cached .fmt');
+    expect(stageStatus).not.toHaveAttribute('role', 'status');
+    expect(stageStatus).not.toHaveAttribute('aria-live');
+    expect(
+      screen.queryByRole('button', { name: /Pause preview animation|Play preview animation/i }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'XeLaTeX' }));
-    expect(screen.getByRole('status')).toHaveTextContent('360 ms · XeLaTeX');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('360 ms · XeLaTeX');
 
     await user.click(screen.getByRole('tab', { name: 'SyncTeX' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Line 14 ⇄ p. 1');
+    expect(screen.getByTestId('stage-status')).toHaveTextContent('Line 14 ⇄ p. 1');
     expect(screen.getByText('after .fmt caching.')).toBeInTheDocument();
   });
 
@@ -365,6 +385,7 @@ describe('LandingPage', () => {
     render(<App />);
 
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+    expect(document.title).toBe('TeXys — Fast Browser LaTeX Editor');
     expect(window.localStorage.getItem('texys-theme')).toBe('dark');
     expect(window.localStorage.getItem('texys-theme-v')).toBe('3');
 
@@ -375,6 +396,24 @@ describe('LandingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Switch to dark theme' }));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(window.localStorage.getItem('texys-theme')).toBe('dark');
+
+    await act(async () => {
+      navigate('/docs');
+    });
+    expect(document.title).toBe('Documentation — TeXys');
+    await waitFor(() => {
+      const main = document.getElementById('main-content');
+      expect(main).not.toBeNull();
+      expect(document.activeElement).toBe(main);
+    });
+
+    await act(async () => {
+      navigate('/');
+    });
+    expect(document.title).toBe('TeXys — Fast Browser LaTeX Editor');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(document.getElementById('main-content'));
+    });
   });
 
   it('migrates legacy theme v2 light once to dark on v3 while preserving explicit v3 light choice', () => {
@@ -444,6 +483,9 @@ describe('LandingPage', () => {
     await waitFor(() => {
       const alert = screen.getByRole('alert');
       expect(alert).toHaveTextContent(/Failed to import ZIP:/);
+      expect(alert).toHaveTextContent(
+        /Choose a valid \.zip archive containing at least one \.tex file and try again\./,
+      );
       expect(alert).not.toHaveTextContent(/arrayBuffer/);
     });
     expect(window.location.pathname).toBe('/');
@@ -589,6 +631,10 @@ describe('DocsPage', () => {
     const { container } = renderWithMotion(<DocsPage theme="light" onToggleTheme={vi.fn()} />);
 
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('link', { name: /Back to Home/i })).toHaveClass('min-h-6');
 
     const expectedSectionHeadings = [
       /Quick Start/i,

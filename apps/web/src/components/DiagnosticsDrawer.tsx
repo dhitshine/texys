@@ -99,8 +99,15 @@ function renderSeverityMeta(severity: DiagnosticSeverity) {
     case 'info':
       return {
         label: 'Info',
-        icon: <Info size={14} weight="fill" className="shrink-0 text-ring" aria-hidden="true" />,
-        labelClass: 'text-ring',
+        icon: (
+          <Info
+            size={14}
+            weight="fill"
+            className="shrink-0 text-info-foreground"
+            aria-hidden="true"
+          />
+        ),
+        labelClass: 'text-info-foreground',
       };
   }
 }
@@ -325,7 +332,7 @@ export function DiagnosticsDrawer({
               <span>{warningLabel}</span>
             </span>
             {counts.infos > 0 && (
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ring tabular-nums">
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-info-foreground tabular-nums">
                 <Info size={13} weight="fill" className="shrink-0" aria-hidden="true" />
                 <span>{infoLabel}</span>
               </span>
@@ -399,7 +406,7 @@ export function DiagnosticsDrawer({
         {isOpen && (
           <div
             id={panelId}
-            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto border-t border-border-subtle bg-background duration-150"
+            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-150"
           >
             <TabsContent value="problems" className="p-2">
               {diagnostics.length === 0 ? (
@@ -407,7 +414,7 @@ export function DiagnosticsDrawer({
                   <CheckCircle
                     size={22}
                     weight="fill"
-                    className="text-accent-foreground"
+                    className="text-success"
                     aria-hidden="true"
                   />
                   <p className="text-xs font-medium text-foreground">No problems detected.</p>
@@ -547,12 +554,10 @@ export function DiagnosticsDrawer({
                           <CloudCheck
                             size={16}
                             weight="fill"
-                            className="shrink-0 text-accent-foreground"
+                            className="shrink-0 text-success"
                             aria-hidden="true"
                           />
-                          <span className="text-accent-foreground">
-                            Offline ready (this session)
-                          </span>
+                          <span className="text-success">Offline ready (this session)</span>
                         </>
                       ) : (
                         <>

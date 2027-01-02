@@ -442,7 +442,7 @@ function renderFileIcon(path: string) {
     return <FileCode size={15} className="shrink-0 text-accent-foreground" aria-hidden="true" />;
   }
   if (IMAGE_EXTENSIONS.has(ext)) {
-    return <FileImage size={15} className="shrink-0 text-ring" aria-hidden="true" />;
+    return <FileImage size={15} className="shrink-0 text-info-foreground" aria-hidden="true" />;
   }
   if (ext === '.pdf') {
     return (
@@ -923,7 +923,7 @@ export function FileTree({
                   setInlineForm(null);
                 }
               }}
-              className="h-7 min-w-0 flex-1 rounded-sm border-border bg-background px-2 font-mono text-xs md:text-xs"
+              className="h-7 min-w-0 flex-1 rounded-sm border-border bg-background px-2 font-mono text-base sm:text-xs"
             />
             <Button
               type="submit"
@@ -982,7 +982,7 @@ export function FileTree({
                 aria-expanded={isExpanded}
                 onClick={() => toggleFolder(node.path)}
                 onKeyDown={(event) => handleTreeItemKeyDown(node, event)}
-                style={{ paddingLeft: `${indentPx}px` }}
+                style={{ paddingInlineStart: `${indentPx}px` }}
                 className={`flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs font-medium text-foreground ${focusRingClass}`}
               >
                 {isExpanded ? (
@@ -1001,13 +1001,17 @@ export function FileTree({
                   />
                 )}
                 {isExpanded ? (
-                  <FolderOpen size={15} className="shrink-0 text-ring" aria-hidden="true" />
+                  <FolderOpen
+                    size={15}
+                    className="shrink-0 text-info-foreground"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <Folder size={15} className="shrink-0 text-ring" aria-hidden="true" />
+                  <Folder size={15} className="shrink-0 text-info-foreground" aria-hidden="true" />
                 )}
                 <span className="truncate">{node.name}</span>
               </button>
-              <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+              <div className="flex shrink-0 items-center transition-opacity duration-150 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   aria-label={`New file in ${node.path}`}
@@ -1035,7 +1039,7 @@ export function FileTree({
               </div>
             </div>
 
-            {isRenamingThis && renderInlineForm('Rename path', 'New folder path')}
+            {isRenamingThis && renderInlineForm('Rename path', 'appendices')}
 
             {isExpanded && node.children.length > 0 && (
               // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA tree branch group
@@ -1065,7 +1069,7 @@ export function FileTree({
               aria-current={isActive ? 'true' : undefined}
               onClick={() => onSelectFile(node.path)}
               onKeyDown={(event) => handleTreeItemKeyDown(node, event)}
-              style={{ paddingLeft: `${indentPx + 15}px` }}
+              style={{ paddingInlineStart: `${indentPx + 15}px` }}
               className={`flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left text-xs ${
                 isActive ? 'font-semibold text-foreground' : 'font-normal text-foreground'
               } ${focusRingClass}`}
@@ -1082,7 +1086,7 @@ export function FileTree({
                 </Badge>
               )}
             </button>
-            <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+            <div className="flex shrink-0 items-center transition-opacity duration-150 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-focus-within:opacity-100">
               {canSetMain && (
                 <button
                   type="button"
@@ -1112,7 +1116,7 @@ export function FileTree({
             </div>
           </div>
 
-          {isRenamingThis && renderInlineForm('Rename path', 'New file path')}
+          {isRenamingThis && renderInlineForm('Rename path', 'chapters/method.tex')}
         </div>
       );
     });
@@ -1170,9 +1174,8 @@ export function FileTree({
       </div>
 
       {inlineForm?.mode === 'create-file' &&
-        renderInlineForm('New file path', 'e.g. chapters/summary.tex')}
-      {inlineForm?.mode === 'create-folder' &&
-        renderInlineForm('New folder path', 'e.g. appendices')}
+        renderInlineForm('New file path', 'chapters/method.tex')}
+      {inlineForm?.mode === 'create-folder' && renderInlineForm('New folder path', 'appendices')}
 
       {uploadWarning && (
         <Alert className="flex items-start justify-between gap-2 rounded-none border-x-0 border-t-0 border-b border-warning/30 bg-primary px-2.5 py-1.5 text-[11px] text-warning-foreground">
@@ -1186,7 +1189,7 @@ export function FileTree({
             size="icon-xs"
             aria-label="Dismiss upload warning"
             onClick={() => setUploadWarning(null)}
-            className="size-4 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
+            className="size-6 shrink-0 rounded-sm text-muted-foreground hover:text-foreground"
           >
             <X aria-hidden="true" />
           </Button>
@@ -1212,7 +1215,7 @@ export function FileTree({
 
       {isDragOver && (
         <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 bg-card/85 px-4 text-center">
-          <UploadSimple size={24} className="text-ring" aria-hidden="true" />
+          <UploadSimple size={24} className="text-accent-foreground" aria-hidden="true" />
           <span className="text-xs font-semibold text-foreground">
             Drop files or folders to upload
           </span>
@@ -1290,7 +1293,7 @@ export function FileTree({
                   {deleteDialog.includesMainFile && (
                     <>
                       {' '}
-                      This is your current main file — select another .tex file as the entrypoint
+                      This is your current main file — select another .tex file as your main file
                       afterward.
                     </>
                   )}
@@ -1324,7 +1327,7 @@ export function FileTree({
                   className="bg-destructive text-on-destructive hover:bg-destructive/90"
                 >
                   <Trash data-icon="inline-start" aria-hidden="true" />
-                  <span>Delete</span>
+                  <span>Delete {deleteDialog?.type === 'folder' ? 'folder' : 'file'}</span>
                 </AlertDialogAction>
               </>
             )}
