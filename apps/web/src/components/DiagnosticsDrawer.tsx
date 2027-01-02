@@ -407,7 +407,7 @@ export function DiagnosticsDrawer({
         {isOpen && (
           <div
             id={panelId}
-            className="h-52 min-h-0 animate-in fade-in-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-150"
+            className="h-52 min-h-0 animate-in fade-in-0 animate-out fade-out-0 overflow-y-auto overscroll-contain border-t border-border-subtle bg-background duration-[var(--duration-slow, 400ms)] ease-[var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))] data-closed:duration-[var(--duration-medium, 350ms)] data-closed:ease-[var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1))]"
           >
             <TabsContent value="problems" className="p-2">
               {diagnostics.length === 0 ? (
